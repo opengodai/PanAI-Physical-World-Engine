@@ -1,0 +1,84 @@
+#include "panai-engine.hpp"
+
+#include <cmath>
+#include <stdexcept>
+
+#ifdef PANAI_WITH_MANIFOLD
+#include <manifold/manifold.h>
+#endif
+
+namespace panai {
+
+#ifdef PANAI_WITH_NANOVDB
+bool nanoCudaAvailable();
+std::vector<float> sampleNanoCuda(const std::string& path, const std::vector<Voxel>& coordinates);
+#endif
+
+bim::Backend Engine::backendFor(bim::Job job) const {
+    bim::Capabilities available;
+#ifdef PANAI_WITH_MANIFOLD
+    available.cpuVerified = job == bim::Job::meshBoolean;
+#endif
+#ifdef PANAI_WITH_NANOVDB
+    available.cudaVerified = job == bim::Job::sparseVolumeQuery && nanoCudaAvailable();
+#endif
+    return bim::selectBackend(job, available);
+}
+
+#ifdef PANAI_WITH_MANIFOLD
+static manifold::Manifold toManifold(const Mesh& mesh) {
+    if (mesh.positions.empty() || mesh.positions.size() % 3 ||
+        mesh.indices.empty() || mesh.indices.size() % 3 ||
+        !std::all_of(mesh.positions.begin(), mesh.positions.end(), [](double v) { return std::isfinite(v); }) ||
+        !std::all_of(mesh.indices.begin(), mesh.indices.end(),
+                     [&](auto i) { return i < mesh.positions.size() / 3; }))
+        throw std::invalid_argument("invalid indexed triangle mesh");
+    manifold::MeshGL64 input;
+    input.numProp = 3;
+    input.vertProperties = mesh.positions;
+    input.triVerts = mesh.indices;
+    const manifold::Manifold result(input);
+    if (result.Status() != manifold::Manifold::Error::NoError || result.IsEmpty())
+        throw std::invalid_argument("mesh must be closed, oriented and manifold");
+    return result;
+}
+#endif
+
+MeshResult Engine::meshBoolean(BooleanOperation operation, const Mesh& a, const Mesh& b) const {
+#ifdef PANAI_WITH_MANIFOLD
+    const auto left = toManifold(a), right = toManifold(b);
+    manifold::OpType method;
+    switch (operation) {
+        case BooleanOperation::unite: method = manifold::OpType::Add; break;
+        case BooleanOperation::intersect: method = manifold::OpType::Intersect; break;
+        case BooleanOperation::subtract: method = manifold::OpType::Subtract; break;
+        default: throw std::invalid_argument("unknown mesh Boolean operation");
+    }
+    const auto result = left.Boolean(right, method);
+    if (result.Status() != manifold::Manifold::Error::NoError)
+        throw std::runtime_error("Manifold Boolean failed");
+    const auto output = result.GetMeshGL64();
+    return {{output.vertProperties, output.triVerts}, result.Volume(), result.IsEmpty() ? 0 : result.Genus()};
+#else
+    (void)operation; (void)a; (void)b;
+    throw std::runtime_error("Manifold backend not compiled");
+#endif
+}
+
+std::vector<float> Engine::sampleNanoVdb(const std::string& path, const std::vector<Voxel>& coordinates) const {
+#ifdef PANAI_WITH_NANOVDB
+    if (backendFor(bim::Job::sparseVolumeQuery) != bim::Backend::cuda)
+        throw std::runtime_error("CUDA device unavailable for NanoVDB");
+    return sampleNanoCuda(path, coordinates);
+#else
+    (void)path; (void)coordinates;
+    throw std::runtime_error("NanoVDB CUDA backend not compiled");
+#endif
+}
+
+bim::ReceiptCheck Engine::validate(const bim::JobRequest& request, const bim::JobReceipt& receipt,
+                                  const std::vector<bim::AssetRef>& stored) const {
+    return bim::validateReceipt(request, receipt, stored);
+}
+
+}

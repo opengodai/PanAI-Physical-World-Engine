@@ -1,0 +1,41 @@
+# PanAI Physical World Engine
+
+面向 CAD、BIM、实景重建、仿真和机器人应用的独立 C++ 引擎。独立构建产出 `PanAI::PhysicalWorldEngine` 静态库和 CLI，可在现有应用之外运行。
+
+## 构建
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+build/panai-physical-world-engine capabilities
+```
+
+启用闭合网格布尔，配置时传入 `-DMANIFOLD_SOURCE_DIR=/path/to/manifold`。使用 [Manifold v3.5.5](https://github.com/elalish/manifold/tree/v3.5.5)。查询稀疏体素时，传入 [OpenVDB f28614d](https://github.com/AcademySoftwareFoundation/openvdb/tree/f28614d90ce02736865e5db1da10b931f78e67a3) 的 `nanovdb` 目录作为 `NANOVDB_INCLUDE_DIR`，并设置对应 GPU 的 `CMAKE_CUDA_ARCHITECTURES`。设备后端由运行时检测。
+
+将 `ARCHGPT_BUILD_OPEN3D` 或 `ARCHGPT_BUILD_OPENUSD` 设为 `ON`，并为 CMake 提供上游 SDK 的包路径。USD-BREP 工具从显式指定的上游源码构建，入口为 `ARCHGPT_USD_BREP_SOURCE`。构建和部署依赖独立管理。
+
+```sh
+build/formats/bim-open3d scan.pcd preview.glb
+build/formats/panai-register source.pcd target.pcd 0.5
+build/formats/bim-openusd scene.usda preview.glb
+```
+
+点云配准使用 Open3D CPU ICP，从单位矩阵初始化，适用于已经粗对齐的点云。距离阈值使用点云自身单位。输出包括源到目标的行序矩阵、fitness 和 inlier RMSE。USD 预览处理自包含图层中的网格。
+
+## 接入范围
+
+| 组件 | 独立引擎状态 |
+|---|---|
+| Manifold | C++ 网格并、交、差及结果体积和亏格 |
+| OpenVDB / NanoVDB | NanoVDB CUDA 稀疏体素查询 |
+| [Open3D](https://github.com/isl-org/Open3D) | 点云预览及 CPU 点到点 ICP。构建配置使用 Open3D 0.20.0 |
+| [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | 自包含 USD 网格预览 |
+| [USD-BREP](https://github.com/NVIDIA-Omniverse/usd-brep) | 上游双向转换工具构建入口。工程交付仍缺曲面和孔边界的有效性往返验收 |
+| [IfcOpenShell](https://github.com/IfcOpenShell/IfcOpenShell) | 已有 BIM 工作区原生流程，独立引擎尚待接入 |
+| [OCCT](https://github.com/Open-Cascade-SAS/OCCT) | 已有 BIM 工作区转换能力，独立引擎尚缺精确实体编辑和回读 |
+| [CGAL](https://github.com/CGAL/cgal) | 已在 BIM 候选的 IFC 预览路径验证，尚待接入独立引擎 |
+| [PhysX](https://github.com/NVIDIA-Omniverse/PhysX) | 上游 CUDA 示例已有实测，尚待接入独立引擎作业 |
+| [COLMAP](https://github.com/colmap/colmap) | 尚待接入和实景样本验收 |
+
+生产计算部署、独立 SDK 发行以及 CAD/BIM/CAE/CAM/PLM/XR、航片重建与机器人应用的端到端验收仍待完成。

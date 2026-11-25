@@ -1,0 +1,38 @@
+#pragma once
+
+#include "job-receipt.hpp"
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace panai {
+
+inline constexpr char engineName[] = "PanAI Physical World Engine";
+inline constexpr char engineVersion[] = "0.1.0";
+
+enum class BooleanOperation { unite, intersect, subtract };
+
+struct Mesh {
+    std::vector<double> positions;
+    std::vector<std::uint64_t> indices;
+};
+
+struct MeshResult {
+    Mesh mesh;
+    double volume;
+    int genus;
+};
+
+using Voxel = std::array<int, 3>;
+
+class Engine {
+public:
+    bim::Backend backendFor(bim::Job job) const;
+    MeshResult meshBoolean(BooleanOperation operation, const Mesh& a, const Mesh& b) const;
+    std::vector<float> sampleNanoVdb(const std::string& path, const std::vector<Voxel>& coordinates) const;
+    bim::ReceiptCheck validate(const bim::JobRequest& request, const bim::JobReceipt& receipt,
+                               const std::vector<bim::AssetRef>& stored) const;
+};
+
+}
