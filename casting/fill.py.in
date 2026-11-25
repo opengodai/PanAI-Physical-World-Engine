@@ -33,7 +33,9 @@ def run(binary, args, case, name, timeout=FILL_PREPARATION_TIMEOUT):
                                 stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
     text = (case / name).read_text(errors="replace")
     if result.returncode:
-        raise RuntimeError(f"{binary.name} exited {result.returncode}\n{text[-3000:]}")
+        start = text.rfind("--> FOAM FATAL")
+        diagnostic = text[start:start + 1800] if start >= 0 else text[-1800:]
+        raise RuntimeError(f"{binary.name} exited {result.returncode}\n{diagnostic}")
     return text
 
 
@@ -173,7 +175,7 @@ boundaryField {
     pressure = case / "0/p_rgh"
     text = pressure.read_text().replace("uniform 0", "uniform 101325")
     pressure.write_text(text.replace("type fixedValue; value uniform 101325;",
-                                     "type prghPressure; p uniform 101325; value uniform 101325;"))
+                                     "type prghTotalPressure; p0 uniform 101325; value uniform 101325;"))
     control = case / "system/controlDict"
     control.write_text(control.read_text().replace("solver incompressibleVoF;", "solver compressibleVoF;"))
     schemes = case / "system/fvSchemes"

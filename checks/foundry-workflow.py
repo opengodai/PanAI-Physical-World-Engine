@@ -61,7 +61,8 @@ def qualify(root, args):
     plan = json.loads((source/"casting/design-study.json").read_bytes())
     minimum_fill = .10 if args.short else .90
     if args.short:
-        plan["fill"]["durationS"] = 0.05
+        # Exercise the revised gate past the thermo instability previously observed at 0.131 s.
+        plan["fill"]["durationS"] = 0.16
     (root/"test-curve.csv").write_text("niyama_sqrt_Ks_per_m,porosity_fraction\n0,0.01\n1e12,0.01\n")
     plan["cooling"].update(niyama={"evaluationK":315,"threshold":1},porosityCurve="test-curve.csv")
     write("plan-A.json", plan)
