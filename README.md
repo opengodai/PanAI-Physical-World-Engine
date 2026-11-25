@@ -177,6 +177,16 @@ RTX 5090 上注册全部 11 张照片，生成 47,750 个稠密点。图中展�
 
 A、B 炉均完成 1.3 秒充型及后续凝固，最终充型率分别为 99.4666% 和 98.2591%。图中耗时来自同机同工况验收。
 
+![A、B 两炉充型后的平均温度与液相分数随时间变化](docs/images/casting-cooling-curves.png)
+
+曲线来自凝固验收的两份 `cooling.csv`。充型后计算至 28 秒，两炉结束时的液相分数均为 0。
+
+### MFEM 轴向弹性分析
+
+![有限元轴向拉伸时试件的位移分布与节点结果](docs/images/mfem-axial-displacement.png)
+
+[试件网格](cae/bar.mesh)长 100 mm，一端固定，另一端施加 10 MPa 轴向面力。CPU 求解回读自由端最大位移为 1.000 mm。
+
 ### KiCad 板体与 C++ SDK 原生 IFC
 
 ![KiCad 板体 STEP 经精确 CAD 后端重新读取](docs/images/kicad-step-readback.png)
