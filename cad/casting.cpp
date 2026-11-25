@@ -1,6 +1,7 @@
 #include "exact.hpp"
 #include <BRepBndLib.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <Bnd_Box.hxx>
 #include <Standard_Failure.hxx>
 #include <algorithm>
@@ -165,11 +166,23 @@ int kit(int argc, char** argv) {
 int main(int argc, char** argv) {
     const std::string_view action = argc > 1 ? argv[1] : "";
     try {
+        if (action == "feature-cylinder" && argc == 11) {
+            const double diameter = number(argv[2]), length = number(argv[3]);
+            if (diameter <= 0. || length <= 0.) throw std::invalid_argument("Expected positive feature dimensions");
+            const gp_Pnt origin(number(argv[4]), number(argv[5]), number(argv[6]));
+            const gp_Dir direction(number(argv[7]), number(argv[8]), number(argv[9]));
+            const auto solid = BRepPrimAPI_MakeCylinder(gp_Ax2(origin, direction), diameter/2., length).Shape();
+            const double volume = solidVolume(solid);
+            cad::writeShape(solid, argv[10]);
+            std::cout << std::setprecision(17) << "{\"volumeMm3\":" << volume << "}\n";
+            return 0;
+        }
 #ifdef __linux__
         if (action == "mold-kit" && argc >= 6 && (argc - 6) % 2 == 0) return kit(argc, argv);
 #endif
         if (argc != 7 || action != "mold-half") {
-            std::cerr << "Usage: casting mold-half PART SPLIT_Z_MM MARGIN_MM lower|upper FILE\n"
+            std::cerr << "Usage: casting feature-cylinder DIAMETER_MM LENGTH_MM X Y Z DX DY DZ FILE\n"
+                         "       casting mold-half PART SPLIT_Z_MM MARGIN_MM lower|upper FILE\n"
                          "       casting mold-kit GROSS_PART SPLIT_Z_MM MARGIN_MM NEW_DIR [--core FILE | --gate FILE | --riser FILE]...\n";
             return 64;
         }

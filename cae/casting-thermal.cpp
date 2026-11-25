@@ -1,11 +1,13 @@
 #include <mfem.hpp>
 #include <panai/staged-directory.hpp>
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 
 namespace {
@@ -58,12 +60,49 @@ void saveField(const mfem::GridFunction& field, mfem::Mesh& mesh, const std::fil
     for (int i = 0; i < field.Size(); ++i)
         if (saved(i) != field(i)) throw std::runtime_error("Thermal field changed on reopen");
 }
+
+class Niyama {
+public:
+    Niyama(mfem::FiniteElementSpace& space, double evaluation, double threshold)
+        : field(&space), risk(&space), evaluation_(evaluation), threshold_(threshold),
+          previous_{mfem::GridFunction(&space), mfem::GridFunction(&space), mfem::GridFunction(&space)},
+          next_{mfem::GridFunction(&space), mfem::GridFunction(&space), mfem::GridFunction(&space)} {
+        field = -1.; risk = -1.;
+    }
+    void record(const mfem::GridFunction& before, const mfem::GridFunction& after, double dt) {
+        std::vector<int> crossing;
+        for (int i = 0; i < field.Size(); ++i)
+            if (field[i] < 0 && before[i] > evaluation_ && after[i] <= evaluation_) crossing.push_back(i);
+        if (crossing.empty()) return;
+        for (int axis = 0; axis < 3; ++axis) {
+            before.GetDerivative(1, axis, previous_[axis]);
+            after.GetDerivative(1, axis, next_[axis]);
+        }
+        for (const int i : crossing) {
+            const double drop = before[i] - after[i], portion = (before[i] - evaluation_) / drop;
+            double magnitude = 0.;
+            for (int axis = 0; axis < 3; ++axis) {
+                const double gradient = previous_[axis][i] + portion * (next_[axis][i] - previous_[axis][i]);
+                magnitude = std::hypot(magnitude, gradient);
+            }
+            const double value = magnitude / std::sqrt(drop / dt);
+            if (!std::isfinite(value)) throw std::runtime_error("Non-finite Niyama indicator");
+            field[i] = value;
+            risk[i] = value < threshold_ ? 1. : 0.;
+        }
+    }
+    mfem::GridFunction field, risk;
+private:
+    double evaluation_, threshold_;
+    std::array<mfem::GridFunction, 3> previous_, next_;
+};
 }
 
 int main(int argc, char** argv) {
-    if (argc != 10) {
+    if (argc < 10) {
         std::cerr << "Usage: casting-thermal METAL.msh NEW_DIR WALL_ATTRIBUTE INITIAL_K AMBIENT_K "
-                     "HTC_W_M2K DURATION_S MAX_STEP_S MATERIAL.txt\n";
+                     "HTC_W_M2K DURATION_S MAX_STEP_S MATERIAL.txt "
+                     "[--core-wall AMBIENT_K HTC_W_M2K] [--niyama EVALUATION_K THRESHOLD]\n";
         return 64;
     }
     try {
@@ -75,36 +114,59 @@ int main(int argc, char** argv) {
         const double initial = positive(argv[4]), ambient = positive(argv[5]), h = positive(argv[6]);
         const double duration = positive(argv[7]), requested = positive(argv[8]);
         const auto alloy = material(argv[9]);
+        std::optional<std::pair<double,double>> core, criterion;
+        for (int i = 10; i < argc; i += 3) {
+            const std::string_view flag(argv[i]);
+            if (i + 2 >= argc) throw std::invalid_argument("Each thermal option requires two values");
+            if (flag == "--core-wall" && !core) core.emplace(positive(argv[i+1]), positive(argv[i+2]));
+            else if (flag == "--niyama" && !criterion) criterion.emplace(positive(argv[i+1]), positive(argv[i+2]));
+            else throw std::invalid_argument("Unknown or duplicate thermal option");
+        }
+        if (criterion && !(alloy.solidus < criterion->first && criterion->first < alloy.liquidus))
+            throw std::invalid_argument("Niyama evaluation temperature must be inside the solidification interval");
         if (!std::filesystem::is_regular_file(argv[1])) throw std::invalid_argument("Expected a mesh file");
         mfem::Mesh mesh(argv[1]);
         if (mesh.Dimension() != 3 || mesh.SpaceDimension() != 3 || mesh.GetNE() == 0 ||
             mesh.bdr_attributes.Find(wall) < 0)
             throw std::invalid_argument("Need a 3D mesh and an existing wall group");
+        const bool coreGroup = wall != 5 && mesh.bdr_attributes.Find(5) >= 0;
+        if (core.has_value() != coreGroup)
+            throw std::invalid_argument("Core-wall group 5 requires a separate heat-transfer condition");
         mfem::H1_FECollection elements(1, 3);
         mfem::FiniteElementSpace space(&mesh, &elements);
-        mfem::Array<int> wallMarker(mesh.bdr_attributes.Max());
+        mfem::Array<int> wallMarker(mesh.bdr_attributes.Max()), coreMarker(wallMarker.Size());
         wallMarker = 0;
+        coreMarker = 0;
         wallMarker[wall-1] = 1;
-        mfem::ConstantCoefficient conductivity(alloy.conductivity), htc(h);
-        mfem::BilinearForm mass(&space), stiffness(&space), transfer(&space);
+        mfem::ConstantCoefficient conductivity(alloy.conductivity), htc(h), coreHtc(core ? core->second : 0.);
+        mfem::BilinearForm mass(&space), stiffness(&space), transfer(&space), coreTransfer(&space);
         mass.AddDomainIntegrator(new mfem::MassIntegrator);
         stiffness.AddDomainIntegrator(new mfem::DiffusionIntegrator(conductivity));
         transfer.AddBoundaryIntegrator(new mfem::BoundaryMassIntegrator(htc), wallMarker);
+        if (core) {
+            coreMarker[4] = 1;
+            coreTransfer.AddBoundaryIntegrator(new mfem::BoundaryMassIntegrator(coreHtc), coreMarker);
+            coreTransfer.Assemble();
+            coreTransfer.Finalize();
+        }
         for (auto* form : {&mass, &stiffness, &transfer}) { form->Assemble(); form->Finalize(); }
         const int n = space.GetVSize();
-        mfem::Vector ones(n), lumped(n), wallWeights(n), energy(n), rate(n);
+        mfem::Vector ones(n), lumped(n), wallWeights(n), coreWeights(n), energy(n), rate(n);
         ones = 1.;
         mass.Mult(ones, lumped);
         transfer.Mult(ones, wallWeights);
+        coreWeights = 0.;
+        if (core) coreTransfer.Mult(ones, coreWeights);
+        const double coreAmbient = core ? core->first : ambient;
         double maxRate = 0.;
         const auto& matrix = stiffness.SpMat();
         for (int i = 0; i < n; ++i) {
             mfem::Array<int> columns;
             mfem::Vector row;
             matrix.GetRow(i, columns, row);
-            double magnitude = wallWeights[i];
+            double magnitude = wallWeights[i] + coreWeights[i];
             for (int j = 0; j < row.Size(); ++j) magnitude += std::abs(row[j]);
-            if (lumped[i] <= 0. || wallWeights[i] < 0. || !std::isfinite(magnitude))
+            if (lumped[i] <= 0. || wallWeights[i] < 0. || coreWeights[i] < 0. || !std::isfinite(magnitude))
                 throw std::runtime_error("Invalid mass or transfer weights");
             maxRate = std::max(maxRate, magnitude / (lumped[i] * alloy.density * alloy.heat));
         }
@@ -113,16 +175,18 @@ int main(int argc, char** argv) {
             throw std::runtime_error("Stable explicit integration requires more than 100000 steps");
         const int steps = static_cast<int>(count);
         const double dt = duration / steps, volume = lumped.Sum();
-        mfem::GridFunction temperature(&space), liquid(&space), solidTime(&space);
+        mfem::GridFunction temperature(&space), liquid(&space), solidTime(&space), nextTemperature(&space);
+        std::optional<Niyama> screening;
+        if (criterion) screening.emplace(space, criterion->first, criterion->second);
         energy = alloy.enthalpy(initial);
         solidTime = initial <= alloy.solidus ? 0. : -1.;
         const double initialTotal = mfem::InnerProduct(lumped, energy);
         if (!std::isfinite(initialTotal)) throw std::invalid_argument("Initial alloy energy overflow");
-        double loss = 0.;
+        double loss = 0., coreLoss = 0.;
         panai::StagedDirectory output(argv[2]);
         std::ofstream history(output.file("cooling.csv"));
         history.exceptions(std::ios::failbit | std::ios::badbit);
-        history << std::setprecision(17) << "time_s,mean_K,liquid_fraction,energy_J,heat_lost_J\n";
+        history << std::setprecision(17) << "time_s,mean_K,liquid_fraction,energy_J,heat_lost_J,core_heat_lost_J\n";
         double solidFraction = 0.;
         for (int step = 0; step <= steps; ++step) {
             double solidVolume = 0.;
@@ -139,27 +203,47 @@ int main(int argc, char** argv) {
                 1e-8 * std::max({1., std::abs(total), std::abs(loss), std::abs(initialTotal)}))
                 throw std::runtime_error("Thermal energy does not balance");
             history << step*dt << ',' << mfem::InnerProduct(lumped,temperature)/volume << ','
-                    << mfem::InnerProduct(lumped,liquid)/volume << ',' << total << ',' << loss << '\n';
+                    << mfem::InnerProduct(lumped,liquid)/volume << ',' << total << ',' << loss << ',' << coreLoss << '\n';
             if (step == steps) break;
             stiffness.Mult(temperature, rate);
             for (int i = 0; i < n; ++i) {
-                const double outflow = wallWeights[i]*(temperature[i]-ambient);
+                const double coreOutflow = coreWeights[i]*(temperature[i]-coreAmbient);
+                const double outflow = wallWeights[i]*(temperature[i]-ambient) + coreOutflow;
                 const double next = energy[i] - dt*(rate[i]+outflow)/lumped[i];
                 if (solidTime[i] < 0. && energy[i] > 0. && next <= 0.)
                     solidTime[i] = dt*(step + energy[i]/(energy[i]-next));
                 energy[i] = next;
+                if (screening) nextTemperature[i] = alloy.temperature(next);
                 loss += dt*outflow;
+                coreLoss += dt*coreOutflow;
             }
+            if (screening) screening->record(temperature, nextTemperature, dt);
         }
         history.close();
         saveField(temperature, mesh, output.file("temperature.gf"));
         saveField(liquid, mesh, output.file("liquid-fraction.gf"));
         saveField(solidTime, mesh, output.file("first-solidification-s.gf"));
+        if (screening) {
+            saveField(screening->field, mesh, output.file("niyama.gf"));
+            saveField(screening->risk, mesh, output.file("shrinkage-screen.gf"));
+        }
         output.publish();
         std::cout << std::setprecision(17) << "{\"backend\":\"cpu\",\"steps\":" << steps << ",\"stepS\":" << dt
                   << ",\"metalVolumeM3\":" << volume << ",\"liquidFraction\":"
                   << mfem::InnerProduct(lumped,liquid)/volume << ",\"firstSolidifiedVolumeFraction\":"
-                  << solidFraction << ",\"latestFirstSolidificationS\":" << solidTime.Max() << "}\n";
+                  << solidFraction << ",\"latestFirstSolidificationS\":" << solidTime.Max()
+                  << ",\"coreHeatLostJ\":" << coreLoss;
+        if (screening) {
+            double screened = 0., risk = 0.;
+            for (int i = 0; i < n; ++i) {
+                if (screening->risk[i] < 0.) continue;
+                screened += lumped[i];
+                if (screening->risk[i] > 0.) risk += lumped[i];
+            }
+            std::cout << ",\"niyamaScreenedVolumeFraction\":" << screened / volume
+                      << ",\"niyamaFlaggedVolumeFraction\":" << risk / volume;
+        }
+        std::cout << "}\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; }
     return 65;

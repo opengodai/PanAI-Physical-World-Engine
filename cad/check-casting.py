@@ -63,11 +63,12 @@ with tempfile.TemporaryDirectory(dir=".") as temporary:
     if "mesh" in sys.argv[2:]:
         mesh = folder / "metal.msh"
         mesh_result = json.loads(run("casting-mesh", kit / "metal.step", "2", "X", "22", mesh,
-                                     "--vent", "Z", "10"))
+                                     "--vent", "Z", "10", "--core", kit / "core-1.step"))
         assert mesh_result["unit"] == "m" and mesh_result["tetrahedra"] > 0 and mesh_result["minSICN"] > 0
         msh = mesh.read_text()
         assert "\n2.2 0 8\n" in msh
         assert all(f'"{name}"' in msh for name in ("metal", "inlet", "mold-wall", "vent"))
+        assert '"core-wall"' in msh and mesh_result["coreWallFaces"] > 0
         missing = folder / "missing.msh"
         run("casting-mesh", kit / "metal.step", "2", "X", "200", missing, expected=65)
         assert not missing.exists()

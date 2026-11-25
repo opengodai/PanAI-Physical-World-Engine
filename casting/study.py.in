@@ -63,9 +63,9 @@ def run_study(plan_path, target):
             shutil.copyfile(source, output)
             return output
 
-        def run(command, *args):
+        def run(command, *args, log_name=None):
             result = subprocess.run([engine, command, *args], cwd=work, capture_output=True, timeout=320)
-            (work / f"{command}.log").write_bytes(result.stdout + b"\n" + result.stderr)
+            (work / f"{log_name or command}.log").write_bytes(result.stdout + b"\n" + result.stderr)
             if result.returncode:
                 text = result.stderr.decode(errors="replace")[-2500:]
                 raise RuntimeError(f"{command} exited {result.returncode}: {text}")
@@ -76,14 +76,28 @@ def run_study(plan_path, target):
         for index, item in enumerate(plan["components"], 1):
             if item["kind"] not in ("core", "gate", "riser"):
                 raise ValueError("Component kind must be core, gate or riser")
-            options += ["--" + item["kind"], snapshot(item["path"], index)]
+            if ("path" in item) == ("cylinder" in item):
+                raise ValueError("Provide either a component CAD path or cylinder dimensions for each component")
+            if "path" in item:
+                component = snapshot(item["path"], index)
+            else:
+                p = item["cylinder"]
+                if len(p["originMm"]) != 3 or len(p["axis"]) != 3:
+                    raise ValueError("Cylinder origin and axis need three coordinates")
+                component = inputs / f"shape-{index}.step"
+                values = (p["diameterMm"], p["lengthMm"], *p["originMm"], *p["axis"])
+                run("casting", "feature-cylinder", *map(render_number, values), component,
+                    log_name=f"casting-feature-{index}")
+            options += ["--" + item["kind"], component]
         geometry = run("casting", "mold-kit", snapshot(plan["casting"], 0),
                        render_number(plan["splitZMm"]), render_number(plan["marginMm"]), mold, *options)
         mesh = work / "metal.msh"
         inlet, inlet_at = plan["mesh"]["inlet"]
         vent, vent_at = plan["mesh"]["vent"]
+        core_options = [item for name in geometry["components"] if name.startswith("core-")
+                        for item in ("--core", mold / name)]
         meshing = run("casting-mesh", mold / "metal.step", render_number(plan["mesh"]["elementMm"]),
-                      inlet, render_number(inlet_at), mesh, "--vent", vent, render_number(vent_at))
+                      inlet, render_number(inlet_at), mesh, "--vent", vent, render_number(vent_at), *core_options)
         alloy = plan["alloy"]
         material = inputs / "material.txt"
         material.write_text(" ".join(render_number(alloy[key]) for key in (
@@ -94,6 +108,8 @@ def run_study(plan_path, target):
         if phase_change is not None:
             phase_options = ["--phase-change", material, *(render_number(phase_change[key]) for key in
                              ("initialK", "inletK", "wallK"))]
+            if core_options:
+                phase_options += ["--core-wall-k", render_number(phase_change["coreWallK"])]
         filling = run("casting-fill", mesh, work / "fill", "--foam-bin", (plan_path.parent / fill["foamBin"]).resolve(),
                       "--density", render_number(alloy["density"]), "--viscosity", render_number(fill["kinematicViscosity"]),
                       "--surface-tension", render_number(fill["surfaceTension"]),
@@ -102,9 +118,16 @@ def run_study(plan_path, target):
                       "--duration", render_number(fill["durationS"]), "--step", render_number(fill["stepS"]),
                       *phase_options)
         cool = plan["cooling"]
+        cooling_options = []
+        if core_options:
+            cooling_options += ["--core-wall", render_number(cool["coreWall"]["ambientK"]),
+                                render_number(cool["coreWall"]["heatTransfer"])]
+        if "niyama" in cool:
+            cooling_options += ["--niyama", render_number(cool["niyama"]["evaluationK"]),
+                                render_number(cool["niyama"]["threshold"])]
         cooling = run("casting-thermal", mesh, work / "cooling", "3",
                       *(render_number(cool[key]) for key in (
-                          "initialK", "ambientK", "heatTransfer", "durationS", "maxStepS")), material)
+                          "initialK", "ambientK", "heatTransfer", "durationS", "maxStepS")), material, *cooling_options)
         if not math.isclose(cooling["metalVolumeM3"] * 1e9, geometry["metalVolumeMm3"], rel_tol=0.02):
             raise RuntimeError("Thermal mesh volume differs from the CAD metal volume by more than two percent")
         retained = [inputs / "plan.json", *sorted(inputs.glob("shape-*")), material, mesh, mold / "metal.step",
@@ -115,6 +138,8 @@ def run_study(plan_path, target):
         retained.append(final_time / "alpha.metal")
         if phase_change is not None:
             retained.extend([final_time / "T", final_time / "alpha.metal.solid"])
+        if "niyama" in cool:
+            retained.extend([work / "cooling/niyama.gf", work / "cooling/shrinkage-screen.gf"])
         receipt = {"mode": ("coupled-filling-and-independent-post-fill-cooling" if phase_change is not None else
                             "independent-filling-and-post-fill-cooling"), "geometry": geometry,
                    "mesh": meshing, "filling": filling, "cooling": cooling,

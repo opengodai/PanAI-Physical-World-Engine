@@ -44,7 +44,7 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 | 正向设计和逆向建模 | `cad`、`ifc` 生成精确实体和原生扫掠构件。`fit-plane` 输入以毫米表达的单个平面片，输出误差和边界顶点数，超差样本不生成面。 |
 | 结构计算 | `PANAI_BUILD_MFEM=ON` 接入 [MFEM 4.10](https://github.com/mfem/mfem/tree/v4.10)。`elasticity` 处理三维六面体网格、小变形线弹性、均质各向同性材料、指定边界固定和面力，保存并重读位移场，输出残差及应变能。后端可选 CPU 或 CUDA。 |
 | 加工 | `PANAI_BUILD_CAM=ON` 与 OCCT 接入 [OpenCAMLib](https://github.com/aewallin/opencamlib/tree/2023.01.11)。`drop-cutter` 从精确零件生成球头刀接触轨迹，按扫描行和断开接触分段，输出毫米制刀位 CSV。设备后处理、毛坯、夹具和机床运动学由加工系统处理。 |
-| VCS 虚拟铸造 | 铸件、砂芯及供液系统经 OCCT 生成模具包，Gmsh 生成带边界组的米制四面体网格。OpenFOAM 支持金属—空气等温充型及带相变的非等温充型，MFEM 提供独立的充满后含潜热凝固。工艺参数化设计、缺陷定量、真实铸件及产线反馈仍待接入或验收。[共享集团虚拟铸造产品参考](https://www.kocel.com/page16?product_id=280) |
+| VCS 虚拟铸造 | OCCT 生成模具包和参数化圆柱组件，Gmsh 输出区分砂芯接触面的米制四面体网格。OpenFOAM 支持等温及带相变充型，MFEM 支持充满后凝固、Niyama 缩松筛查和检验点标定。实际缺陷体积分数、复杂工艺自动设计及现场产线闭环仍待接入或验收。[共享集团虚拟铸造产品参考](https://www.kocel.com/page16?product_id=280) |
 | PDM／PLM 和项目档案 | `PANAI_BUILD_PROJECT_STORE=ON` 启用 `project`。SQLite 事务管理零件修订、BOM 和版本基线。PDM 支持历史版本、按具体修订反查直接或上层装配引用、主动校验原件 SHA-256。当前为本地目录型项目库。 |
 | IC 功能验证 | Linux 默认启用 `PANAI_BUILD_HDL`，`hdl` 接入 [Synopsys VCS](https://www.synopsys.com/zh-cn/verification/simulation/vcs.html) 和 [Verilator](https://github.com/verilator/verilator)。使用本机指定的编译器编译 Verilog／SystemVerilog，运行生成的仿真程序，分别记录构建、仿真日志和退出码。Synopsys 后端需要已配置许可证的工具环境。 |
 | Git 版本控制 | Linux 默认启用 `PANAI_BUILD_VCS`，`vcs` 命令复用 Git 2.28 及以上版本。支持初始化、状态、暂存与取消暂存、差异、提交历史和本地分支。支持普通与关联工作树，保留 Git 原生提交身份。 |
@@ -77,6 +77,7 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 ./panai-physical-world-engine casting-fill metal.msh fill_job --foam-bin /path/to/openfoam/bin \
     --density 2300 --viscosity 5e-7 --surface-tension 0.8 --velocity -0.5 0 0 --duration 0.1 --step 0.0001
 ./panai-physical-world-engine casting-thermal metal.msh cool_job 3 1000 300 100 2 0.005 material.txt
+./panai-physical-world-engine casting-calibrate metal.msh cool_job/niyama.gf inspection.csv calibration.json
 ./panai-physical-world-engine casting-study plan.json study_job
 ./panai-physical-world-engine project init archive
 ./panai-physical-world-engine project checkin archive C1 0 column.ifc "Initial column"
@@ -107,12 +108,14 @@ HDL 作业需要新建运行目录。引擎在其中保留 `compile.log`、`simu
 
 铸造输入以毫米计。完整模具包需要新输出目录，铸件输入为包含砂芯占位的一个毛坯实体。砂芯必须位于毛坯内且相互没有体积重叠。浇道和冒口按参数顺序与毛坯或前序供液实体相连，超出模坯的部分按模坯边界裁剪。上下型及其他 STEP 经回读校验后与 `result.json` 一并发布。该接口采用水平分型和矩形模坯，输入浇道、冒口与砂芯几何由工艺设计提供。
 
-`casting-mesh` 需要匹配的 Gmsh C++ SDK 头文件和库，可用 `PANAI_GMSH_INCLUDE` 与 `PANAI_GMSH_LIBRARY` 指定。入口与排气口按轴向平面坐标标记，其他外表面及砂芯接触面目前共用壁面组。输出使用 Gmsh 2.2 ASCII 格式，重开校验四面体数量和物理组。[Gmsh SDK](https://gmsh.info/doc/texinfo/gmsh.html)
+`casting-mesh` 需要匹配的 Gmsh C++ SDK 头文件和库，可用 `PANAI_GMSH_INCLUDE` 与 `PANAI_GMSH_LIBRARY` 指定。入口与排气口按轴向平面坐标标记。指定 `--core CORE.step` 时，由实际共享面识别砂芯接触区域并标为 `core-wall`（物理组 5）。输出使用 Gmsh 2.2 ASCII 格式，重开校验四面体数量和物理组。[Gmsh SDK](https://gmsh.info/doc/texinfo/gmsh.html)
 
 - `PANAI_BUILD_CASTING_FILL=ON` 启用 `casting-fill`。使用已初始化的 OpenFOAM Foundation 13 环境，传入包含 `gmshToFoam`、`checkMesh`、`foamRun` 的目录。入口速度采用 m/s 并指向型腔内，金属运动黏度采用 m²/s，表面张力采用 N/m。需要 `inlet`、`vent` 和 `mold-wall` 三个边界组。输出最终金属体积分数字段、日志和 JSON 回执。回归可通过 `PANAI_OPENFOAM_BIN` 启用。[OpenFOAM Foundation](https://openfoam.org/version/13/)
-- 在 `casting-fill` 后添加 `--phase-change MATERIAL INITIAL_K INLET_K WALL_K` 可启用 OpenFOAM 13 的 `compressibleVoF` 与 `VoFSolidificationMelting`。材料文件与冷却入口相同，密度须与充型参数一致。该模式采用固定壁温，与金属凝固耦合，并输出 `T` 和 `alpha.metal.solid`。砂芯与模壁仍共用壁面温度条件。[OpenFOAM 相变模型](https://cpp.openfoam.org/v13/classFoam_1_1fv_1_1VoFSolidificationMelting.html)
+- 在 `casting-fill` 后添加 `--phase-change MATERIAL INITIAL_K INLET_K WALL_K` 可启用 OpenFOAM 13 的 `compressibleVoF` 与 `VoFSolidificationMelting`。材料文件与冷却入口相同，密度须与充型参数一致。该模式采用固定壁温，与金属凝固耦合，并输出 `T` 和 `alpha.metal.solid`。网格中有砂芯壁面时须另外提供 `--core-wall-k`。[OpenFOAM 相变模型](https://cpp.openfoam.org/v13/classFoam_1_1fv_1_1VoFSolidificationMelting.html)
 - `PANAI_BUILD_MFEM=ON` 在 Linux 提供 `casting-thermal`。冷却边界使用网格物理组编号，其他边界绝热。材料文件依次提供密度 kg/m³、比热 J/(kg·K)、导热系数 W/(m·K)、固相线 K、液相线 K、潜热 J/kg。返回温度和液相率场，以及第一次数值越过固相线的时间场，`-1` 表示计算时间内尚未凝固。模型采用 CPU、固定有效换热系数和线性糊状区，输出包含能量平衡与冷却历史。[MFEM 热计算参考](https://mfem.org/examples/)
 - 同时启用模具、网格、充型和凝固入口时，`casting-study` 可用一份 JSON 工单执行四步并生成 `study.json`。工单快照随产物保留，并记录输入、网格及主要结果的 SHA-256。填写 `fill.phaseChange` 可启用充型阶段的相变耦合。MFEM 冷却仍从工单给定的充满状态独立计算。示例内的工艺参数用于说明格式，应换成所用铸件和材料的数据。[工单格式](casting/example-study.json)
+- 工单组件可从现有 CAD `path` 导入，也可用 `cylinder` 给出 `diameterMm`、`lengthMm`、三分量 `originMm` 和 `axis`。原生 OCCT 生成的组件与工单一同保留。砂芯换热独立使用 `cooling.coreWall.ambientK` 与 `heatTransfer`，充型相变使用 `fill.phaseChange.coreWallK`。
+- `casting-thermal --niyama EVALUATION_K THRESHOLD` 在指定糊状区温度处计算温度梯度除以冷却速率平方根，输出 `niyama.gf` 和 `shrinkage-screen.gf`。指标与阈值采用 √(K·s)/m，`-1` 表示节点尚未评估。工单可用 `cooling.niyama` 指定 `evaluationK` 和 `threshold`。检验 CSV 为 `x_m,y_m,z_m,defect,split`，`defect` 用 0 或 1，`split` 取 `train` 或 `check`。标定在训练集选择阈值，并以独立检核集报告误报、漏报与平衡准确率。实际应用应使用与网格同坐标系的检测数据和相同的评估温度。[Niyama 判据研究](https://beckermann.lab.uiowa.edu/sites/beckermann.lab.uiowa.edu/files/2023-10/NiyamaCarlson.pdf)
 
 ## 验收
 

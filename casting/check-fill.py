@@ -69,3 +69,20 @@ with tempfile.TemporaryDirectory(dir=".") as temp:
         saved = (study / "study.json").read_bytes()
         run("casting-study", plan, study, expected=65)
         assert (study / "study.json").read_bytes() == saved
+        with_core = json.loads(plan.read_text())
+        with_core["components"] = [{"kind": "core", "cylinder": {
+            "diameterMm": 2, "lengthMm": 2, "originMm": [6, 4, 2], "axis": [0, 0, 1]}}]
+        with_core["fill"]["phaseChange"]["coreWallK"] = 290
+        with_core["cooling"]["coreWall"] = {"ambientK": 290, "heatTransfer": 200}
+        with_core["cooling"]["niyama"] = {"evaluationK": 315, "threshold": 1}
+        plan.write_text(json.dumps(with_core))
+        core_study = directory / "study-core"
+        verified = json.loads(run("casting-study", plan, core_study))
+        assert verified["mesh"]["coreWallFaces"] > 0 and verified["filling"]["coreWall"] is True
+        assert verified["cooling"]["coreHeatLostJ"] > 0
+        assert math.isclose(verified["geometry"]["coreVolumeMm3"], 2*math.pi, rel_tol=1e-6)
+        assert math.isclose(verified["cooling"]["metalVolumeM3"] * 1e9, 1600 - 2*math.pi, rel_tol=.02)
+        assert "inputs/shape-1.step" in verified["sha256"]
+        initial_temperature = (core_study / "fill/0/T").read_text()
+        assert "core-wall { type fixedValue; value uniform 290" in initial_temperature
+        assert "cooling/niyama.gf" in verified["sha256"]

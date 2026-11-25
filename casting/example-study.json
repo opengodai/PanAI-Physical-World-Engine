@@ -24,13 +24,14 @@
     "gravity": [0, 0, -9.81],
     "durationS": 0.1,
     "stepS": 0.0001,
-    "phaseChange": {"initialK": 300, "inletK": 950, "wallK": 300}
+    "phaseChange": {"initialK": 300, "inletK": 950, "wallK": 300, "coreWallK": 310}
   },
   "cooling": {
     "initialK": 950,
     "ambientK": 300,
     "heatTransfer": 100,
     "durationS": 2,
-    "maxStepS": 0.005
+    "maxStepS": 0.005,
+    "coreWall": {"ambientK": 310, "heatTransfer": 120}
   }
 }

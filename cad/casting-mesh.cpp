@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <iostream>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -53,12 +54,56 @@ bool matches(const Plane& plane, const double* low, const double* high, double t
     return std::abs(low[plane.axis] - plane.distance) <= tolerance &&
            std::abs(high[plane.axis] - plane.distance) <= tolerance;
 }
+
+std::set<int> imprintCores(gmsh::vectorpair& metal, const std::vector<fs::path>& files) {
+    if (files.empty()) return {};
+    gmsh::vectorpair cores;
+    for (const auto& file : files) {
+        gmsh::vectorpair inserted;
+        gmsh::model::occ::importShapes(file.string(), inserted, true, "step");
+        if (inserted.size() != 1 || inserted.front().first != 3)
+            throw std::invalid_argument("Each core needs one STEP solid");
+        gmsh::model::occ::dilate(inserted, 0, 0, 0, .001, .001, .001);
+        cores.push_back(inserted.front());
+    }
+    gmsh::vectorpair pieces;
+    std::vector<gmsh::vectorpair> mapping;
+    gmsh::model::occ::fragment(metal, cores, pieces, mapping);
+    if (mapping.size() != cores.size() + 1 || mapping.front().size() != 1 || mapping.front()[0].first != 3)
+        throw std::runtime_error("Core imprint must leave one connected metal volume");
+    metal = mapping.front();
+    gmsh::model::occ::synchronize();
+    gmsh::vectorpair metalBoundary;
+    gmsh::model::getBoundary(metal, metalBoundary, true, false, false);
+    std::set<int> metalFaces, shared;
+    for (const auto& [dim, tag] : metalBoundary)
+        if (dim == 2) metalFaces.insert(tag);
+    gmsh::vectorpair removeCores;
+    for (std::size_t i = 1; i < mapping.size(); ++i) {
+        const auto& mapped = mapping[i];
+        if (mapped.size() != 1 || mapped.front().first != 3 || mapped.front() == metal.front())
+            throw std::invalid_argument("Core intersects the metal interior or is fragmented");
+        if (std::find(removeCores.begin(), removeCores.end(), mapped.front()) != removeCores.end())
+            throw std::invalid_argument("Core solids overlap or are duplicated");
+        gmsh::vectorpair faces;
+        gmsh::model::getBoundary(mapped, faces, true, false, false);
+        bool touchesMetal = false;
+        for (const auto& [dim, tag] : faces) {
+            if (dim == 2 && metalFaces.count(tag)) { shared.insert(tag); touchesMetal = true; }
+        }
+        if (!touchesMetal) throw std::invalid_argument("Core has no shared surface with the metal domain");
+        removeCores.push_back(mapped.front());
+    }
+    gmsh::model::occ::remove(removeCores, false);
+    gmsh::model::occ::synchronize();
+    return shared;
+}
 }
 
 int main(int argc, char** argv) {
-    if (argc != 6 && (argc != 9 || std::string_view(argv[6]) != "--vent")) {
+    if (argc < 6) {
         std::cerr << "Usage: casting-mesh METAL.step ELEMENT_MM INLET_AXIS INLET_MM OUTPUT.msh "
-                     "[--vent AXIS MM]\n";
+                     "[--vent AXIS MM] [--core CORE.step]...\n";
         return 64;
     }
     try {
@@ -69,7 +114,16 @@ int main(int argc, char** argv) {
             throw std::invalid_argument("Expected a STEP solid, positive element size and .msh output");
         const Plane inlet(argv[3], argv[4]);
         std::optional<Plane> vent;
-        if (argc == 9) vent.emplace(argv[7], argv[8]);
+        std::vector<fs::path> cores;
+        for (int i = 6; i < argc;) {
+            const std::string_view option(argv[i++]);
+            if (option == "--vent" && !vent && i + 1 < argc) {
+                vent.emplace(argv[i], argv[i + 1]);
+                i += 2;
+            } else if (option == "--core" && i < argc) {
+                cores.push_back(fs::canonical(argv[i++]));
+            } else throw std::invalid_argument("Expected --vent AXIS MM or --core CORE.step");
+        }
         Session session;
         gmsh::option::setNumber("General.Terminal", 0);
         gmsh::model::add("casting-metal");
@@ -80,9 +134,10 @@ int main(int argc, char** argv) {
         // PanAI CAD exports in millimeters. Write all mesh coordinates in SI units.
         gmsh::model::occ::dilate(volumes, 0, 0, 0, .001, .001, .001);
         gmsh::model::occ::synchronize();
+        const auto coreFaces = imprintCores(volumes, cores);
         gmsh::vectorpair boundary;
         gmsh::model::getBoundary(volumes, boundary, true, false, false);
-        std::vector<int> inlets, vents, walls;
+        std::vector<int> inlets, vents, walls, coreWalls;
         for (const auto& [dimension, tag] : boundary) {
             if (dimension != 2) throw std::runtime_error("Unexpected metal boundary dimension");
             double lo[3], hi[3];
@@ -90,7 +145,9 @@ int main(int argc, char** argv) {
             const bool entry = matches(inlet, lo, hi, 1e-6);
             const bool exhaust = vent && matches(*vent, lo, hi, 1e-6);
             if (entry && exhaust) throw std::invalid_argument("Inlet and vent cannot select the same face");
-            (entry ? inlets : exhaust ? vents : walls).push_back(tag);
+            if (coreFaces.count(tag) && (entry || exhaust))
+                throw std::invalid_argument("Inlet or vent intersects a core contact face");
+            (entry ? inlets : exhaust ? vents : coreFaces.count(tag) ? coreWalls : walls).push_back(tag);
         }
         if (inlets.empty() || walls.empty() || (vent && vents.empty()))
             throw std::invalid_argument("The specified planes must select inlet and vent faces and leave walls");
@@ -98,6 +155,7 @@ int main(int argc, char** argv) {
         gmsh::model::addPhysicalGroup(2, inlets, 2, "inlet");
         gmsh::model::addPhysicalGroup(2, walls, 3, "mold-wall");
         if (vent) gmsh::model::addPhysicalGroup(2, vents, 4, "vent");
+        if (!cores.empty()) gmsh::model::addPhysicalGroup(2, coreWalls, 5, "core-wall");
         gmsh::option::setNumber("Mesh.MeshSizeMax", size);
         gmsh::option::setNumber("Mesh.ElementOrder", 1);
         gmsh::option::setNumber("Mesh.MshFileVersion", 2.2);
@@ -124,10 +182,15 @@ int main(int argc, char** argv) {
             gmsh::model::getPhysicalName(2, 4, name);
             if (name != "vent") throw std::runtime_error("Permanent mesh lost the vent group");
         }
+        if (!cores.empty()) {
+            gmsh::model::getPhysicalName(2, 5, name);
+            if (name != "core-wall") throw std::runtime_error("Permanent mesh lost the core wall group");
+        }
         if (tetrahedra().size() != tags.size()) throw std::runtime_error("Tetrahedra changed after reopening");
         artifact.publish();
         std::cout << std::setprecision(17) << "{\"unit\":\"m\",\"tetrahedra\":" << tags.size()
-                  << ",\"minSICN\":" << *std::min_element(quality.begin(), quality.end()) << "}\n";
+                  << ",\"minSICN\":" << *std::min_element(quality.begin(), quality.end())
+                  << ",\"coreWallFaces\":" << coreWalls.size() << "}\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; }
     catch (...) { std::cerr << "Gmsh failed while generating the casting mesh\n"; }

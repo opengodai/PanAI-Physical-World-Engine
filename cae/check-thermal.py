@@ -51,3 +51,11 @@ with tempfile.TemporaryDirectory(dir=".") as temporary:
     assert abs(finished["firstSolidifiedVolumeFraction"] - 1) < 1e-12
     assert abs(finished["latestFirstSolidificationS"] - expected_time) < .02
     assert (complete / "first-solidification-s.gf").is_file()
+    risk_job = folder / "screened"
+    risk = subprocess.run([tool, sample, risk_job, "3", "340", "280", "100", "7", "0.005", alloy,
+                           "--niyama", "310", "1"], check=True, capture_output=True, text=True, timeout=25)
+    screen = json.loads(risk.stdout)
+    # Uniform cooling has a zero gradient and crosses the evaluation temperature throughout.
+    assert abs(screen["niyamaScreenedVolumeFraction"] - 1) < 1e-12
+    assert abs(screen["niyamaFlaggedVolumeFraction"] - 1) < 1e-12
+    assert (risk_job / "niyama.gf").is_file() and (risk_job / "shrinkage-screen.gf").is_file()

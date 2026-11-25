@@ -6,10 +6,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_executable(panai-casting-thermal casting-thermal.cpp)
   target_include_directories(panai-casting-thermal PRIVATE "${PROJECT_SOURCE_DIR}/include")
   target_link_libraries(panai-casting-thermal PRIVATE mfem)
+  add_executable(panai-casting-calibrate casting-calibrate.cpp)
+  target_include_directories(panai-casting-calibrate PRIVATE "${PROJECT_SOURCE_DIR}/include")
+  target_link_libraries(panai-casting-calibrate PRIVATE mfem)
   if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(NAME panai-casting-enthalpy COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/check-thermal.py" "$<TARGET_FILE:panai-casting-thermal>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/bar.mesh")
+    add_test(NAME panai-casting-calibration COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/check-calibration.py" "$<TARGET_FILE:panai-casting-calibrate>"
       "${CMAKE_CURRENT_SOURCE_DIR}/bar.mesh")
   endif()
 endif()

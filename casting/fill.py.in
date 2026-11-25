@@ -204,6 +204,27 @@ def maximum_solid(path):
     return max(values)
 
 
+def core_boundary(case, args, present):
+    if bool(args.phase_change and present) != (args.core_wall_k is not None):
+        raise ValueError("A separate positive --core-wall-k is required for non-isothermal core contact")
+    if not present:
+        return
+    conditions = {"U": "type noSlip;", "p_rgh": "type fixedFluxPressure; value uniform 0;",
+                  "alpha.metal": "type zeroGradient;"}
+    if args.phase_change:
+        if args.core_wall_k <= 0:
+            raise ValueError("Core wall temperature must be positive in Kelvin")
+        conditions["p_rgh"] = "type fixedFluxPressure; value uniform 101325;"
+        conditions["p"] = "type calculated; value uniform 101325;"
+        conditions["T"] = f"type fixedValue; value uniform {args.core_wall_k};"
+    for name, condition in conditions.items():
+        path = case / "0" / name
+        text = path.read_text().rstrip()
+        if not text.endswith("}"):
+            raise RuntimeError(f"Cannot append a boundary to {name}")
+        path.write_text(text[:-1] + f"    core-wall {{ {condition} }}\n}}\n")
+
+
 def execute(args):
     mesh = args.mesh.resolve(strict=True)
     target = args.output.absolute()
@@ -230,8 +251,10 @@ def execute(args):
         run(tools[0], [mesh], case, "mesh-import.log")
         boundary = (case / "constant/polyMesh/boundary").read_text()
         parsed = re.findall(r"(?m)^\s*([^\s{}]+)\s*\{[^{}]*?\bnFaces\s+(\d+);", boundary, re.S)
-        if {name for name, count in parsed if int(count)} != {"inlet", "vent", "mold-wall"}:
+        groups = {name for name, count in parsed if int(count)}
+        if groups - {"core-wall"} != {"inlet", "vent", "mold-wall"}:
             raise ValueError("Mesh needs nonempty inlet, vent and mold-wall patches")
+        core_boundary(case, args, "core-wall" in groups)
         if "Mesh OK." not in run(tools[1], [], case, "mesh-check.log"):
             raise RuntimeError("OpenFOAM did not accept the mesh")
         log = run(tools[2], [], case, "filling.log")
@@ -243,7 +266,8 @@ def execute(args):
         if not all(map(math.isfinite, (mean, lower, upper))) or not (-1e-5 <= lower <= mean <= upper <= 1.00001):
             raise RuntimeError("Metal volume fraction is out of bounds")
         result = {"solver": "OpenFOAM incompressibleVoF", "backend": "cpu", "durationS": args.duration,
-                  "filledFraction": mean, "minimumAlpha": lower, "maximumAlpha": upper}
+                  "filledFraction": mean, "minimumAlpha": lower, "maximumAlpha": upper,
+                  "coreWall": "core-wall" in groups}
         if args.phase_change:
             if not (field.parent / "T").is_file():
                 raise RuntimeError("Coupled solver did not publish final temperature")
@@ -269,6 +293,7 @@ def main():
     parser.add_argument("--velocity", nargs=3, type=number, required=True)
     parser.add_argument("--gravity", nargs=3, type=number, default=[0, 0, -9.81])
     parser.add_argument("--phase-change", nargs=4, metavar=("MATERIAL", "INITIAL_K", "INLET_K", "WALL_K"))
+    parser.add_argument("--core-wall-k", type=number)
     try:
         print(json.dumps(execute(parser.parse_args())))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
