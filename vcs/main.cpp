@@ -1,4 +1,5 @@
 #include <cerrno>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <spawn.h>
@@ -73,7 +74,11 @@ int main(int argc, char** argv) {
         const auto root = fs::canonical(argv[2]);
         if (!fs::is_directory(root)) throw std::invalid_argument("Repository path must be a directory");
         const auto marker = root / ".git";
-        std::vector<std::string> command{PANAI_GIT_EXECUTABLE, "--no-pager", "--literal-pathspecs",
+        const char* overrideTool = std::getenv("PANAI_GIT");
+        if (overrideTool && *overrideTool && !fs::path(overrideTool).is_absolute())
+            throw std::invalid_argument("PANAI_GIT must name an absolute executable path");
+        std::vector<std::string> command{overrideTool && *overrideTool ? overrideTool : PANAI_GIT_EXECUTABLE,
+                                         "--no-pager", "--literal-pathspecs",
                                          "-C", root.string()};
         if (action == "init" && argc == 3) {
             if (fs::symlink_status(marker).type() != fs::file_type::not_found)

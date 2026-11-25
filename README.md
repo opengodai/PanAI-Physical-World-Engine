@@ -22,6 +22,12 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 
 全量构建安装 `EngineRuntime` 和 `EngineSDK` 后，分别把当前提交 SHA 写入安装根下的 `share/panai/SOURCE-COMMIT`。从同一提交构建浏览器 SDK，并在包内 `package.json` 记录 `gitHead`。用 `scripts/package-platform.py REPO RUNTIME CPP_SDK BROWSER_TGZ OUTPUT --label VERSION` 生成全平台 Linux x86_64 程序包、两个 SDK、源码和校验清单。可用 `--casting-runtime` 携带独立铸造运行包。打包器要求全量 CLI、CUDA 铸造插件和 XR 查看器均已安装。
 
+离线候选可用 `--runtime-overlay DIR --sdk-overlay DIR --browser-build-dependencies DIR --dependency-manifest FILE` 加入已核准再分发的组件。清单的 `components` 记录组件版本、来源与许可证，`hostRequirements` 记录宿主侧要求。打包器拒绝覆盖安装文件或归档指向归档外的链接，并在运行时与 C++ SDK 安装根生成 `FILES.sha256`。
+
+在禁网环境中，将候选解包到新的路径，运行 `python3 scripts/check-offline-platform.py RUNTIME SOURCE --require-offline`。脚本为样例使用空白用户目录，输出 JSON 记录。CUDA 设备执行、COLMAP 完整重建和 XR 浏览器显示需要独立验收。
+
+`panai simulate` 从离线包的 `tools/ovphysx`、`tools/ovstage` 和 `tools/physx-schemas` 装载 NVIDIA 运行组件。各目录也可使用 `PANAI_OVPHYSX_ROOT`、`PANAI_OVSTAGE_ROOT` 和 `PHYSX_USD_SCHEMAS_ROOT` 指定。对于须由使用方取得的组件，可预先解包到这些位置，运行时可保持断网。
+
 解包后的 `./panai` 启动器可通过 `PANAI_PLATFORM_ENV` 加载部署环境的依赖路径。该包使用部署方安装的上游工具和共享库，清单列出依赖组。IFC 预览可用 `PANAI_IFCCONVERT` 指定宿主机上的 IfcConvert 路径。
 
 ## 十个上游组件

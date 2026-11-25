@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -14,10 +15,46 @@ import tempfile
 LAUNCHER = """#!/bin/sh
 set -eu
 pwe_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-if [ -n "${PANAI_PLATFORM_ENV:-}" ]; then
-    . "$PANAI_PLATFORM_ENV"
+export PATH="$pwe_root/tools/bin:$PATH"
+export LD_LIBRARY_PATH="$pwe_root/lib:$pwe_root/openfoam/lib/dummy:$pwe_root/openfoam/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ -d "$pwe_root/python" ]; then
+    export PYTHONHOME="$pwe_root/python"
+    export PYTHONPATH="$pwe_root/python/site"
+    export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1
 fi
-export LD_LIBRARY_PATH="$pwe_root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ -d "$pwe_root/openfoam" ]; then
+    export WM_PROJECT_DIR="$pwe_root/openfoam" WM_PROJECT=OpenFOAM WM_PROJECT_VERSION=13 WM_OPTIONS=linux64GccDPInt32Opt
+    export FOAM_ETC="$pwe_root/openfoam/etc" FOAM_LIBBIN="$pwe_root/openfoam/lib" FOAM_APPBIN="$pwe_root/openfoam/bin"
+    export PANAI_OPENFOAM_BIN="${PANAI_OPENFOAM_BIN:-$FOAM_APPBIN}"
+fi
+if [ -x "$pwe_root/tools/bin/IfcConvert" ]; then
+    export PANAI_IFCCONVERT="${PANAI_IFCCONVERT:-$pwe_root/tools/bin/IfcConvert}"
+fi
+if [ -x "$pwe_root/tools/bin/kicad-cli" ]; then
+    export PANAI_KICAD_CLI="${PANAI_KICAD_CLI:-$pwe_root/tools/bin/kicad-cli}"
+fi
+if [ -x "$pwe_root/tools/bin/git" ]; then
+    export PANAI_GIT="${PANAI_GIT:-$pwe_root/tools/bin/git}"
+fi
+if [ -d "$pwe_root/share/panai/usd/pluginfo" ]; then
+    export PXR_PLUGINPATH_NAME="$pwe_root/share/panai/usd/pluginfo"
+    export OMNISOLID_PLUGIN_PATH="$pwe_root/share/panai/usd/omniSolid/resources"
+fi
+if [ -d "$pwe_root/share/panai/occt/XSTEPResource" ]; then
+    export CSF_STEPDefaults="$pwe_root/share/panai/occt/XSTEPResource"
+fi
+if [ "${1:-}" = simulate ]; then
+    pwe_physx=${PANAI_OVPHYSX_ROOT:-$pwe_root/tools/ovphysx}
+    pwe_ovstage=${PANAI_OVSTAGE_ROOT:-$pwe_root/tools/ovstage}
+    export PHYSX_USD_SCHEMAS_ROOT="${PHYSX_USD_SCHEMAS_ROOT:-$pwe_root/tools/physx-schemas}"
+    if [ ! -r "$pwe_physx/lib/libovphysx.so.0" ] || [ ! -r "$pwe_ovstage/bin/libovstage-dynamic.so" ] ||
+       [ ! -f "$PHYSX_USD_SCHEMAS_ROOT/physx_usd_schemas/PhysxSchema/resources/plugInfo.json" ]; then
+        echo "simulate requires OVPhysX, OVStage, and PhysX USD schemas. See README." >&2
+        exit 69
+    fi
+    pwe_stage_bin=$pwe_ovstage/bin
+    export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$pwe_physx/lib:$pwe_physx/plugins:$pwe_stage_bin:$pwe_stage_bin/plugins:$pwe_stage_bin/plugins/omni.client.lib:$pwe_stage_bin/plugins/omni.usd_resolver"
+fi
 exec "$pwe_root/bin/panai-physical-world-engine" "$@"
 """
 REQUIRED = {
@@ -45,15 +82,66 @@ def archive(source, target, epoch):
         stream.add(source, arcname=".", filter=normalize)
 
 
+def validate_tree(root):
+    for path in root.rglob("*"):
+        if path.is_symlink():
+            if Path(path.readlink()).is_absolute() or not path.resolve(strict=True).is_relative_to(root):
+                raise ValueError(f"Non-portable symlink: {path.relative_to(root)}")
+        elif not path.is_dir() and not stat.S_ISREG(path.stat().st_mode):
+            raise ValueError(f"Unsupported package entry: {path.relative_to(root)}")
+
+
+def merge_overlay(source, target):
+    validate_tree(source)
+    for path in sorted(source.rglob("*")):
+        relative = path.relative_to(source)
+        output = target / relative
+        if not output.parent.resolve().is_relative_to(target):
+            raise ValueError(f"Dependency path escapes the install: {relative}")
+        if output.is_symlink():
+            raise ValueError(f"Dependency conflicts with an installed link: {relative}")
+        if path.is_dir() and not path.is_symlink():
+            output.mkdir(exist_ok=True)
+        elif output.exists():
+            raise ValueError(f"Dependency conflicts with an installed file: {relative}")
+        elif path.is_symlink():
+            output.symlink_to(path.readlink())
+        else:
+            shutil.copy2(path, output)
+
+
+def write_checksums(root, target):
+    with target.open("x", encoding="utf-8") as checksums:
+        for path in sorted(root.rglob("*")):
+            if path == target or path.is_symlink() or not path.is_file():
+                continue
+            with path.open("rb") as entry:
+                checksums.write(f"{hashlib.file_digest(entry, 'sha256').hexdigest()}  {path.relative_to(root).as_posix()}\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("repo", "runtime", "cpp_sdk", "browser_sdk", "output"):
         parser.add_argument(name, type=lambda p: Path(p).resolve())
     parser.add_argument("--label", required=True)
     parser.add_argument("--casting-runtime", type=lambda p: Path(p).resolve())
+    parser.add_argument("--runtime-overlay", type=Path)
+    parser.add_argument("--sdk-overlay", type=Path)
+    parser.add_argument("--dependency-manifest", type=Path)
+    parser.add_argument("--browser-build-dependencies", type=lambda p: p.resolve(strict=True), metavar="DIRECTORY")
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.label):
         parser.error("Invalid release label")
+    offline_inputs = (args.runtime_overlay, args.sdk_overlay, args.dependency_manifest, args.browser_build_dependencies)
+    if any(offline_inputs) and not all(offline_inputs):
+        parser.error("Provide runtime, C++ and browser dependencies with their provenance manifest")
+    dependencies = None
+    if args.dependency_manifest:
+        dependencies = json.loads(args.dependency_manifest.read_bytes())
+        if not isinstance(dependencies.get("components"), list) or not dependencies["components"] or not isinstance(
+            dependencies.get("hostRequirements"), list
+        ):
+            parser.error("The dependency manifest needs components and hostRequirements")
     commit = git(args.repo, "rev-parse", "HEAD")
     if git(args.repo, "status", "--porcelain", "--untracked-files=no"):
         parser.error("Packaging requires a clean tracked source tree")
@@ -80,14 +168,26 @@ def main():
         scratch = Path(temporary)
         platform = scratch/"platform"
         shutil.copytree(args.runtime, platform, symlinks=True)
+        cpp_sdk = scratch/"cpp-sdk"
+        shutil.copytree(args.cpp_sdk, cpp_sdk, symlinks=True)
         launcher = platform/"panai"
         launcher.write_text(LAUNCHER)
         launcher.chmod(0o755)
+        if dependencies:
+            merge_overlay(args.runtime_overlay.resolve(strict=True), platform)
+            merge_overlay(args.sdk_overlay.resolve(strict=True), cpp_sdk)
+            for root in (platform, cpp_sdk):
+                shutil.copyfile(args.dependency_manifest, root/"share/panai/OFFLINE-DEPENDENCIES.json")
+                validate_tree(root)
+                write_checksums(root, root/"FILES.sha256")
         stage = scratch/"assets"
         stage.mkdir()
         archive(platform, stage/f"{prefix}-platform-linux-x86_64.tar.gz", epoch)
-        archive(args.cpp_sdk, stage/f"{prefix}-cpp-sdk-linux-x86_64.tar.gz", epoch)
+        archive(cpp_sdk, stage/f"{prefix}-cpp-sdk-linux-x86_64.tar.gz", epoch)
         shutil.copy2(args.browser_sdk, stage/args.browser_sdk.name)
+        if dependencies:
+            validate_tree(args.browser_build_dependencies)
+            archive(args.browser_build_dependencies, stage/f"{prefix}-browser-build-deps-linux-x86_64.tar.gz", epoch)
         if args.casting_runtime:
             with tarfile.open(args.casting_runtime) as casting:
                 identity = casting.extractfile("./SOURCE-COMMIT")
@@ -110,13 +210,11 @@ def main():
             "platformNeedsHostDependencies": True,
             "artifactNames": sorted(path.name for path in stage.iterdir()),
         }
+        if dependencies:
+            manifest["hostDependencies"] = dependencies["hostRequirements"]
+            manifest["offlineDependencyComponents"] = dependencies["components"]
         (stage/"PLATFORM-MANIFEST.json").write_text(json.dumps(manifest, indent=2)+"\n")
-        with (stage/"SHA256SUMS").open("x") as checksums:
-            for path in sorted(stage.iterdir()):
-                if path.name == "SHA256SUMS":
-                    continue
-                with path.open("rb") as entry:
-                    checksums.write(f"{hashlib.file_digest(entry, 'sha256').hexdigest()}  {path.name}\n")
+        write_checksums(stage, stage/"SHA256SUMS")
         if args.output.exists():
             parser.error("Output directory already exists")
         stage.rename(args.output)

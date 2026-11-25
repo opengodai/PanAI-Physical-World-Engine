@@ -115,13 +115,10 @@ function(panai_register_command name directory program)
          (program STREQUAL "panai-casting-study" AND PANAI_BUILD_CASTING_FILL AND
           TARGET panai-casting-mesh AND TARGET panai-casting-thermal) OR
          (program STREQUAL "panai-project" AND PANAI_BUILD_PROJECT_STORE))
-    set(script "${CMAKE_CURRENT_BINARY_DIR}/${directory}/${program}")
-    if(NOT program STREQUAL "panai-reconstruct")
-      file(READ "${script}" contents)
-      string(REGEX REPLACE "^#![^\n]*" "#!/usr/bin/env python3" contents "${contents}")
-      set(script "${CMAKE_CURRENT_BINARY_DIR}/install-scripts/${program}")
-      file(WRITE "${script}" "${contents}")
-    endif()
+    file(READ "${CMAKE_CURRENT_BINARY_DIR}/${directory}/${program}" contents)
+    string(REGEX REPLACE "^#![^\n]*" "#!/usr/bin/env python3" contents "${contents}")
+    set(script "${CMAKE_CURRENT_BINARY_DIR}/install-scripts/${program}")
+    file(WRITE "${script}" "${contents}")
     install(PROGRAMS "${script}"
       DESTINATION bin COMPONENT EngineRuntime)
   else()
