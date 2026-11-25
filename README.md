@@ -177,6 +177,16 @@ RTX 5090 上注册全部 11 张照片，生成 47,750 个稠密点。图中展�
 
 A、B 炉均完成 1.3 秒充型及后续凝固，最终充型率分别为 99.4666% 和 98.2591%。图中耗时来自同机同工况验收。
 
+### KiCad 板体与 C++ SDK 原生 IFC
+
+![KiCad 板体 STEP 经精确 CAD 后端重新读取](docs/images/kicad-step-readback.png)
+
+KiCad 导出的板体 STEP 回读为一个实体，体积为 304 mm³。
+
+![C++ SDK 生成的 200 × 300 × 3000 mm 原生 IFC 柱](docs/images/cpp-sdk-ifc-column.png)
+
+独立 C++ SDK 示例创建 `IfcColumn`。重新解析 IFC 后，实测截面为 200 × 300 mm，柱高为 3000 mm。
+
 0.2.0 的铸造、PDM、EDA、Git、HDL 和 SDK 读回见[当前验收记录](verification/0.2.0.md)。原生几何、S2 双卡和实拍重建的上一版证据见[历史验收记录](verification/2026-11-25.md)。
 
 `ctest --test-dir build --output-on-failure` 执行该配置的回归测试。指定 `PANAI_TEST_OPEN3D_CUDA=ON`、`PANAI_TEST_FEM_CUDA=ON` 可启用真卡测试。`PANAI_COLMAP_TEST_IMAGES` 接受有重叠的真实照片目录，测试稀疏与稠密输出、文件重开及已知项目变换恢复。`PANAI_PLAYWRIGHT_MODULE` 与 `PANAI_CHROMIUM_EXECUTABLE` 启用实际浏览器 GLB 加载测试。工程现场应用分别验收控制点精度、分析工况、设备配置和执行成果。
