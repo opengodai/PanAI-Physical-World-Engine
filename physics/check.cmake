@@ -1,0 +1,15 @@
+execute_process(COMMAND "${TOOL}" "${SCENE}" 30 0
+  RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE error TIMEOUT 30)
+if(NOT status STREQUAL "0")
+  message(FATAL_ERROR "PhysX simulation failed: ${status}\n${output}\n${error}")
+endif()
+string(REGEX MATCH "\\{[^\n]*\"backend\"[^\n]*\\}" result "${output}")
+string(JSON device GET "${result}" cudaDevice)
+string(JSON count GET "${result}" bodies)
+string(JSON before GET "${result}" initialMeanZ)
+string(JSON after GET "${result}" finalMeanZ)
+if(NOT device EQUAL 0 OR NOT count EQUAL 1 OR before LESS 4.9 OR before GREATER 5.1
+   OR after LESS 3.5 OR after GREATER 4.0)
+  message(FATAL_ERROR "Unexpected falling rigid body on CUDA: ${result}")
+endif()
+message(STATUS "${result}")

@@ -17,6 +17,14 @@ build/panai-physical-world-engine capabilities
 
 将 `ARCHGPT_BUILD_OPEN3D` 或 `ARCHGPT_BUILD_OPENUSD` 设为 `ON`，并为 CMake 提供上游 SDK 的包路径。USD-BREP 工具从显式指定的上游源码构建，入口为 `ARCHGPT_USD_BREP_SOURCE`。构建和部署依赖独立管理。
 
+将 `PANAI_BUILD_PHYSX` 设为 `ON` 可构建 PhysX CUDA 作业入口。已验证 NVIDIA OVPhysX 0.8.0 及其锁定的 OVStage 0.4.0 构建。通过 `ovphysx_DIR`、`CMAKE_PREFIX_PATH`、`CUDAToolkit_ROOT` 提供 SDK，`PANAI_PHYSX_SAMPLE_HEADERS` 指向 OVPhysX SDK 的 `samples/c_samples/common`。运行时按 NVIDIA SDK 要求设置 `PHYSX_USD_SCHEMAS_ROOT` 为 schema wheel 的解压目录。
+
+```sh
+build/physics/panai-physx-simulate physics/falling-cube.usda 30 0
+```
+
+入口接收本地可信 USD 物理场景、步数和 CUDA 可见设备序号，固定以 60 Hz 步进。读回指定 GPU 上的刚体位置，输出刚体数量和步进前后平均 Z 坐标。当前场景需要启用 DirectGPU。PhysX 测试验证单刚体自由落体。
+
 ```sh
 build/formats/bim-open3d scan.pcd preview.glb
 build/formats/panai-register source.pcd target.pcd 0.5
@@ -47,7 +55,7 @@ build/formats/panai-ifc-preview cgal input.ifc preview-cgal.glb
 | [IfcOpenShell](https://github.com/IfcOpenShell/IfcOpenShell) | 独立引擎复用 C++ IfcConvert 做 IFC → GLB 预览。BIM 原生 IFC 事务尚待接入 |
 | [OCCT](https://github.com/Open-Cascade-SAS/OCCT) | IFC 预览内核之一。独立引擎尚缺精确实体编辑和回读 |
 | [CGAL](https://github.com/CGAL/cgal) | IFC 预览内核之一。独立网格算法尚待接入 |
-| [PhysX](https://github.com/NVIDIA-Omniverse/PhysX) | 上游 CUDA 示例已有实测，尚待接入独立引擎作业 |
+| [PhysX](https://github.com/NVIDIA-Omniverse/PhysX) | 独立 C++ CUDA 作业已支持 USD 场景刚体步进和位置读回。关节控制、训练接入、生产调度仍待验收 |
 | [COLMAP](https://github.com/colmap/colmap) | 尚待接入和实景样本验收 |
 
 生产计算部署、独立 SDK 发行以及 CAD/BIM/CAE/CAM/PLM/XR、航片重建与机器人应用的端到端验收仍待完成。
