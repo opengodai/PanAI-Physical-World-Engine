@@ -29,15 +29,21 @@ int main(int argc, char** argv) {
         if (command == "capabilities" && argc <= 2) {
             std::cout << "{\"engine\":\"" << panai::engineName << "\",\"version\":\"" << panai::engineVersion
                       << "\",\"meshBoolean\":\"" << name(engine.backendFor(bim::Job::meshBoolean))
-                      << "\",\"sparseVolumeQuery\":\"" << name(engine.backendFor(bim::Job::sparseVolumeQuery)) << "\"}\n";
+                      << "\",\"sparseVolumeQuery\":\"" << name(engine.backendFor(bim::Job::sparseVolumeQuery))
+                      << "\",\"cudaVisibleDevices\":" << engine.cudaDeviceCount() << "}\n";
             return 0;
         }
-        if (command == "sample-nvdb" && argc == 6) {
-            const auto samples = engine.sampleNanoVdb(argv[2], {{coordinate(argv[3]), coordinate(argv[4]), coordinate(argv[5])}});
-            std::cout << "{\"backend\":\"cuda\",\"value\":" << samples.front() << "}\n";
+        if (command == "sample-nvdb" && (argc == 6 || argc == 7)) {
+            const std::vector<panai::Voxel> position{{coordinate(argv[3]), coordinate(argv[4]), coordinate(argv[5])}};
+            const int device = argc == 7 ? coordinate(argv[6]) : -1;
+            if (argc == 7 && device < 0) throw std::invalid_argument("CUDA device must be non-negative");
+            const auto samples = engine.sampleNanoVdb(argv[2], position, device);
+            std::cout << "{\"backend\":\"cuda\",\"value\":" << samples.front();
+            if (device >= 0) std::cout << ",\"cudaDevice\":" << device;
+            std::cout << "}\n";
             return 0;
         }
-        std::cerr << "Usage: panai-physical-world-engine [capabilities | sample-nvdb FILE X Y Z]\n";
+        std::cerr << "Usage: panai-physical-world-engine [capabilities | sample-nvdb FILE X Y Z [CUDA_DEVICE]]\n";
         return 2;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

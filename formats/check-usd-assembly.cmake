@@ -1,0 +1,23 @@
+set(output "${CMAKE_CURRENT_BINARY_DIR}/assembled.usda")
+file(REMOVE "${output}")
+file(SHA256 "${Y_ASSET}" y_before)
+file(SHA256 "${Z_ASSET}" z_before)
+execute_process(COMMAND "${TOOL}" "${output}" "${Y_ASSET}" "${Z_ASSET}"
+  RESULT_VARIABLE status TIMEOUT 15)
+if(NOT status EQUAL 0)
+  message(FATAL_ERROR "USD assembly failed: ${status}")
+endif()
+execute_process(COMMAND "${CHECK}" "${output}" RESULT_VARIABLE status TIMEOUT 15)
+if(NOT status EQUAL 0)
+  message(FATAL_ERROR "USD scene could not be reopened with expected transforms: ${status}")
+endif()
+file(SHA256 "${output}" output_before)
+execute_process(COMMAND "${TOOL}" "${output}" "${Z_ASSET}"
+  RESULT_VARIABLE status TIMEOUT 15)
+file(SHA256 "${output}" output_after)
+file(SHA256 "${Y_ASSET}" y_after)
+file(SHA256 "${Z_ASSET}" z_after)
+if(NOT status EQUAL 65 OR NOT output_before STREQUAL output_after OR
+   NOT y_before STREQUAL y_after OR NOT z_before STREQUAL z_after)
+  message(FATAL_ERROR "USD assembly changed an existing file")
+endif()

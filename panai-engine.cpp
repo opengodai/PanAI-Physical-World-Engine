@@ -11,7 +11,9 @@ namespace panai {
 
 #ifdef PANAI_WITH_NANOVDB
 bool nanoCudaAvailable();
-std::vector<float> sampleNanoCuda(const std::string& path, const std::vector<Voxel>& coordinates);
+int nanoCudaDeviceCount();
+std::vector<float> sampleNanoCuda(const std::string& path, const std::vector<Voxel>& coordinates,
+                                 int cudaDevice);
 #endif
 
 bim::Backend Engine::backendFor(bim::Job job) const {
@@ -65,13 +67,24 @@ MeshResult Engine::meshBoolean(BooleanOperation operation, const Mesh& a, const 
 #endif
 }
 
-std::vector<float> Engine::sampleNanoVdb(const std::string& path, const std::vector<Voxel>& coordinates) const {
+int Engine::cudaDeviceCount() const {
 #ifdef PANAI_WITH_NANOVDB
-    if (backendFor(bim::Job::sparseVolumeQuery) != bim::Backend::cuda)
-        throw std::runtime_error("CUDA device unavailable for NanoVDB");
-    return sampleNanoCuda(path, coordinates);
+    return nanoCudaDeviceCount();
 #else
-    (void)path; (void)coordinates;
+    return 0;
+#endif
+}
+
+std::vector<float> Engine::sampleNanoVdb(const std::string& path, const std::vector<Voxel>& coordinates) const {
+    return sampleNanoVdb(path, coordinates, -1);
+}
+
+std::vector<float> Engine::sampleNanoVdb(const std::string& path, const std::vector<Voxel>& coordinates,
+                                        int cudaDevice) const {
+#ifdef PANAI_WITH_NANOVDB
+    return sampleNanoCuda(path, coordinates, cudaDevice);
+#else
+    (void)path; (void)coordinates; (void)cudaDevice;
     throw std::runtime_error("NanoVDB CUDA backend not compiled");
 #endif
 }

@@ -46,9 +46,27 @@ endif()
 if(ARCHGPT_BUILD_OPENUSD)
   add_executable(bim-openusd openusd.cpp)
   target_link_libraries(bim-openusd PRIVATE usd usdGeom sdf)
+  if(UNIX)
+    add_library(panai-usd-assembly STATIC usd-assembly.cpp)
+    add_library(PanAI::UsdAssembly ALIAS panai-usd-assembly)
+    target_include_directories(panai-usd-assembly PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(panai-usd-assembly PRIVATE usd usdGeom sdf)
+    add_executable(panai-usd-assemble usd-assemble-cli.cpp)
+    target_link_libraries(panai-usd-assemble PRIVATE PanAI::UsdAssembly)
+  endif()
   if(BUILD_TESTING)
     add_test(NAME panai-usd-preview COMMAND bim-openusd
       "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/sample.usda" usd-preview.glb)
+    if(TARGET panai-usd-assemble)
+      add_executable(panai-usd-assembly-check usd-assembly-check.cpp)
+      target_link_libraries(panai-usd-assembly-check PRIVATE usd usdGeom sdf)
+      add_test(NAME panai-usd-assembly COMMAND "${CMAKE_COMMAND}"
+        "-DTOOL=$<TARGET_FILE:panai-usd-assemble>"
+        "-DCHECK=$<TARGET_FILE:panai-usd-assembly-check>"
+        "-DY_ASSET=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/asset-y.usda"
+        "-DZ_ASSET=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/asset-z.usda"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/check-usd-assembly.cmake")
+    endif()
   endif()
 endif()
 if(ARCHGPT_USD_BREP_SOURCE)

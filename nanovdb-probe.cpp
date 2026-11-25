@@ -15,15 +15,24 @@ int main() {
         nanovdb::io::writeGrid(path, sphere);
         std::vector<panai::Voxel> coordinates;
         for (int x = 24; x <= 40; ++x) coordinates.push_back({x, 0, 0});
-        const auto values = engine.sampleNanoVdb(path, coordinates);
+        const int deviceCount = engine.cudaDeviceCount();
         auto reference = sphere.grid<float>()->getAccessor();
-        for (std::size_t i = 0; i < coordinates.size(); ++i)
-            if (std::abs(values.at(i) - reference.getValue(nanovdb::Coord(coordinates[i][0], 0, 0))) > 1.e-6f)
-                throw std::runtime_error("CUDA and CPU sampling disagree");
-        if (!(values.front() < 0 && values.back() > 0) || std::abs(values.at(8)) > 1.e-6f)
-            throw std::runtime_error("sphere samples have the wrong signed distance");
+        for (int device = 0; device < deviceCount; ++device) {
+            const auto values = engine.sampleNanoVdb(path, coordinates, device);
+            for (std::size_t i = 0; i < coordinates.size(); ++i)
+                if (std::abs(values.at(i) - reference.getValue(nanovdb::Coord(coordinates[i][0], 0, 0))) > 1.e-6f)
+                    throw std::runtime_error("CUDA and CPU sampling disagree");
+            if (!(values.front() < 0 && values.back() > 0) || std::abs(values.at(8)) > 1.e-6f)
+                throw std::runtime_error("sphere samples have the wrong signed distance");
+        }
+        try {
+            engine.sampleNanoVdb(path, coordinates, deviceCount);
+            throw std::runtime_error("accepted an ordinal outside the visible CUDA device range");
+        } catch (const std::invalid_argument&) {
+            // The first ordinal past the visible range must fail before launching work.
+        }
         std::cout << "{\"engine\":\"" << panai::engineName << "\",\"backend\":\"cuda\",\"samplesChecked\":"
-                  << values.size() << "}\n";
+                  << coordinates.size() << ",\"cudaDevicesChecked\":" << deviceCount << "}\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

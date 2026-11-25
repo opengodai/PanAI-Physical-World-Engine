@@ -30,7 +30,10 @@ class Engine {
 public:
     bim::Backend backendFor(bim::Job job) const;
     MeshResult meshBoolean(BooleanOperation operation, const Mesh& a, const Mesh& b) const;
+    int cudaDeviceCount() const;
     std::vector<float> sampleNanoVdb(const std::string& path, const std::vector<Voxel>& coordinates) const;
+    std::vector<float> sampleNanoVdb(const std::string& path, const std::vector<Voxel>& coordinates,
+                                    int cudaDevice) const;
     bim::ReceiptCheck validate(const bim::JobRequest& request, const bim::JobReceipt& receipt,
                                const std::vector<bim::AssetRef>& stored) const;
 };

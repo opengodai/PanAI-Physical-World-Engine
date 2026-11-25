@@ -13,15 +13,20 @@ build/panai-physical-world-engine capabilities
 
 启用闭合网格布尔，配置时传入 `-DMANIFOLD_SOURCE_DIR=/path/to/manifold`。使用 [Manifold v3.5.5](https://github.com/elalish/manifold/tree/v3.5.5)。查询稀疏体素时，传入 [OpenVDB f28614d](https://github.com/AcademySoftwareFoundation/openvdb/tree/f28614d90ce02736865e5db1da10b931f78e67a3) 的 `nanovdb` 目录作为 `NANOVDB_INCLUDE_DIR`，并设置对应 GPU 的 `CMAKE_CUDA_ARCHITECTURES`。设备后端由运行时检测。
 
+`capabilities` 返回可见 CUDA 设备数量。`sample-nvdb FILE X Y Z [CUDA_DEVICE]` 可按 CUDA 可见设备序号选卡。省略序号时使用当前设备。原生测试对每张可见设备分别执行同一组采样并与 CPU 对照。
+
 将 `ARCHGPT_BUILD_OPEN3D` 或 `ARCHGPT_BUILD_OPENUSD` 设为 `ON`，并为 CMake 提供上游 SDK 的包路径。USD-BREP 工具从显式指定的上游源码构建，入口为 `ARCHGPT_USD_BREP_SOURCE`。构建和部署依赖独立管理。
 
 ```sh
 build/formats/bim-open3d scan.pcd preview.glb
 build/formats/panai-register source.pcd target.pcd 0.5
 build/formats/bim-openusd scene.usda preview.glb
+build/formats/panai-usd-assemble world.usda building.usdc survey.usda
 ```
 
 点云配准使用 Open3D CPU ICP，从单位矩阵初始化，适用于已经粗对齐的点云。距离阈值使用点云自身单位。输出包括源到目标的行序矩阵、fitness 和 inlier RMSE。USD 预览处理自包含图层中的网格。
+
+在 UNIX 上可用 `PanAI::UsdAssembly` 或 `panai-usd-assemble` 装配本地可信 USD 资产。每个源文件需要默认 Prim。装配结果通过相对路径引用原件，将 Y-up 和 Z-up 资产统一到 Z-up 米制场景。移动装配文件时需保留与源资产的相对目录结构。
 
 在 UNIX 上可指定 `-DPANAI_IFCCONVERT_EXECUTABLE=/absolute/path/IfcConvert`，复用上游 C++ 转换器及其 OCCT、CGAL 几何插件。下面的命令用于本地可信 IFC 文件，输出写入新文件。
 
@@ -37,7 +42,7 @@ build/formats/panai-ifc-preview cgal input.ifc preview-cgal.glb
 | Manifold | C++ 网格并、交、差及结果体积和亏格 |
 | OpenVDB / NanoVDB | NanoVDB CUDA 稀疏体素查询 |
 | [Open3D](https://github.com/isl-org/Open3D) | 点云预览及 CPU 点到点 ICP。构建配置使用 Open3D 0.20.0 |
-| [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | 自包含 USD 网格预览 |
+| [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | 自包含 USD 网格预览、多资产关联装配、单位及轴向转换、保存重开 |
 | [USD-BREP](https://github.com/NVIDIA-Omniverse/usd-brep) | 上游双向转换工具构建入口。工程交付仍缺曲面和孔边界的有效性往返验收 |
 | [IfcOpenShell](https://github.com/IfcOpenShell/IfcOpenShell) | 独立引擎复用 C++ IfcConvert 做 IFC → GLB 预览。BIM 原生 IFC 事务尚待接入 |
 | [OCCT](https://github.com/Open-Cascade-SAS/OCCT) | IFC 预览内核之一。独立引擎尚缺精确实体编辑和回读 |

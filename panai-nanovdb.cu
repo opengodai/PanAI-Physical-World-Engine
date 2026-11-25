@@ -15,6 +15,28 @@ void check(cudaError_t result, const char* step) {
         throw std::runtime_error(std::string(step) + ": " + cudaGetErrorString(result));
 }
 
+class ScopedDevice {
+public:
+    ScopedDevice(int requested, int count) {
+        if (count == 0) throw std::runtime_error("CUDA device unavailable for NanoVDB");
+        if (requested < -1 || requested >= count)
+            throw std::invalid_argument("CUDA device is outside the visible ordinal range");
+        check(cudaGetDevice(&previous_), "read current CUDA device");
+        if (requested >= 0 && requested != previous_) {
+            check(cudaSetDevice(requested), "select CUDA device");
+            changed_ = true;
+        }
+    }
+
+    ~ScopedDevice() {
+        if (changed_) (void)cudaSetDevice(previous_);
+    }
+
+private:
+    int previous_ = 0;
+    bool changed_ = false;
+};
+
 __global__ void sample(const nanovdb::NanoGrid<float>* grid, const Voxel* coordinates, float* output, int count) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < count) {
@@ -24,12 +46,18 @@ __global__ void sample(const nanovdb::NanoGrid<float>* grid, const Voxel* coordi
 }
 }
 
-bool nanoCudaAvailable() {
+int nanoCudaDeviceCount() {
     int count = 0;
-    return cudaGetDeviceCount(&count) == cudaSuccess && count > 0 && cudaFree(nullptr) == cudaSuccess;
+    return cudaGetDeviceCount(&count) == cudaSuccess ? count : 0;
 }
 
-std::vector<float> sampleNanoCuda(const std::string& path, const std::vector<Voxel>& coordinates) {
+bool nanoCudaAvailable() {
+    return nanoCudaDeviceCount() > 0 && cudaFree(nullptr) == cudaSuccess;
+}
+
+std::vector<float> sampleNanoCuda(const std::string& path, const std::vector<Voxel>& coordinates,
+                                 int cudaDevice) {
+    const ScopedDevice selected(cudaDevice, nanoCudaDeviceCount());
     if (coordinates.empty() || coordinates.size() > 1'000'000)
         throw std::invalid_argument("expected between 1 and 1000000 sample coordinates");
     if (!std::filesystem::is_regular_file(path) || std::filesystem::file_size(path) > 64 * 1024 * 1024)

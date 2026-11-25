@@ -1,0 +1,11 @@
+#usda 1.0
+(
+    defaultPrim = "Site"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+def Xform "Site" {
+    double3 xformOp:translate = (3, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    def Mesh "Geometry" {}
+}
