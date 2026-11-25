@@ -44,6 +44,7 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 | 正向设计和逆向建模 | `cad`、`ifc` 生成精确实体和原生扫掠构件。`fit-plane` 输入以毫米表达的单个平面片，输出误差和边界顶点数，超差样本不生成面。 |
 | 结构计算 | `PANAI_BUILD_MFEM=ON` 接入 [MFEM 4.10](https://github.com/mfem/mfem/tree/v4.10)。`elasticity` 处理三维六面体网格、小变形线弹性、均质各向同性材料、指定边界固定和面力，保存并重读位移场，输出残差及应变能。后端可选 CPU 或 CUDA。 |
 | 加工 | `PANAI_BUILD_CAM=ON` 与 OCCT 接入 [OpenCAMLib](https://github.com/aewallin/opencamlib/tree/2023.01.11)。`drop-cutter` 从精确零件生成球头刀接触轨迹，按扫描行和断开接触分段，输出毫米制刀位 CSV。设备后处理、毛坯、夹具和机床运动学由加工系统处理。 |
+| VCS 虚拟铸造 | `PANAI_BUILD_OCCT=ON` 提供 `casting mold-half`。用有效铸件实体、水平分型面和矩形模坯边距计算上型或下型，生成精确型腔并检验体积。浇冒口、砂芯、拔模与充型凝固仿真仍待接入。[共享集团虚拟铸造产品参考](https://www.kocel.com/page16?product_id=280) |
 | PDM／PLM 和项目档案 | `PANAI_BUILD_PROJECT_STORE=ON` 启用 `project`。SQLite 事务管理零件修订、BOM 和版本基线。PDM 支持历史版本、按具体修订反查直接或上层装配引用、主动校验原件 SHA-256。当前为本地目录型项目库。 |
 | IC 功能验证 | Linux 默认启用 `PANAI_BUILD_HDL`，`hdl` 接入 [Synopsys VCS](https://www.synopsys.com/zh-cn/verification/simulation/vcs.html) 和 [Verilator](https://github.com/verilator/verilator)。使用本机指定的编译器编译 Verilog／SystemVerilog，运行生成的仿真程序，分别记录构建、仿真日志和退出码。Synopsys 后端需要已配置许可证的工具环境。 |
 | Git 版本控制 | Linux 默认启用 `PANAI_BUILD_VCS`，`vcs` 命令复用 Git 2.28 及以上版本。支持初始化、状态、暂存与取消暂存、差异、提交历史和本地分支。支持普通与关联工作树，保留 Git 原生提交身份。 |
@@ -69,6 +70,8 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 ./panai-physical-world-engine reconstruct align reconstruction/sparse/0 references.csv project-model --frame site-m --max-check-error-m 0.1
 ./panai-physical-world-engine simulate arm.usda 120 0 --joint /World/Arm/Hinge 20 trace.csv
 ./panai-physical-world-engine drop-cutter block.step 2 10 2 0.05 locations.csv
+./panai-physical-world-engine casting mold-half casting.step 40 20 lower lower-mold.step
+./panai-physical-world-engine casting mold-half casting.step 40 20 upper upper-mold.step
 ./panai-physical-world-engine project init archive
 ./panai-physical-world-engine project checkin archive C1 0 column.ifc "Initial column"
 ./panai-physical-world-engine project release archive R1 C1 1
