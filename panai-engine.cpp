@@ -1,6 +1,9 @@
 #include "panai-engine.hpp"
 
 #include <cmath>
+#include <algorithm>
+#include <future>
+#include <numeric>
 #include <stdexcept>
 
 #ifdef PANAI_WITH_MANIFOLD
@@ -87,6 +90,45 @@ std::vector<float> Engine::sampleNanoVdb(const std::string& path, const std::vec
     (void)path; (void)coordinates; (void)cudaDevice;
     throw std::runtime_error("NanoVDB CUDA backend not compiled");
 #endif
+}
+
+VolumeBatch Engine::sampleNanoVdbBatch(const std::string& path, const std::vector<Voxel>& coordinates,
+                                      std::vector<int> devices) const {
+    if (coordinates.empty() || coordinates.size() > 1'000'000)
+        throw std::invalid_argument("Expected between 1 and 1000000 sample coordinates");
+    const int visible = cudaDeviceCount();
+    if (visible == 0) throw std::runtime_error("No CUDA device available for volume sampling");
+    if (devices.empty()) {
+        devices.resize(visible);
+        std::iota(devices.begin(), devices.end(), 0);
+    }
+    std::vector<bool> used(visible, false);
+    for (int ordinal : devices) {
+        if (ordinal < 0 || ordinal >= visible || used[ordinal])
+            throw std::invalid_argument("Expected distinct visible CUDA device ordinals");
+        used[ordinal] = true;
+    }
+    devices.resize(std::min(devices.size(), coordinates.size()));
+    VolumeBatch result{{}, devices, {}};
+    result.values.reserve(coordinates.size());
+    std::vector<std::future<std::vector<float>>> work;
+    const std::size_t base = coordinates.size() / devices.size();
+    const std::size_t extra = coordinates.size() % devices.size();
+    std::size_t begin = 0;
+    for (std::size_t i = 0; i < devices.size(); ++i) {
+        const auto end = begin + base + (i < extra ? 1 : 0);
+        result.samplesPerDevice.push_back(end-begin);
+        work.push_back(std::async(std::launch::async, [&, begin, end, device=devices[i]] {
+            const std::vector<Voxel> slice(coordinates.begin()+begin, coordinates.begin()+end);
+            return sampleNanoVdb(path, slice, device);
+        }));
+        begin = end;
+    }
+    for (auto& future : work) {
+        const auto chunk = future.get();
+        result.values.insert(result.values.end(), chunk.begin(), chunk.end());
+    }
+    return result;
 }
 
 bim::ReceiptCheck Engine::validate(const bim::JobRequest& request, const bim::JobReceipt& receipt,

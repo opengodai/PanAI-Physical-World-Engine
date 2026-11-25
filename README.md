@@ -1,61 +1,81 @@
 # PanAI Physical World Engine
 
-面向 CAD、BIM、实景重建、仿真和机器人应用的独立 C++ 引擎。独立构建产出 `PanAI::PhysicalWorldEngine` 静态库和 CLI，可在现有应用之外运行。
+PanAI Physical World Engine 提供独立 C++ 核心、CUDA 计算、Linux 命令行和 Web 客户端。CAD 保留精确 BRep，BIM 保留 IFC 实体和关系，OpenUSD 负责场景引用、装配和坐标变换。点云、照片和仿真各自使用上游原生库。计算结果写入新的文件或修订。
 
-## 构建
+## 构建和入口
+
+需要 CMake 3.24 及以上和 C++17 编译器。基础构建提供 C++ 目标 `PanAI::PhysicalWorldEngine` 和 CLI。下表中的选项按宿主已安装的 SDK 启用。CMake 从 `CMAKE_PREFIX_PATH` 或各包的 `*_DIR` 查找依赖。
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 build/panai-physical-world-engine capabilities
+build/panai-physical-world-engine commands
 ```
 
-启用闭合网格布尔，配置时传入 `-DMANIFOLD_SOURCE_DIR=/path/to/manifold`。使用 [Manifold v3.5.5](https://github.com/elalish/manifold/tree/v3.5.5)。查询稀疏体素时，传入 [OpenVDB f28614d](https://github.com/AcademySoftwareFoundation/openvdb/tree/f28614d90ce02736865e5db1da10b931f78e67a3) 的 `nanovdb` 目录作为 `NANOVDB_INCLUDE_DIR`，并设置对应 GPU 的 `CMAKE_CUDA_ARCHITECTURES`。设备后端由运行时检测。
+Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai-physical-world-engine COMMAND ...` 从安装目录或构建树启动对应工具，传递参数和退出码。GPU 序号以进程可见设备为准。`cmake --install build --component EngineRuntime --prefix /path/to/prefix` 安装 CLI、启用的执行程序和查看器。目标机器需要相应的上游运行库和插件。
 
-`capabilities` 返回可见 CUDA 设备数量。`sample-nvdb FILE X Y Z [CUDA_DEVICE]` 可按 CUDA 可见设备序号选卡。省略序号时使用当前设备。原生测试对每张可见设备分别执行同一组采样并与 CPU 对照。
+`cmake --install build --component EngineSDK --prefix /path/to/prefix` 安装 C++ 静态库、头文件和 CMake 包。应用通过 `find_package(PanAIPhysicalWorldEngine CONFIG REQUIRED)` 导入并链接 `PanAI::PhysicalWorldEngine`。如果该库启用了 Manifold 或 CUDA，应用的 CMake 环境须能找到对应开发包。按需指定 `COMPONENTS ExactCAD IfcDocument UsdAssembly UsdBrep`，即可链接同名的 `PanAI::` 目标。相应上游开发包也须可发现。[独立 C++ 调用示例](examples/cpp-sdk)
 
-将 `ARCHGPT_BUILD_OPEN3D` 或 `ARCHGPT_BUILD_OPENUSD` 设为 `ON`，并为 CMake 提供上游 SDK 的包路径。USD-BREP 工具从显式指定的上游源码构建，入口为 `ARCHGPT_USD_BREP_SOURCE`。构建和部署依赖独立管理。
+## 十个上游组件
 
-将 `PANAI_BUILD_PHYSX` 设为 `ON` 可构建 PhysX CUDA 作业入口。已验证 NVIDIA OVPhysX 0.8.0 及其锁定的 OVStage 0.4.0 构建。通过 `ovphysx_DIR`、`CMAKE_PREFIX_PATH`、`CUDAToolkit_ROOT` 提供 SDK，`PANAI_PHYSX_SAMPLE_HEADERS` 指向 OVPhysX SDK 的 `samples/c_samples/common`。运行时按 NVIDIA SDK 要求设置 `PHYSX_USD_SCHEMAS_ROOT` 为 schema wheel 的解压目录。
+| 上游 | 构建选项 | 引擎入口与已实现范围 |
+|---|---|---|
+| [IfcOpenShell](https://github.com/IfcOpenShell/IfcOpenShell) | `PANAI_BUILD_IFC_DOCUMENT=ON`，IfcOpenShell 0.9.0 C++ SDK。预览指定 `PANAI_IFCCONVERT_EXECUTABLE` | `ifc` 原生创建 IFC4 矩形截面扫掠柱及项目空间结构，按 GlobalId 读取、批量设置或清除名称和描述，保存后重新解析。`ifc-preview` 经上游 IfcConvert 输出 GLB。 |
+| [Open CASCADE](https://github.com/Open-Cascade-SAS/OCCT/tree/V8_0_1) | `PANAI_BUILD_OCCT=ON`，OCCT 8.0.1 | `cad` 生成块体、圆柱、球体，读取 BREP、STEP、IGES，执行精确并、交、差，导出前核对拓扑、实体数和体积。BRep 接口以毫米为长度约定。 |
+| [CGAL](https://github.com/CGAL/cgal/tree/v6.2.1) | `PANAI_BUILD_CGAL=ON`，CGAL 6.2.1、Boost | `mesh` 三角化、连通分量、闭合性、自交、面积和可定义的体积。`fit-plane` 将选定扫描平面片按最大偏差拟合成凸边界的 OCCT 平面，写出 STEP 等精确文件。 |
+| [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.08) | `ARCHGPT_BUILD_OPENUSD=ON`，OpenUSD 26.08 | `usd-preview` 自包含网格转 GLB。`usd-assemble` 通过相对引用装配有默认 Prim 的资产，转换单位与向上轴，在新进程中重开核对坐标。 |
+| [USD-BREP](https://github.com/NVIDIA-Omniverse/usd-brep/tree/9701dd0cf4b8f4fe379290b3032e9407deb220df) | `ARCHGPT_USD_BREP_SOURCE` 指向上游源码，同时启用 OCCT | `usd-brep` 在精确 CAD 和 BrepArray 之间转换，处理 USD 单位、轴向、Prim 的世界变换，必要时用 OCCT 修复参数曲线。同拓扑、面积、体积、解析曲面和边界核验通过后发布导出文件。运行时提供匹配的 `OMNISOLID_PLUGIN_PATH`。 |
+| [Open3D](https://github.com/isl-org/Open3D/releases/tag/v0.20.0) | `ARCHGPT_BUILD_OPEN3D=ON`，Open3D 0.20.0 CPU 或 CUDA C++ SDK | `point-preview` 点云预览。`register` 优先使用 CUDA 张量 ICP，支持显式选卡或 CPU、已粗对齐的两组点云配准、变换后合并与体素降采样。融合 PLY／NPZ 重新读取核验。 |
+| [OpenVDB／NanoVDB](https://github.com/AcademySoftwareFoundation/openvdb/tree/f28614d90ce02736865e5db1da10b931f78e67a3) | `NANOVDB_INCLUDE_DIR` 指向上游 nanovdb 目录，设置目标 `CMAKE_CUDA_ARCHITECTURES` | `sample-nvdb` 指定设备查询浮点体素。`sample-nvdb-batch` 按连续区间在多卡上并发采样，按输入顺序返回值以及各卡样本数。可用 `CMAKE_CUDA_RUNTIME_LIBRARY=Static` 生成独立验证程序。 |
+| [NVIDIA PhysX](https://github.com/NVIDIA-Omniverse/PhysX) | `PANAI_BUILD_PHYSX=ON`，OVPhysX 0.8.0、配套 OVStage 0.4.0 与 CUDA。设置 `PANAI_PHYSX_SAMPLE_HEADERS`、`PHYSX_USD_SCHEMAS_ROOT` | `simulate` 以 60 Hz 运行本地 USD 物理场景，从用户指定的 CUDA 设备读回刚体或连杆位置。可选择具体单自由度关节，校验限位和目标回读，输出逐步位置与速度。 |
+| [COLMAP](https://github.com/colmap/colmap/releases/tag/4.2.1) | `PANAI_BUILD_COLMAP=ON`，Linux 下提供能导入官方 `pycolmap-cuda12==4.2.1` 的 Python 环境和 CUDA 12 运行库 | `reconstruct` 通过 Python 绑定执行上游 C++ 的 CUDA SIFT、匹配、增量 SfM、PatchMatch 及稠密融合。保留稀疏模型、相机、数据库、稠密点云及误差报告。`reconstruct align` 用有名照片的米制相机中心拟合三维相似变换，单独报告控制和检核残差。 |
+| [Manifold](https://github.com/elalish/manifold/tree/v3.5.5) | `MANIFOLD_SOURCE_DIR` 指定 Manifold 3.5.5 源码 | C++ `Engine::meshBoolean` 支持闭合三角网格并、交、差，返回体积与亏格。`mesh-boolean` 命令兼容 BIM 原生 worker 的标准输入输出协议。BIM 同源浏览器 SDK 通过现有 HTTP API 调用它。 |
 
-```sh
-build/physics/panai-physx-simulate physics/falling-cube.usda 30 0
-```
+启用 `PANAI_BUILD_OPENVDB=ON` 并提供 OpenVDB 14 的 `OpenVDB_DIR` 和配套 NanoVDB 头文件，可用 `vdb` 创建球形有符号距离场、检查命名浮点网格，在 `.vdb` 与 `.nvdb` 之间转换。转换核对活动体素数量、状态、标量值、背景值及仿射坐标映射。原始 VDB 继续保有自定义元数据。
 
-入口接收本地可信 USD 物理场景、步数和 CUDA 可见设备序号，固定以 60 Hz 步进。读回指定 GPU 上的刚体位置，输出刚体数量和步进前后平均 Z 坐标。当前场景需要启用 DirectGPU。PhysX 测试验证单刚体自由落体。
+第三方 SDK、二进制与商业模型原件由部署方按上游许可提供。源码仓库保留适配实现及小型自有回归样本。
 
-```sh
-build/formats/bim-open3d scan.pcd preview.glb
-build/formats/panai-register source.pcd target.pcd 0.5
-build/formats/bim-openusd scene.usda preview.glb
-build/formats/panai-usd-assemble world.usda building.usdc survey.usda
-```
+## 设计、工程和现场数据
 
-点云配准使用 Open3D CPU ICP，从单位矩阵初始化，适用于已经粗对齐的点云。距离阈值使用点云自身单位。输出包括源到目标的行序矩阵、fitness 和 inlier RMSE。USD 预览处理自包含图层中的网格。
-
-在 UNIX 上可用 `PanAI::UsdAssembly` 或 `panai-usd-assemble` 装配本地可信 USD 资产。每个源文件需要默认 Prim。装配结果通过相对路径引用原件，将 Y-up 和 Z-up 资产统一到 Z-up 米制场景。移动装配文件时需保留与源资产的相对目录结构。
-
-在 UNIX 上可指定 `-DPANAI_IFCCONVERT_EXECUTABLE=/absolute/path/IfcConvert`，复用上游 C++ 转换器及其 OCCT、CGAL 几何插件。下面的命令用于本地可信 IFC 文件，输出写入新文件。
-
-```sh
-build/formats/panai-ifc-preview opencascade input.ifc preview.glb
-build/formats/panai-ifc-preview cgal input.ifc preview-cgal.glb
-```
-
-## 接入范围
-
-| 组件 | 独立引擎状态 |
+| 工作流 | 接入与使用范围 |
 |---|---|
-| Manifold | C++ 网格并、交、差及结果体积和亏格 |
-| OpenVDB / NanoVDB | NanoVDB CUDA 稀疏体素查询 |
-| [Open3D](https://github.com/isl-org/Open3D) | 点云预览及 CPU 点到点 ICP。构建配置使用 Open3D 0.20.0 |
-| [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | 自包含 USD 网格预览、多资产关联装配、单位及轴向转换、保存重开 |
-| [USD-BREP](https://github.com/NVIDIA-Omniverse/usd-brep) | 上游双向转换工具构建入口。工程交付仍缺曲面和孔边界的有效性往返验收 |
-| [IfcOpenShell](https://github.com/IfcOpenShell/IfcOpenShell) | 独立引擎复用 C++ IfcConvert 做 IFC → GLB 预览。BIM 原生 IFC 事务尚待接入 |
-| [OCCT](https://github.com/Open-Cascade-SAS/OCCT) | IFC 预览内核之一。独立引擎尚缺精确实体编辑和回读 |
-| [CGAL](https://github.com/CGAL/cgal) | IFC 预览内核之一。独立网格算法尚待接入 |
-| [PhysX](https://github.com/NVIDIA-Omniverse/PhysX) | 独立 C++ CUDA 作业已支持 USD 场景刚体步进和位置读回。关节控制、训练接入、生产调度仍待验收 |
-| [COLMAP](https://github.com/colmap/colmap) | 尚待接入和实景样本验收 |
+| 正向设计和逆向建模 | `cad`、`ifc` 生成精确实体和原生扫掠构件。`fit-plane` 输入以毫米表达的单个平面片，输出误差和边界顶点数，超差样本不生成面。 |
+| 结构计算 | `PANAI_BUILD_MFEM=ON` 接入 [MFEM 4.10](https://github.com/mfem/mfem/tree/v4.10)。`elasticity` 处理三维六面体网格、小变形线弹性、均质各向同性材料、指定边界固定和面力，保存并重读位移场，输出残差及应变能。后端可选 CPU 或 CUDA。 |
+| 加工 | `PANAI_BUILD_CAM=ON` 与 OCCT 接入 [OpenCAMLib](https://github.com/aewallin/opencamlib/tree/2023.01.11)。`drop-cutter` 从精确零件生成球头刀接触轨迹，按扫描行和断开接触分段，输出毫米制刀位 CSV。设备后处理、毛坯、夹具和机床运动学由加工系统处理。 |
+| PLM 和项目档案 | `PANAI_BUILD_PROJECT_STORE=ON` 启用 `project`。SQLite 事务管理零件修订、BOM 和版本基线，SHA-256 标识原件，签入校验基线版本，检出复核内容摘要。当前为本地目录型项目库。 |
+| AR／MR／VR | `PANAI_BUILD_XR=ON`、`PANAI_THREE_ROOT` 指向 BIM 同版 [Three.js 0.186.1](https://github.com/mrdoob/three.js)。`build/xr/viewer/` 可通过 HTTPS 或本机回环服务打开自包含 GLB。支持桌面旋转、VR 会话和 AR 表面命中放置。沉浸显示及空间定位取决于设备支持的 WebXR 模式。 |
+| 机器人及物理 AI | `simulate --joint` 按精确 Prim 路径驱动仿真关节。轨迹记录每步的时间、命令、观测位置和速度，角轴为度，线性轴为场景长度单位。实机控制器、传感器标定、多关节规划和训练部署另行接入。 |
+| 浏览器 SDK | `sdk/browser` 提供零运行时依赖的 TypeScript／JavaScript 客户端。BIM 登录会话下可查生产引擎能力、执行网格布尔并回读结果。用 `npm ci && npm run build && npm test && npm pack` 生成安装包。 |
 
-生产计算部署、独立 SDK 发行以及 CAD/BIM/CAE/CAM/PLM/XR、航片重建与机器人应用的端到端验收仍待完成。
+## 调用示例
+
+下列命令在启用相应组件的构建目录下执行。
+
+```sh
+./panai-physical-world-engine ifc new-column column.ifc C1 200 300 3000
+./panai-physical-world-engine ifc-preview opencascade column.ifc column.glb
+./panai-physical-world-engine cad box 100 50 20 block.step
+./panai-physical-world-engine usd-brep export block.step block.usdc
+./panai-physical-world-engine vdb to-nano scan.vdb surface scan.nvdb
+./panai-physical-world-engine sample-nvdb-batch scan.nvdb 0 1 < voxel-coordinates.txt
+./panai-physical-world-engine register source.pcd target.pcd 0.5 --device cuda:0 --fuse 0.1 fused.npz
+./panai-physical-world-engine reconstruct photos reconstruction --device 0 --dense
+./panai-physical-world-engine reconstruct align reconstruction/sparse/0 references.csv project-model --frame site-m --max-check-error-m 0.1
+./panai-physical-world-engine simulate arm.usda 120 0 --joint /World/Arm/Hinge 20 trace.csv
+./panai-physical-world-engine drop-cutter block.step 2 10 2 0.05 locations.csv
+./panai-physical-world-engine project init archive
+./panai-physical-world-engine project checkin archive C1 0 column.ifc "Initial column"
+./panai-physical-world-engine project release archive R1 C1 1
+```
+
+配准的距离阈值、体素尺寸和点云坐标使用相同单位。未标定照片重建保留相似变换尺度。相机参考 CSV 的列为 `image,x_m,y_m,z_m,role`，角色为 `control` 或 `check`。控制坐标须在同一米制坐标系内，保留检核点即可独立核对配准误差。当地采集的精度结论需要当地测量数据。
+
+多卡体素作业的标准输入为整数 XYZ 三元组。省略设备列表时使用进程可见的 GPU。使用官方 Open3D 0.20.0 CUDA SDK 在 SM 120 上首次配准时，驱动会即时编译 PTX。实测可复用驱动的 JIT 缓存。
+
+## 验收
+
+原生几何、S2 双卡、实拍照片重建、工程算例和浏览器测试的输入及读回数值见[参考验收记录](verification/2026-11-25.md)。
+
+`ctest --test-dir build --output-on-failure` 执行该配置的回归测试。指定 `PANAI_TEST_OPEN3D_CUDA=ON`、`PANAI_TEST_FEM_CUDA=ON` 可启用真卡测试。`PANAI_COLMAP_TEST_IMAGES` 接受有重叠的真实照片目录，测试稀疏与稠密输出、文件重开及已知项目变换恢复。`PANAI_PLAYWRIGHT_MODULE` 与 `PANAI_CHROMIUM_EXECUTABLE` 启用实际浏览器 GLB 加载测试。工程现场应用分别验收控制点精度、分析工况、设备配置和执行成果。

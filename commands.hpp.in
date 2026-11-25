@@ -1,0 +1,12 @@
+#pragma once
+#include <array>
+#include <string_view>
+
+namespace panai::cli {
+struct Command {
+    std::string_view name;
+    std::string_view path;
+};
+inline constexpr std::array<Command, @PANAI_COMMAND_COUNT@> commands = {{
+@PANAI_COMMAND_ENTRIES@}};
+}

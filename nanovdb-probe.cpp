@@ -17,6 +17,13 @@ int main() {
         for (int x = 24; x <= 40; ++x) coordinates.push_back({x, 0, 0});
         const int deviceCount = engine.cudaDeviceCount();
         auto reference = sphere.grid<float>()->getAccessor();
+        const auto batch = engine.sampleNanoVdbBatch(path, coordinates);
+        if (batch.values.size() != coordinates.size() ||
+            batch.devices.size() != std::min<std::size_t>(deviceCount, coordinates.size()))
+            throw std::runtime_error("Batch dispatch did not cover the available devices");
+        for (std::size_t i = 0; i < coordinates.size(); ++i)
+            if (std::abs(batch.values[i] - reference.getValue(nanovdb::Coord(coordinates[i][0], 0, 0))) > 1.e-6f)
+                throw std::runtime_error("Multi-device result differs from the CPU reference or input order");
         for (int device = 0; device < deviceCount; ++device) {
             const auto values = engine.sampleNanoVdb(path, coordinates, device);
             for (std::size_t i = 0; i < coordinates.size(); ++i)

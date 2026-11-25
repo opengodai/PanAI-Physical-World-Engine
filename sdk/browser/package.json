@@ -1,0 +1,19 @@
+{
+  "name": "@panai/physical-world-engine-sdk",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "test": "node --test check.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {"typescript": "6.0.3"},
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": ["dist/index.js", "dist/index.d.ts", "README.md"]
+}

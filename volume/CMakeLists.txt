@@ -1,0 +1,12 @@
+find_package(Threads REQUIRED)
+find_package(ZLIB QUIET)
+find_package(OpenVDB 14 CONFIG REQUIRED)
+find_path(PANAI_NANOVDB_HEADERS nanovdb/NanoVDB.h HINTS "${NANOVDB_INCLUDE_DIR}" REQUIRED)
+add_executable(panai-vdb grid.cpp)
+target_compile_definitions(panai-vdb PRIVATE NANOVDB_USE_OPENVDB)
+target_include_directories(panai-vdb PRIVATE "${PANAI_NANOVDB_HEADERS}" "${PROJECT_SOURCE_DIR}/include")
+target_link_libraries(panai-vdb PRIVATE OpenVDB::openvdb)
+if(BUILD_TESTING)
+  add_test(NAME panai-vdb-nano-roundtrip COMMAND "${CMAKE_COMMAND}" "-DTOOL=$<TARGET_FILE:panai-vdb>"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/check.cmake")
+endif()

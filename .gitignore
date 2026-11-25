@@ -1,1 +1,3 @@
 /build*/
+/sdk/browser/dist/
+/sdk/browser/node_modules/

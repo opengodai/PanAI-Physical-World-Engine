@@ -1,0 +1,224 @@
+#!@Python3_EXECUTABLE@
+"""Run upstream COLMAP on local photographs and publish a new project directory."""
+import argparse
+import ctypes
+import csv
+import json
+import math
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+import pycolmap as colmap
+import numpy as np
+
+
+def publish_new_directory(source, destination):
+    # Linux renameat2 atomically refuses an occupied final name, even an empty directory.
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    if rename(-100, os.fsencode(source), -100, os.fsencode(destination), 1) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), destination)
+
+
+def align_cameras(args):
+    source = args.model.resolve(strict=True)
+    output = args.output.absolute()
+    if os.path.lexists(output) or output.resolve().is_relative_to(source):
+        raise ValueError("Expected a new output directory outside the source reconstruction")
+    if args.max_check_error_m is not None and (not math.isfinite(args.max_check_error_m) or args.max_check_error_m < 0):
+        raise ValueError("Invalid check-point tolerance")
+    model = colmap.Reconstruction(source)
+    centers = {}
+    for image_id in model.reg_image_ids():
+        image = model.image(image_id)
+        centers[image.name] = np.asarray(image.projection_center()).reshape(3)
+    controls, checks, used = [], [], set()
+    with args.references.open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            name = row["image"]
+            if name in used or name not in centers or row["role"] not in ("control", "check"):
+                raise ValueError("Reference rows need unique registered image names and control/check roles")
+            used.add(name)
+            xyz = np.array([float(row[key]) for key in ("x_m","y_m","z_m")], dtype=np.float64)
+            if not np.isfinite(xyz).all(): raise ValueError("Non-finite reference position")
+            (controls if row["role"] == "control" else checks).append((name, centers[name], xyz))
+    if len(controls) < 3 or (args.max_check_error_m is not None and not checks):
+        raise ValueError("Three noncollinear controls are required; a check tolerance requires held-out references")
+    local = np.array([row[1] for row in controls])
+    project = np.array([row[2] for row in controls])
+    for points in (local, project):
+        if np.linalg.matrix_rank(points - points.mean(axis=0)) < 2:
+            raise ValueError("Collinear camera centers cannot determine a 3D similarity")
+    transform = colmap.estimate_sim3d(local, project)
+    if transform is None or not np.isfinite(transform.matrix()).all():
+        raise ValueError("Failed to estimate a project transform")
+    scale = float(np.asarray(transform.scale).item())
+    if not math.isfinite(scale) or scale <= 0:
+        raise ValueError("Invalid project scale")
+    matrix = transform.matrix()
+
+    def residuals(rows):
+        errors = [float(np.linalg.norm(matrix[:, :3] @ p + matrix[:, 3] - q)) for _, p, q in rows]
+        if not np.isfinite(errors).all():
+            raise ValueError("Non-finite alignment residual")
+        return {"count": len(rows), "rmsM": float(np.sqrt(np.mean(np.square(errors)))) if errors else None,
+                "maxM": max(errors, default=None)}
+
+    control_error, check_error = residuals(controls), residuals(checks)
+    if args.max_check_error_m is not None and check_error["maxM"] > args.max_check_error_m:
+        raise ValueError("Held-out camera error exceeds the specified tolerance")
+    report = {"frame": args.frame, "unit": "m", "scale": scale,
+              "projectFromLocal": np.vstack([matrix, [0., 0., 0., 1.]]).tolist(),
+              "controls": control_error, "checks": check_error, "registeredImages": model.num_reg_images()}
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".panai-align-") as temporary:
+        result = Path(temporary) / "model"
+        result.mkdir()
+        model.transform(transform)
+        model.write(result)
+        verify = colmap.Reconstruction(result)
+        if not verify.is_valid() or verify.num_points3D() != model.num_points3D():
+            raise RuntimeError("Registered sparse scene failed readback")
+        for image_id in verify.reg_image_ids():
+            image = verify.image(image_id)
+            expected = matrix[:, :3] @ centers[image.name] + matrix[:, 3]
+            if not np.allclose(image.projection_center().reshape(3), expected, atol=1e-7, rtol=1e-12):
+                raise RuntimeError("Project camera center failed readback")
+        (result / "alignment.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        publish_new_directory(result, output)
+    return report
+
+
+def dense_cloud(model_path, images, workspace, args):
+    dense = workspace / "dense"
+    dense.mkdir()
+    colmap.undistort_images(
+        output_path=dense, input_path=model_path, image_path=images,
+        num_threads=args.threads,
+        undistort_options=colmap.UndistortCameraOptions(max_image_size=args.max_image_size),
+    )
+    stereo = colmap.PatchMatchOptions(
+        gpu_index=str(args.device), max_image_size=args.max_image_size,
+        geom_consistency=True, num_threads=args.threads,
+    )
+    colmap.patch_match_stereo(workspace_path=dense, options=stereo)
+    target = dense / "fused.ply"
+    fused = colmap.stereo_fusion(
+        target, dense, input_type="geometric", output_type="ply",
+        options=colmap.StereoFusionOptions(num_threads=args.threads),
+    )
+    expected = fused.num_points3D()
+    del fused
+    check = colmap.Reconstruction()
+    check.import_PLY(target)
+    if expected == 0 or check.num_points3D() != expected:
+        raise RuntimeError("COLMAP fusion produced no verifiable dense point cloud")
+    return expected
+
+
+def reconstruct(args):
+    images = args.images.resolve(strict=True)
+    output = args.output.absolute()
+    if not images.is_dir() or not output.parent.is_dir():
+        raise ValueError("Expected an image directory and an existing output parent")
+    if output.resolve().is_relative_to(images):
+        raise ValueError("Choose an output directory outside the image tree")
+    if os.path.lexists(output):
+        raise FileExistsError(output)
+    if not colmap.has_cuda or not 0 <= args.device < colmap.get_num_cuda_devices():
+        raise ValueError("Requested CUDA device is unavailable")
+    if args.threads < 1 or args.max_image_size < 1:
+        raise ValueError("Image size and thread count must be positive")
+
+    formats = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}
+    names = sorted(p.relative_to(images).as_posix() for p in images.rglob("*")
+                   if p.suffix.lower() in formats and p.is_file())
+    if len(names) < 3:
+        raise ValueError("At least three overlapping photos are required")
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".panai-colmap-") as temporary:
+        workspace = Path(temporary) / "project"
+        workspace.mkdir()
+        database = workspace / "database.db"
+        extraction = colmap.FeatureExtractionOptions(
+            use_gpu=True, gpu_index=str(args.device), num_threads=args.threads,
+            max_image_size=args.max_image_size,
+        )
+        colmap.extract_features(
+            database, images, image_names=names, device=colmap.Device.cuda,
+            extraction_options=extraction,
+        )
+        matching = colmap.FeatureMatchingOptions(
+            use_gpu=True, gpu_index=str(args.device), num_threads=args.threads,
+        )
+        colmap.match_exhaustive(database, matching_options=matching, device=colmap.Device.cuda)
+        sparse = workspace / "sparse"
+        sparse.mkdir()
+        options = colmap.IncrementalPipelineOptions()
+        options.num_threads = args.threads
+        options.random_seed = 0
+        options.min_model_size = min(options.min_model_size, len(names))
+        models = colmap.incremental_mapping(database, images, sparse, options=options)
+        if not models:
+            raise RuntimeError("COLMAP could not register a sparse scene")
+        index, best = max(models.items(), key=lambda item: (
+            item[1].num_reg_images(), item[1].num_points3D(), -item[0],
+        ))
+        model_path = sparse / str(index)
+        model = colmap.Reconstruction(model_path)
+        if (not model.is_valid() or model.num_reg_images() < 3 or model.num_points3D() == 0 or
+                model.num_reg_images() != best.num_reg_images() or model.num_points3D() != best.num_points3D()):
+            raise RuntimeError("Saved sparse model failed readback")
+        error = model.compute_mean_reprojection_error()
+        if not math.isfinite(error):
+            raise RuntimeError("Non-finite reprojection error")
+        model.export_PLY(workspace / "sparse.ply")
+        receipt = {
+            "engine": "COLMAP", "version": colmap.__version__, "cudaDevice": args.device,
+            "featureExtraction": "cuda", "featureMatching": "cuda", "scale": "up_to_similarity",
+            "inputImages": len(names), "registeredImages": model.num_reg_images(),
+            "sparsePoints": model.num_points3D(), "meanReprojectionErrorPx": error,
+            "selectedModel": model_path.relative_to(workspace).as_posix(), "modelCount": len(models),
+        }
+        if args.dense:
+            receipt["densePoints"] = dense_cloud(model_path, images, workspace, args)
+            receipt["patchMatch"] = "cuda"
+        (workspace / "result.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+        publish_new_directory(workspace, output)
+        return receipt
+
+
+def main():
+    if sys.argv[1:2] == ["align"]:
+        parser = argparse.ArgumentParser(description="Align a COLMAP sparse model to metric camera-center references")
+        parser.add_argument("model", type=Path)
+        parser.add_argument("references", type=Path)
+        parser.add_argument("output", type=Path)
+        parser.add_argument("--frame", required=True, help="Identifier of the metric project frame")
+        parser.add_argument("--max-check-error-m", type=float)
+        try:
+            print(json.dumps(align_cameras(parser.parse_args(sys.argv[2:])), ensure_ascii=False))
+        except (OSError, RuntimeError, ValueError, KeyError) as error:
+            print(error, file=sys.stderr)
+            return 1
+        return 0
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("images", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--device", type=int, default=0)
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--max-image-size", type=int, default=1600)
+    parser.add_argument("--dense", action="store_true")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(reconstruct(args), ensure_ascii=False))
+    except (OSError, RuntimeError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

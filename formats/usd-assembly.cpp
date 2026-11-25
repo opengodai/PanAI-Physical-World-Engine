@@ -8,23 +8,26 @@
 #include <cstdlib>
 #include <stdexcept>
 #include <string>
+#include <unistd.h>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace fs = std::filesystem;
 
 namespace {
-class StagingDirectory {
+class StagingLayer {
 public:
-    explicit StagingDirectory(const fs::path& parent) {
-        auto pattern = (parent / ".panai-usd-XXXXXX").string();
-        if (!mkdtemp(pattern.data())) throw std::runtime_error("Could not stage the USD assembly");
+    StagingLayer(const fs::path& parent, const std::string& suffix) {
+        auto pattern = (parent / (".panai-usd-XXXXXX" + suffix)).string();
+        const int fd = mkstemps(pattern.data(), static_cast<int>(suffix.size()));
+        if (fd < 0) throw std::runtime_error("Could not stage the USD assembly");
+        ::close(fd);
         path = pattern;
     }
 
-    ~StagingDirectory() {
+    ~StagingLayer() {
         std::error_code ignored;
-        fs::remove_all(path, ignored);
+        fs::remove(path, ignored);
     }
 
     fs::path path;
@@ -42,7 +45,12 @@ void panai::assembleUsd(const fs::path& output, const std::vector<fs::path>& ass
         throw std::invalid_argument("Expected a USD output and one or more USD input assets");
 
     const auto parent = fs::canonical(destination.parent_path());
-    const auto stage = UsdStage::CreateInMemory();
+    // Reference resolution uses the layer directory during authoring and on reopen.
+    const StagingLayer scratch(parent, destination.extension().string());
+    const auto empty = SdfLayer::CreateAnonymous();
+    if (!empty || !empty->Export(scratch.path.string()))
+        throw std::runtime_error("Could not initialize the output layer");
+    auto stage = UsdStage::Open(scratch.path.string(), UsdStage::LoadNone);
     if (!stage || !UsdGeomSetStageMetersPerUnit(stage, 1.) ||
         !UsdGeomSetStageUpAxis(stage, UsdGeomTokens->z))
         throw std::runtime_error("Could not initialize the Z-up assembly in meters");
@@ -76,14 +84,15 @@ void panai::assembleUsd(const fs::path& output, const std::vector<fs::path>& ass
         if (relative.empty()) throw std::runtime_error("Could not anchor the asset reference");
         if (relative.rfind("../", 0) != 0) relative.insert(0, "./");
         const auto model = stage->DefinePrim(path.AppendChild(TfToken("Model")));
-        // Author the reference directly in the in-memory layer so it resolves beside the exported file.
         if (!model.GetReferences().AddReference(relative, asset->GetDefaultPrim().GetPath()))
             throw std::runtime_error("Could not author the USD asset reference");
     }
 
-    const StagingDirectory scratch(parent);
-    const auto staged = scratch.path / destination.filename();
-    if (!stage->GetRootLayer()->Export(staged.string()))
+    if (!stage->GetCompositionErrors().empty() || !stage->GetRootLayer()->Save())
         throw std::runtime_error("Could not serialize the USD assembly");
-    fs::create_hard_link(staged, destination);
+    stage.Reset();
+    const auto verified = UsdStage::Open(scratch.path.string(), UsdStage::LoadNone);
+    if (!verified || !verified->GetDefaultPrim() || !verified->GetCompositionErrors().empty())
+        throw std::runtime_error("Could not reopen the composed USD assembly");
+    fs::create_hard_link(scratch.path, destination);
 }

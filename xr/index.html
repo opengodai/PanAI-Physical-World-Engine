@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PanAI 空间查看器</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+  <script type="module" src="viewer.js"></script>
+</head>
+<body>
+  <header>
+    <label>打开 GLB<input id="file" type="file" accept=".glb,model/gltf-binary"></label>
+    <button id="vr" disabled>进入 VR</button><button id="ar" disabled>空间放置</button>
+    <output id="status" aria-live="polite">请选择模型</output>
+  </header>
+  <main id="viewport"><canvas aria-label="三维模型"></canvas></main>
+</body>
+</html>

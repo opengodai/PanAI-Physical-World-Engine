@@ -1,0 +1,212 @@
+#!@Python3_EXECUTABLE@
+"""Maintain immutable local product revisions and version-pinned assembly baselines."""
+import argparse
+from contextlib import closing
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import sys
+import tempfile
+
+APP_ID = 0x50414E49
+SCHEMA = """
+CREATE TABLE revision(
+  part TEXT NOT NULL, rev INTEGER NOT NULL CHECK(rev > 0), sha TEXT NOT NULL, note TEXT NOT NULL,
+  PRIMARY KEY(part,rev)
+);
+CREATE TABLE component(
+  parent TEXT NOT NULL, parent_rev INTEGER NOT NULL, child TEXT NOT NULL,
+  child_rev INTEGER NOT NULL, quantity INTEGER NOT NULL CHECK(quantity > 0),
+  PRIMARY KEY(parent,parent_rev,child,child_rev),
+  FOREIGN KEY(parent,parent_rev) REFERENCES revision(part,rev),
+  FOREIGN KEY(child,child_rev) REFERENCES revision(part,rev)
+);
+CREATE TABLE baseline(
+  name TEXT PRIMARY KEY, part TEXT NOT NULL, rev INTEGER NOT NULL,
+  FOREIGN KEY(part,rev) REFERENCES revision(part,rev)
+);
+"""
+REACHABLE = """
+WITH RECURSIVE included(part,rev) AS (
+  SELECT part,rev FROM baseline WHERE name=?
+  UNION
+  SELECT child,child_rev FROM component JOIN included ON parent=part AND parent_rev=rev
+)
+"""
+
+
+def revision(db, part, rev):
+    row = db.execute("SELECT sha,note FROM revision WHERE part=? AND rev=?", (part, rev)).fetchone()
+    if row is None:
+        raise ValueError(f"Unknown part revision: {part} {rev}")
+    return row
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def copy_new(source, output, sha, allow_existing=False):
+    if allow_existing and output.exists():
+        if digest(output) != sha:
+            raise ValueError("Stored asset differs from its SHA-256")
+        return
+    with tempfile.TemporaryDirectory(prefix=".panai-asset-", dir=output.parent) as folder:
+        staged = Path(folder) / "asset"
+        with source.open("rb") as src, staged.open("xb") as dst:
+            shutil.copyfileobj(src, dst, 1024 * 1024)
+            dst.flush()
+            os.fsync(dst.fileno())
+        if digest(staged) != sha:
+            raise ValueError("Content differs from the expected immutable revision")
+        try:
+            os.link(staged, output)
+        except FileExistsError:
+            if not allow_existing or digest(output) != sha:
+                raise
+        if hasattr(os, "O_DIRECTORY"):
+            descriptor = os.open(output.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
+
+
+def connect(root, initialize):
+    if initialize:
+        root.mkdir(parents=True, exist_ok=True)
+    catalog = (root / "catalog.sqlite3").resolve()
+    mode = "rwc" if initialize else "rw"
+    db = sqlite3.connect(f"{catalog.as_uri()}?mode={mode}", uri=True, timeout=10, isolation_level=None)
+    try:
+        db.execute("PRAGMA foreign_keys=ON")
+        # Initialization participates in the same writer lock as future revisions.
+        if initialize:
+            db.execute("BEGIN IMMEDIATE")
+        app = db.execute("PRAGMA application_id").fetchone()[0]
+        if initialize and app == 0 and not db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
+            for sql in SCHEMA.split(";"):
+                if sql.strip():
+                    db.execute(sql)
+            db.execute(f"PRAGMA application_id={APP_ID}")
+            db.execute("PRAGMA user_version=1")
+            app = APP_ID
+        if app != APP_ID or db.execute("PRAGMA user_version").fetchone()[0] != 1:
+            raise ValueError("Unrecognized project catalog")
+        if initialize:
+            (root / "objects").mkdir(exist_ok=True)
+            db.commit()
+        return db
+    except BaseException:
+        db.close()
+        raise
+
+
+def checkin(db, args):
+    if not args.part or args.base < 0 or len(args.components) % 3:
+        raise ValueError("Expected a part, base revision and zero or more CHILD REV QUANTITY triples")
+    children = {}
+    for start in range(0, len(args.components), 3):
+        part, version, quantity = args.components[start:start+3]
+        key = (part, int(version))
+        if not part or key[1] < 1 or int(quantity) < 1 or key in children:
+            raise ValueError("Invalid or duplicate BOM entry")
+        children[key] = int(quantity)
+    source = args.source.resolve(strict=True)
+    sha = digest(source)
+    version = args.base + 1
+    db.execute("BEGIN IMMEDIATE")
+    latest = db.execute("SELECT coalesce(max(rev),0) FROM revision WHERE part=?", (args.part,)).fetchone()[0]
+    if latest != args.base:
+        existing = db.execute("SELECT sha,note FROM revision WHERE part=? AND rev=?", (args.part, version)).fetchone()
+        stored = db.execute("SELECT child,child_rev,quantity FROM component WHERE parent=? AND parent_rev=?",
+                            (args.part, version))
+        if existing != (sha, args.note) or {(p, v): q for p, v, q in stored} != children:
+            raise ValueError(f"Concurrent or stale edit; current revision is {latest}")
+        if digest(args.root / "objects" / sha) != sha:
+            raise ValueError("Existing revision failed content verification")
+    else:
+        for child, child_rev in children:
+            revision(db, child, child_rev)
+        copy_new(source, args.root / "objects" / sha, sha, allow_existing=True)
+        db.execute("INSERT INTO revision VALUES(?,?,?,?)", (args.part, version, sha, args.note))
+        db.executemany("INSERT INTO component VALUES(?,?,?,?,?)", (
+            (args.part, version, child, child_rev, quantity)
+            for (child, child_rev), quantity in children.items()
+        ))
+    db.commit()
+    return {"part": args.part, "revision": version, "sha256": sha}
+
+
+def run(args):
+    with closing(connect(args.root, args.command == "init")) as db:
+        if args.command == "init":
+            return {"schemaVersion": 1}
+        if args.command == "checkin":
+            return checkin(db, args)
+        if args.command == "checkout":
+            sha, _ = revision(db, args.part, args.revision)
+            copy_new(args.root / "objects" / sha, args.output, sha)
+            return {"sha256": sha}
+        if args.command == "release":
+            db.execute("BEGIN IMMEDIATE")
+            revision(db, args.part, args.revision)
+            existing = db.execute("SELECT part,rev FROM baseline WHERE name=?", (args.baseline,)).fetchone()
+            if existing is None:
+                db.execute("INSERT INTO baseline VALUES(?,?,?)", (args.baseline, args.part, args.revision))
+            elif existing != (args.part, args.revision):
+                raise ValueError("Baseline name is already bound to another revision")
+        root = db.execute("SELECT part,rev FROM baseline WHERE name=?", (args.baseline,)).fetchone()
+        if root is None:
+            raise ValueError("Unknown release baseline")
+        entries = db.execute(REACHABLE + """
+            SELECT r.part,r.rev,r.sha,r.note FROM included i JOIN revision r USING(part,rev) ORDER BY r.part,r.rev
+        """, (args.baseline,))
+        parts = [{"part": p, "revision": v, "sha256": s, "note": n} for p, v, s, n in entries]
+        if args.command == "release":
+            for sha in {part["sha256"] for part in parts}:
+                if digest(args.root / "objects" / sha) != sha:
+                    raise ValueError("Baseline asset failed digest verification")
+            db.commit()
+        edges = db.execute(REACHABLE + """
+            SELECT parent,parent_rev,child,child_rev,quantity FROM component JOIN included
+            ON parent=part AND parent_rev=rev ORDER BY parent,parent_rev,child,child_rev
+        """, (args.baseline,))
+        bom = [{"parent": p, "parentRevision": v, "child": c, "childRevision": cv, "quantity": q}
+               for p, v, c, cv, q in edges]
+        return {"baseline": args.baseline, "root": root[0], "revision": root[1], "parts": parts, "bom": bom}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("init", "checkin", "checkout", "release", "manifest"):
+        p = commands.add_parser(name)
+        p.add_argument("root", type=Path)
+        if name in ("release", "manifest"):
+            p.add_argument("baseline")
+        if name in ("checkin", "checkout", "release"):
+            p.add_argument("part")
+        if name in ("checkout", "release"):
+            p.add_argument("revision", type=int)
+        if name == "checkout":
+            p.add_argument("output", type=Path)
+        if name == "checkin":
+            p.add_argument("base", type=int)
+            p.add_argument("source", type=Path)
+            p.add_argument("note")
+            p.add_argument("components", nargs="*")
+    try:
+        print(json.dumps(run(parser.parse_args()), ensure_ascii=False))
+    except (OSError, ValueError, sqlite3.Error, OverflowError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
