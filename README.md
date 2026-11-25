@@ -45,7 +45,8 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 | 结构计算 | `PANAI_BUILD_MFEM=ON` 接入 [MFEM 4.10](https://github.com/mfem/mfem/tree/v4.10)。`elasticity` 处理三维六面体网格、小变形线弹性、均质各向同性材料、指定边界固定和面力，保存并重读位移场，输出残差及应变能。后端可选 CPU 或 CUDA。 |
 | 加工 | `PANAI_BUILD_CAM=ON` 与 OCCT 接入 [OpenCAMLib](https://github.com/aewallin/opencamlib/tree/2023.01.11)。`drop-cutter` 从精确零件生成球头刀接触轨迹，按扫描行和断开接触分段，输出毫米制刀位 CSV。设备后处理、毛坯、夹具和机床运动学由加工系统处理。 |
 | PDM／PLM 和项目档案 | `PANAI_BUILD_PROJECT_STORE=ON` 启用 `project`。SQLite 事务管理零件修订、BOM 和版本基线。PDM 支持历史版本、按具体修订反查直接或上层装配引用、主动校验原件 SHA-256。当前为本地目录型项目库。 |
-| VCS | Linux 默认启用 `PANAI_BUILD_VCS`，C++ 适配器复用 Git 2.28 及以上版本。支持初始化、状态、暂存与取消暂存、差异、提交历史和本地分支。支持普通与关联工作树，保留 Git 原生提交身份。 |
+| IC 功能验证 | Linux 默认启用 `PANAI_BUILD_HDL`，`hdl` 接入 [Synopsys VCS](https://www.synopsys.com/zh-cn/verification/simulation/vcs.html) 和 [Verilator](https://github.com/verilator/verilator)。使用本机指定的编译器编译 Verilog／SystemVerilog，运行生成的仿真程序，分别记录构建、仿真日志和退出码。Synopsys 后端需要已配置许可证的工具环境。 |
+| Git 版本控制 | Linux 默认启用 `PANAI_BUILD_VCS`，`vcs` 命令复用 Git 2.28 及以上版本。支持初始化、状态、暂存与取消暂存、差异、提交历史和本地分支。支持普通与关联工作树，保留 Git 原生提交身份。 |
 | EDA | `PANAI_BUILD_EDA=ON` 通过 [KiCad 9](https://gitlab.com/kicad/code/kicad) 原生 CLI 执行原理图 ERC、PCB DRC、BOM 与 XML 网表导出，并输出供机械 CAD 使用的板体 STEP。需要 `kicad-cli`，可在 CMake 中指定绝对路径 `PANAI_KICAD_CLI`。规则违规时仍可读取 JSON 报告，进程退出码为 `5`。复杂原理图应保留原目录中的项目和子图文件。[KiCad CLI 文档](https://docs.kicad.org/9.0/en/cli/cli.html) |
 | AR／MR／VR | `PANAI_BUILD_XR=ON`、`PANAI_THREE_ROOT` 指向 BIM 同版 [Three.js 0.186.1](https://github.com/mrdoob/three.js)。`build/xr/viewer/` 可通过 HTTPS 或本机回环服务打开自包含 GLB。支持桌面旋转、VR 会话和 AR 表面命中放置。沉浸显示及空间定位取决于设备支持的 WebXR 模式。 |
 | 机器人及物理 AI | `simulate --joint` 按精确 Prim 路径驱动仿真关节。轨迹记录每步的时间、命令、观测位置和速度，角轴为度，线性轴为场景长度单位。实机控制器、传感器标定、多关节规划和训练部署另行接入。 |
@@ -78,6 +79,8 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 ./panai-physical-world-engine vcs stage design-workspace column.ifc
 ./panai-physical-world-engine vcs diff design-workspace --staged
 ./panai-physical-world-engine vcs commit design-workspace "Update column"
+./panai-physical-world-engine hdl synopsys-vcs /path/to/vcs tb run_vcs dut.sv tb.sv
+./panai-physical-world-engine hdl verilator /path/to/verilator tb run_verilator dut.sv tb.sv
 ./panai-physical-world-engine eda sch-erc logic.kicad_sch erc.json
 ./panai-physical-world-engine eda sch-bom logic.kicad_sch bom.csv
 ./panai-physical-world-engine eda sch-netlist logic.kicad_sch netlist.xml
@@ -90,6 +93,8 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 `--global` 的体素尺寸用于 Open3D 的特征下采样。初始位姿由 CPU 上的 FPFH 和 RANSAC 估计。ICP 在所选设备上使用位置参数中的距离阈值精配准，回执分别标识初始化与精配准的后端。点云需要足够重叠且具有可辨识的几何特征。
 
 多卡体素作业的标准输入为整数 XYZ 三元组。省略设备列表时使用进程可见的 GPU。使用官方 Open3D 0.20.0 CUDA SDK 在 SM 120 上首次配准时，驱动会即时编译 PTX。实测可复用驱动的 JIT 缓存。
+
+HDL 作业需要新建运行目录。引擎在其中保留 `compile.log`、`simulation.log` 和 `result.json`，并透传编译或仿真失败的退出码。Verilator 后端的运行路径须避免空白字符。提供 `PANAI_SYNOPSYS_VCS_EXECUTABLE` 或 `PANAI_VERILATOR_EXECUTABLE` 可为相应工具启用真机 CTest。当前接口执行源文件级功能仿真。
 
 ## 验收
 
