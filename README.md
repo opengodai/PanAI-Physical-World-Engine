@@ -141,6 +141,26 @@ HDL 作业需要新建运行目录。引擎在其中保留 `compile.log`、`simu
 
 ## 验收
 
+以下截图和图表来自 [v0.2.2 全平台离线发布](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.2.2) 使用的样例或验收数据。
+
+### IFC 模型与 XR 查看器
+
+![PanAI 空间查看器在 Chromium 中加载 IFC 样例生成的底板 GLB](docs/images/ifc-xr-preview.png)
+
+使用离线包的 OpenCASCADE 后端将 [底板 IFC 样例](formats/fixtures/baseplate.ifc) 转换为 GLB，再用 Chromium WebGL2 打开并截图。
+
+### COLMAP 稠密重建
+
+![Sceaux 城堡稠密点云在两个主成分平面上的投影](docs/images/colmap-dense-points.png)
+
+RTX 5090 上注册全部 11 张照片，生成 47,750 个稠密点。图中展示实际点云的两个正交投影，绘图时裁掉距中心最远的 0.5% 点。照片来源为 Pierre Moulon。[Sceaux Castle 数据集](https://github.com/openMVG/ImageDataset_SceauxCastle)
+
+### PhysX 关节测试
+
+![PhysX CUDA 关节角度在 2 秒内收敛至 20 度目标](docs/images/physx-hinge.png)
+
+[转动关节样例](physics/hinge.usda)的目标角度为 20°，120 个求解步后回读为 19.9998°。曲线取自验收输出的 CSV。
+
 0.2.0 的铸造、PDM、EDA、Git、HDL 和 SDK 读回见[当前验收记录](verification/0.2.0.md)。原生几何、S2 双卡和实拍重建的上一版证据见[历史验收记录](verification/2026-11-25.md)。
 
 `ctest --test-dir build --output-on-failure` 执行该配置的回归测试。指定 `PANAI_TEST_OPEN3D_CUDA=ON`、`PANAI_TEST_FEM_CUDA=ON` 可启用真卡测试。`PANAI_COLMAP_TEST_IMAGES` 接受有重叠的真实照片目录，测试稀疏与稠密输出、文件重开及已知项目变换恢复。`PANAI_PLAYWRIGHT_MODULE` 与 `PANAI_CHROMIUM_EXECUTABLE` 启用实际浏览器 GLB 加载测试。工程现场应用分别验收控制点精度、分析工况、设备配置和执行成果。
