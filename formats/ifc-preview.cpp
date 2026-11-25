@@ -42,16 +42,18 @@ void convert(const fs::path& input, const fs::path& output, std::string kernel) 
 
     const TemporaryDirectory scratch(output.parent_path());
     const auto preview = scratch.path / "preview.glb";
+    const char* configured = std::getenv("PANAI_IFCCONVERT");
+    const std::string executable = configured && *configured ? configured : PANAI_IFCCONVERT_EXECUTABLE;
     std::array<std::string, 9> args{
-        PANAI_IFCCONVERT_EXECUTABLE, "-q", "--no-progress", "--kernel",
+        executable, "-q", "--no-progress", "--kernel",
         std::move(kernel), "-j", "2", input.string(), preview.string()
     };
     std::array<char*, args.size() + 1> argv{};
     for (std::size_t i = 0; i < args.size(); ++i) argv[i] = args[i].data();
 
     pid_t child;
-    if (posix_spawn(&child, argv[0], nullptr, nullptr, argv.data(), environ) != 0)
-        throw std::runtime_error("Could not start IfcConvert");
+    if (posix_spawnp(&child, argv[0], nullptr, nullptr, argv.data(), environ) != 0)
+        throw std::runtime_error("Could not start IfcConvert at " + executable);
 
     int status = 0;
     pid_t waited;
