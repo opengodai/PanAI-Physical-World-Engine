@@ -1,0 +1,53 @@
+"""Check the latent-heat interval against an independent uniform cooling solution."""
+import csv
+import json
+import math
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+tool, source = sys.argv[1:]
+with tempfile.TemporaryDirectory(dir=".") as temporary:
+    folder = Path(temporary)
+    job = folder / "cooling"
+    sample = folder / "bar-meters.mesh"
+    before, vertices = Path(source).read_text().split("vertices\n", 1)
+    header, boundaries = before.split("boundary\n", 1)
+    rows = boundaries.strip().splitlines()
+    wall = "\n".join(["6", *["3 " + row.split(" ", 1)[1] for row in rows[1:]]])
+    lines = vertices.strip().splitlines()
+    points = "\n".join(" ".join(str(float(x) / 1000) for x in line.split()) for line in lines[2:])
+    sample.write_text(header + "boundary\n" + wall + "\n\nvertices\n8\n3\n" + points + "\n")
+    alloy = folder / "alloy.txt"
+    alloy.write_text("1000 100 1 300 320 10000\n")
+    command = [tool, sample, job, "3", "340", "280", "100", "7", "0.005", alloy]
+    result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=25)
+    receipt = json.loads(result.stdout)
+    with (job / "cooling.csv").open() as file:
+        trace = [{key: float(value) for key, value in row.items()} for row in csv.DictReader(file)]
+    assert math.isclose(receipt["metalVolumeM3"], 1e-5)
+    assert len(trace) == receipt["steps"] + 1
+    assert (job / "temperature.gf").is_file() and (job / "liquid-fraction.gf").is_file()
+    first, last = trace[0], trace[-1]
+    ratio = 2 * (1/.1 + 1/.01 + 1/.01)
+    liquid_rate = 100 * ratio / (1000 * 100)
+    mushy_rate = 100 * ratio / (1000 * (100 + 10000/20))
+    liquid_time = math.log((340-280)/(320-280)) / liquid_rate
+    exact = 280 + (320-280) * math.exp(-(7-liquid_time)*mushy_rate)
+    assert abs(last["mean_K"] - exact) < .03, (last, exact)
+    assert abs(last["liquid_fraction"] - (exact-300)/20) < .002
+    assert receipt["firstSolidifiedVolumeFraction"] == 0 and receipt["latestFirstSolidificationS"] == -1
+    assert last["heat_lost_J"] > 0 and math.isclose(
+        first["energy_J"], last["energy_J"] + last["heat_lost_J"], rel_tol=1e-9)
+    snapshot = (job / "cooling.csv").read_bytes()
+    assert subprocess.run(command, capture_output=True, timeout=25).returncode == 65
+    assert (job / "cooling.csv").read_bytes() == snapshot
+    complete = folder / "solid"
+    result = subprocess.run([tool, sample, complete, "3", "340", "280", "100", "13", "0.005", alloy],
+                            check=True, capture_output=True, text=True, timeout=25)
+    finished = json.loads(result.stdout)
+    expected_time = liquid_time + math.log((320-280)/(300-280)) / mushy_rate
+    assert abs(finished["firstSolidifiedVolumeFraction"] - 1) < 1e-12
+    assert abs(finished["latestFirstSolidificationS"] - expected_time) < .02
+    assert (complete / "first-solidification-s.gf").is_file()

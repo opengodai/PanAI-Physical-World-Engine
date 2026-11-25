@@ -1,0 +1,36 @@
+{
+  "casting": "gross.step",
+  "components": [
+    {"kind": "core", "path": "core.step"},
+    {"kind": "gate", "path": "gate.step"},
+    {"kind": "riser", "path": "riser.step"}
+  ],
+  "splitZMm": 40,
+  "marginMm": 20,
+  "mesh": {"elementMm": 2, "inlet": ["X", 120], "vent": ["Z", 80]},
+  "alloy": {
+    "density": 2300,
+    "specificHeat": 800,
+    "conductivity": 30,
+    "solidusK": 800,
+    "liquidusK": 900,
+    "latentHeat": 200000
+  },
+  "fill": {
+    "foamBin": "/opt/openfoam13/platforms/linux64GccDPInt32Opt/bin",
+    "kinematicViscosity": 5e-7,
+    "surfaceTension": 0.8,
+    "velocity": [-0.5, 0, 0],
+    "gravity": [0, 0, -9.81],
+    "durationS": 0.1,
+    "stepS": 0.0001,
+    "phaseChange": {"initialK": 300, "inletK": 950, "wallK": 300}
+  },
+  "cooling": {
+    "initialK": 950,
+    "ambientK": 300,
+    "heatTransfer": 100,
+    "durationS": 2,
+    "maxStepS": 0.005
+  }
+}

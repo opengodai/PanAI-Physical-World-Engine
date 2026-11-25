@@ -2,6 +2,17 @@ find_package(MFEM 4.10 CONFIG REQUIRED)
 add_executable(panai-elasticity solve.cpp)
 target_link_libraries(panai-elasticity PRIVATE mfem)
 target_include_directories(panai-elasticity PRIVATE "${PROJECT_SOURCE_DIR}/include")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(panai-casting-thermal casting-thermal.cpp)
+  target_include_directories(panai-casting-thermal PRIVATE "${PROJECT_SOURCE_DIR}/include")
+  target_link_libraries(panai-casting-thermal PRIVATE mfem)
+  if(BUILD_TESTING)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME panai-casting-enthalpy COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/check-thermal.py" "$<TARGET_FILE:panai-casting-thermal>"
+      "${CMAKE_CURRENT_SOURCE_DIR}/bar.mesh")
+  endif()
+endif()
 if(BUILD_TESTING)
   add_test(NAME panai-elasticity-cpu COMMAND "${CMAKE_COMMAND}"
     "-DTOOL=$<TARGET_FILE:panai-elasticity>" "-DMESH=${CMAKE_CURRENT_SOURCE_DIR}/bar.mesh"

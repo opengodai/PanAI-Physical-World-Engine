@@ -13,13 +13,7 @@
 #include <string_view>
 #include <vector>
 #ifdef __linux__
-#include <cerrno>
-#include <cstdlib>
-#include <fcntl.h>
-#include <linux/fs.h>
-#include <sys/syscall.h>
-#include <system_error>
-#include <unistd.h>
+#include <panai/staged-directory.hpp>
 #endif
 
 namespace cad = panai::cad;
@@ -90,34 +84,6 @@ Mold subtractCavity(const TopoDS_Shape& stock, const TopoDS_Shape& cavity) {
 }
 
 #ifdef __linux__
-namespace fs = std::filesystem;
-
-// Stage every solid and its receipt before publishing the complete directory.
-class KitOutput {
-public:
-    explicit KitOutput(const fs::path& output) : target_(fs::absolute(output)) {
-        auto pattern = (target_.parent_path() / ".panai-mold-XXXXXX").string();
-        if (!::mkdtemp(pattern.data()))
-            throw std::system_error(errno, std::generic_category(), "Stage mold kit");
-        staged_ = pattern;
-    }
-    KitOutput(const KitOutput&) = delete;
-    ~KitOutput() {
-        if (!staged_.empty()) {
-            std::error_code ignored;
-            fs::remove_all(staged_, ignored);
-        }
-    }
-    fs::path file(std::string_view name) const { return staged_ / name; }
-    void publish() {
-        if (::syscall(SYS_renameat2, AT_FDCWD, staged_.c_str(), AT_FDCWD, target_.c_str(), RENAME_NOREPLACE) != 0)
-            throw std::system_error(errno, std::generic_category(), "Publish new mold kit");
-        staged_.clear();
-    }
-private:
-    fs::path target_, staged_;
-};
-
 struct Insert {
     std::string name;
     TopoDS_Shape shape;
@@ -167,7 +133,7 @@ int kit(int argc, char** argv) {
     const double metalVolume = solidVolume(metal);
     if (!equalVolume(voidVolume, metalVolume + coreVolume))
         throw std::runtime_error("Metal and core volumes do not balance");
-    KitOutput output(argv[5]);
+    panai::StagedDirectory output(argv[5]);
     cad::writeShape(lower.shape, output.file("lower.step"));
     cad::writeShape(upper.shape, output.file("upper.step"));
     cad::writeShape(metal, output.file("metal.step"));

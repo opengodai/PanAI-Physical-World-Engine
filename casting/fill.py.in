@@ -1,0 +1,279 @@
+#!@Python3_EXECUTABLE@
+"""Create and run a two-phase, isothermal casting case with OpenFOAM Foundation 13."""
+import argparse
+import ctypes
+import json
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+
+def number(value):
+    value = float(value)
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError("expected a finite number")
+    return value
+
+
+def write(path, text, kind="dictionary"):
+    path.write_text(
+        f"FoamFile\n{{\n    format ascii;\n    class {kind};\n    object {path.name};\n}}\n{text}\n",
+        encoding="ascii",
+    )
+
+
+def run(binary, args, case, name):
+    with (case / name).open("w", encoding="utf-8") as log:
+        result = subprocess.run([binary, *args, "-case", case], cwd=case,
+                                stdout=log, stderr=subprocess.STDOUT, timeout=300)
+    text = (case / name).read_text(errors="replace")
+    if result.returncode:
+        raise RuntimeError(f"{binary.name} exited {result.returncode}\n{text[-3000:]}")
+    return text
+
+
+def dictionary(case, args):
+    initial = case / "0"
+    initial.mkdir()
+    vx, vy, vz = args.velocity
+    velocity = f"({vx:.17g} {vy:.17g} {vz:.17g})"
+    gx, gy, gz = args.gravity
+    write(case / "constant/g", f"dimensions [0 1 -2 0 0 0 0]; value ({gx} {gy} {gz});",
+          "uniformDimensionedVectorField")
+    write(case / "constant/phaseProperties", f"phases (metal air); sigma {args.surface_tension};")
+    for phase, density, viscosity in (("metal", args.density, args.viscosity), ("air", 1.2, 1.5e-5)):
+        write(case / f"constant/physicalProperties.{phase}",
+              f"viscosityModel constant; rho {density}; nu {viscosity};")
+    write(case / "constant/momentumTransport", "simulationType laminar;")
+    write(initial / "U", f"""
+dimensions [0 1 -1 0 0 0 0];
+internalField uniform (0 0 0);
+boundaryField {{
+    inlet {{ type fixedValue; value uniform {velocity}; }}
+    vent {{ type pressureInletOutletVelocity; value uniform (0 0 0); }}
+    mold-wall {{ type noSlip; }}
+}}
+""", "volVectorField")
+    write(initial / "p_rgh", """
+dimensions [1 -1 -2 0 0 0 0];
+internalField uniform 0;
+boundaryField {
+    inlet { type fixedFluxPressure; value uniform 0; }
+    vent { type fixedValue; value uniform 0; }
+    mold-wall { type fixedFluxPressure; value uniform 0; }
+}
+""", "volScalarField")
+    write(initial / "alpha.metal", """
+dimensions [0 0 0 0 0 0 0];
+internalField uniform 0;
+boundaryField {
+    inlet { type fixedValue; value uniform 1; }
+    vent { type inletOutlet; inletValue uniform 0; value uniform 0; }
+    mold-wall { type zeroGradient; }
+}
+""", "volScalarField")
+    write(case / "system/controlDict", f"""
+solver incompressibleVoF;
+startFrom startTime; startTime 0; stopAt endTime; endTime {args.duration};
+deltaT {args.step}; adjustTimeStep yes; maxDeltaT {args.step};
+maxCo 0.25; maxAlphaCo 0.25;
+writeControl adjustableRunTime; writeInterval {args.duration};
+writeFormat ascii; writePrecision 12; timePrecision 12; runTimeModifiable no;
+""")
+    write(case / "system/fvSchemes", """
+ddtSchemes { default Euler; }
+gradSchemes { default Gauss linear; }
+divSchemes {
+    default none;
+    div(phi,alpha) Gauss interfaceCompression vanLeer 1;
+    div(rhoPhi,U) Gauss linearUpwind grad(U);
+    div(((rho*nuEff)*dev2(T(grad(U))))) Gauss linear;
+}
+laplacianSchemes { default Gauss linear corrected; }
+interpolationSchemes { default linear; }
+snGradSchemes { default corrected; }
+""")
+    write(case / "system/fvSolution", """
+solvers {
+    "alpha.metal.*" {
+        nCorrectors 2; nSubCycles 1; MULESCorr yes;
+        MULES { nIter 10; tolerance 1e-3; }
+        solver smoothSolver; smoother symGaussSeidel; tolerance 1e-9; relTol 0;
+    }
+    "pcorr.*" { solver PCG; preconditioner DIC; tolerance 1e-8; relTol 0; }
+    p_rgh { solver PCG; preconditioner DIC; tolerance 1e-8; relTol 0.05; }
+    p_rghFinal { $p_rgh; relTol 0; }
+    "U.*" { solver smoothSolver; smoother symGaussSeidel; tolerance 1e-8; relTol 0; minIter 1; }
+}
+PIMPLE { momentumPredictor no; nOuterCorrectors 1; nCorrectors 3; nNonOrthogonalCorrectors 1; }
+""")
+
+
+def phase_change(case, args):
+    """Configure the stock compressible VoF solver and its metal phase-change model."""
+    path, initial, inlet, wall = args.phase_change
+    try:
+        initial, inlet, wall = map(number, (initial, inlet, wall))
+    except argparse.ArgumentTypeError as error:
+        raise ValueError(str(error)) from error
+    density, cp, conductivity, solidus, liquidus, latent = map(float, Path(path).read_text().split())
+    if min(initial, inlet, wall) <= 0 or not all(
+        math.isfinite(value) and value > 0 for value in (density, cp, conductivity, solidus, liquidus, latent)
+    ) or not math.isclose(density, args.density) or solidus >= liquidus:
+        raise ValueError("Phase change requires valid matching alloy properties and Kelvin temperatures")
+    for phase, eos, properties, heat, mu, pr in (
+        ("metal", "rhoConst", f"rho {density};", cp, density * args.viscosity,
+         cp * density * args.viscosity / conductivity),
+        ("air", "perfectGas", "", 1007, 1.84e-5, .7),
+    ):
+        write(case / f"constant/physicalProperties.{phase}", f"""
+thermoType {{
+    type heRhoThermo; mixture pureMixture; transport const; thermo hConst;
+    equationOfState {eos}; specie specie; energy sensibleInternalEnergy;
+}}
+mixture {{
+    specie {{ molWeight 28.9; }}
+    equationOfState {{ {properties} }}
+    thermodynamics {{ Cp {heat}; hf 0; }}
+    transport {{ mu {mu}; Pr {pr}; }}
+}}
+""")
+    write(case / "constant/fvModels", f"""
+solidification {{
+    type VoFSolidificationMelting;
+    libs ("libVoFSolidificationMelting.so");
+    cellZone metal;
+    alphaSolidT table (({solidus} 1) ({liquidus} 0));
+    L {latent};
+}}
+""")
+    write(case / "0/T", f"""
+dimensions [0 0 0 1 0 0 0];
+internalField uniform {initial};
+boundaryField {{
+    inlet {{ type fixedValue; value uniform {inlet}; }}
+    vent {{ type inletOutlet; inletValue uniform {initial}; value uniform {initial}; }}
+    mold-wall {{ type fixedValue; value uniform {wall}; }}
+}}
+""", "volScalarField")
+    write(case / "0/p", """
+dimensions [1 -1 -2 0 0 0 0];
+internalField uniform 101325;
+boundaryField {
+    inlet { type calculated; value uniform 101325; }
+    vent { type calculated; value uniform 101325; }
+    mold-wall { type calculated; value uniform 101325; }
+}
+""", "volScalarField")
+    pressure = case / "0/p_rgh"
+    text = pressure.read_text().replace("uniform 0", "uniform 101325")
+    pressure.write_text(text.replace("type fixedValue; value uniform 101325;",
+                                     "type prghPressure; p uniform 101325; value uniform 101325;"))
+    control = case / "system/controlDict"
+    control.write_text(control.read_text().replace("solver incompressibleVoF;", "solver compressibleVoF;"))
+    schemes = case / "system/fvSchemes"
+    schemes.write_text(schemes.read_text().replace("div(rhoPhi,U)", """
+    div(alphaRhoPhi,e) Gauss upwind;
+    div(alphaRhoPhi,T) Gauss upwind;
+    div(rhoPhi,K) Gauss upwind;
+    div(phi,p) Gauss upwind;
+    div(rhoPhi,U)"""))
+    solution = case / "system/fvSolution"
+    solution.write_text(solution.read_text().replace('"U.*"', '"(U|T|e).*"'))
+
+
+def maximum_solid(path):
+    text = path.read_text()
+    expression = re.compile(
+        r"internalField\s+(?:uniform\s+([-+\d.eE]+)|nonuniform\s+List<scalar>\s+(\d+)\s*\(([^()]*)\))\s*;",
+        re.S)
+    match = expression.search(text)
+    if not match:
+        raise RuntimeError("Cannot read final solid phase field")
+    if match[1] is not None:
+        values = [float(match[1])]
+    else:
+        values = list(map(float, match[3].split()))
+        if len(values) != int(match[2]) or not values:
+            raise RuntimeError("Incomplete final solid phase field")
+    if not all(math.isfinite(item) and -1e-5 <= item <= 1.00001 for item in values):
+        raise RuntimeError("Solid phase fraction out of bounds")
+    return max(values)
+
+
+def execute(args):
+    mesh = args.mesh.resolve(strict=True)
+    target = args.output.absolute()
+    tools = [args.foam_bin.resolve(strict=True) / name for name in ("gmshToFoam", "checkMesh", "foamRun")]
+    if not mesh.is_file() or mesh.suffix != ".msh" or not all(
+            tool.is_file() and os.access(tool, os.X_OK) for tool in tools):
+        raise ValueError("Expected MSH 2.2 and an initialized OpenFOAM Foundation 13 runtime")
+    with mesh.open("rb") as source:
+        if source.read(40).splitlines()[:2] != [b"$MeshFormat", b"2.2 0 8"]:
+            raise ValueError("Expected ASCII MSH 2.2 exported in metres")
+    if (args.density <= 0 or args.viscosity <= 0 or args.surface_tension < 0 or
+            not any(args.velocity) or not 0 < args.step <= args.duration or args.duration / args.step > 100000):
+        raise ValueError("Invalid material, inlet velocity or simulation time")
+    if os.path.lexists(target):
+        raise FileExistsError(target)
+    # Publish only a completed case. Preserve diagnostics from failed solver invocations in stderr.
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".panai-foam-") as scratch:
+        case = Path(scratch) / "case"
+        (case / "system").mkdir(parents=True)
+        (case / "constant").mkdir()
+        dictionary(case, args)
+        if args.phase_change:
+            phase_change(case, args)
+        run(tools[0], [mesh], case, "mesh-import.log")
+        boundary = (case / "constant/polyMesh/boundary").read_text()
+        parsed = re.findall(r"(?m)^\s*([^\s{}]+)\s*\{[^{}]*?\bnFaces\s+(\d+);", boundary, re.S)
+        if {name for name, count in parsed if int(count)} != {"inlet", "vent", "mold-wall"}:
+            raise ValueError("Mesh needs nonempty inlet, vent and mold-wall patches")
+        if "Mesh OK." not in run(tools[1], [], case, "mesh-check.log"):
+            raise RuntimeError("OpenFOAM did not accept the mesh")
+        log = run(tools[2], [], case, "filling.log")
+        fractions = re.findall(r"Phase-1 volume fraction =\s*([-+\d.eE]+)\s+Min\(alpha\.metal\)\s*=\s*([-+\d.eE]+)\s+Max\(alpha\.metal\)\s*=\s*([-+\d.eE]+)", log)
+        field = case / f"{args.duration:.12g}/alpha.metal"
+        if not fractions or not field.is_file():
+            raise RuntimeError("Solver did not publish a final metal fraction")
+        mean, lower, upper = map(float, fractions[-1])
+        if not all(map(math.isfinite, (mean, lower, upper))) or not (-1e-5 <= lower <= mean <= upper <= 1.00001):
+            raise RuntimeError("Metal volume fraction is out of bounds")
+        result = {"solver": "OpenFOAM incompressibleVoF", "backend": "cpu", "durationS": args.duration,
+                  "filledFraction": mean, "minimumAlpha": lower, "maximumAlpha": upper}
+        if args.phase_change:
+            if not (field.parent / "T").is_file():
+                raise RuntimeError("Coupled solver did not publish final temperature")
+            result["solver"] = "OpenFOAM compressibleVoF + VoFSolidificationMelting"
+            result["maximumSolidFraction"] = maximum_solid(field.parent / "alpha.metal.solid")
+        (case / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        if rename(-100, os.fsencode(case), -100, os.fsencode(target), 1):
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error), target)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mesh", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--foam-bin", type=Path, required=True)
+    for option in ("density", "viscosity", "surface-tension", "step", "duration"):
+        parser.add_argument("--" + option, type=number, required=True)
+    parser.add_argument("--velocity", nargs=3, type=number, required=True)
+    parser.add_argument("--gravity", nargs=3, type=number, default=[0, 0, -9.81])
+    parser.add_argument("--phase-change", nargs=4, metavar=("MATERIAL", "INITIAL_K", "INLET_K", "WALL_K"))
+    try:
+        print(json.dumps(execute(parser.parse_args())))
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        parser.exit(65, f"{error}\n")
+
+
+if __name__ == "__main__":
+    main()

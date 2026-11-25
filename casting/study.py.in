@@ -1,0 +1,139 @@
+#!@Python3_EXECUTABLE@
+"""Run and archive an independently checked casting geometry, filling and cooling study."""
+import argparse
+import ctypes
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+def render_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError("Study numbers must be finite")
+    return str(value)
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def publish(source, destination):
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    if rename(-100, os.fsencode(source), -100, os.fsencode(destination), 1):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), destination)
+
+
+def run_study(plan_path, target):
+    plan_path = plan_path.resolve(strict=True)
+    raw = plan_path.read_bytes()
+    plan = json.loads(raw)
+    target = target.absolute()
+    if os.path.lexists(target):
+        raise FileExistsError(target)
+    origin = Path(__file__).resolve().parent
+    engine = next((path for path in (origin / "panai-physical-world-engine",
+                                    origin.parent / "panai-physical-world-engine") if path.is_file()), None)
+    if not engine:
+        raise RuntimeError("Cannot find the colocated PanAI engine")
+    needed = {"casting", "casting-mesh", "casting-fill", "casting-thermal"}
+    configured = json.loads(subprocess.check_output([engine, "commands"], text=True, timeout=10))
+    if not needed.issubset(configured):
+        raise RuntimeError(f"Missing engine backends: {', '.join(sorted(needed-set(configured)))}")
+
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".panai-study-") as scratch:
+        work = Path(scratch) / "study"
+        inputs = work / "inputs"
+        inputs.mkdir(parents=True)
+        (inputs / "plan.json").write_bytes(raw)
+
+        def snapshot(path, index):
+            source = (plan_path.parent / path).resolve(strict=True)
+            if not source.is_file() or source.suffix.lower() not in (".step", ".stp", ".brep", ".brp", ".igs", ".iges"):
+                raise ValueError("Expected a supported local CAD input")
+            output = inputs / f"shape-{index}{source.suffix.lower()}"
+            shutil.copyfile(source, output)
+            return output
+
+        def run(command, *args):
+            result = subprocess.run([engine, command, *args], cwd=work, capture_output=True, timeout=320)
+            (work / f"{command}.log").write_bytes(result.stdout + b"\n" + result.stderr)
+            if result.returncode:
+                text = result.stderr.decode(errors="replace")[-2500:]
+                raise RuntimeError(f"{command} exited {result.returncode}: {text}")
+            return json.loads(result.stdout.decode().splitlines()[-1])
+
+        mold = work / "mold"
+        options = []
+        for index, item in enumerate(plan["components"], 1):
+            if item["kind"] not in ("core", "gate", "riser"):
+                raise ValueError("Component kind must be core, gate or riser")
+            options += ["--" + item["kind"], snapshot(item["path"], index)]
+        geometry = run("casting", "mold-kit", snapshot(plan["casting"], 0),
+                       render_number(plan["splitZMm"]), render_number(plan["marginMm"]), mold, *options)
+        mesh = work / "metal.msh"
+        inlet, inlet_at = plan["mesh"]["inlet"]
+        vent, vent_at = plan["mesh"]["vent"]
+        meshing = run("casting-mesh", mold / "metal.step", render_number(plan["mesh"]["elementMm"]),
+                      inlet, render_number(inlet_at), mesh, "--vent", vent, render_number(vent_at))
+        alloy = plan["alloy"]
+        material = inputs / "material.txt"
+        material.write_text(" ".join(render_number(alloy[key]) for key in (
+            "density", "specificHeat", "conductivity", "solidusK", "liquidusK", "latentHeat")) + "\n")
+        fill = plan["fill"]
+        phase_change = fill.get("phaseChange")
+        phase_options = []
+        if phase_change is not None:
+            phase_options = ["--phase-change", material, *(render_number(phase_change[key]) for key in
+                             ("initialK", "inletK", "wallK"))]
+        filling = run("casting-fill", mesh, work / "fill", "--foam-bin", (plan_path.parent / fill["foamBin"]).resolve(),
+                      "--density", render_number(alloy["density"]), "--viscosity", render_number(fill["kinematicViscosity"]),
+                      "--surface-tension", render_number(fill["surfaceTension"]),
+                      "--velocity", *map(render_number, fill["velocity"]),
+                      "--gravity", *map(render_number, fill["gravity"]),
+                      "--duration", render_number(fill["durationS"]), "--step", render_number(fill["stepS"]),
+                      *phase_options)
+        cool = plan["cooling"]
+        cooling = run("casting-thermal", mesh, work / "cooling", "3",
+                      *(render_number(cool[key]) for key in (
+                          "initialK", "ambientK", "heatTransfer", "durationS", "maxStepS")), material)
+        if not math.isclose(cooling["metalVolumeM3"] * 1e9, geometry["metalVolumeMm3"], rel_tol=0.02):
+            raise RuntimeError("Thermal mesh volume differs from the CAD metal volume by more than two percent")
+        retained = [inputs / "plan.json", *sorted(inputs.glob("shape-*")), material, mesh, mold / "metal.step",
+                    mold / "result.json", work / "fill/result.json", work / "cooling/cooling.csv",
+                    work / "cooling/temperature.gf", work / "cooling/liquid-fraction.gf",
+                    work / "cooling/first-solidification-s.gf"]
+        final_time = work / "fill" / f"{fill['durationS']:.12g}"
+        retained.append(final_time / "alpha.metal")
+        if phase_change is not None:
+            retained.extend([final_time / "T", final_time / "alpha.metal.solid"])
+        receipt = {"mode": ("coupled-filling-and-independent-post-fill-cooling" if phase_change is not None else
+                            "independent-filling-and-post-fill-cooling"), "geometry": geometry,
+                   "mesh": meshing, "filling": filling, "cooling": cooling,
+                   "sha256": {path.relative_to(work).as_posix(): sha(path) for path in retained}}
+        (work / "study.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        publish(work, target)
+        return receipt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("plan", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(run_study(args.plan, args.output)))
+    except (KeyError, TypeError, ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+        parser.exit(65, f"{error}\n")
+
+
+if __name__ == "__main__":
+    main()
