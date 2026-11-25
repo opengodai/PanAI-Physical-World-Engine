@@ -1,0 +1,16 @@
+{
+  "origin": "published-experiment",
+  "source": "M. Weidt et al. (2018), Prediction of porosity characteristics of aluminium castings based on X-ray CT measurements, Table 1. https://doi.org/10.1080/13640461.2018.1467105",
+  "measurementBasis": "Selected individual specimens from production crankcases and cylinder heads. The publication reports exact fractions and only average ROI volumes by scan resolution. Per-specimen absolute volumes are unavailable. The 0.3% comparison threshold is a software example.",
+  "maxSamplePorosityFraction": 0.003,
+  "samples": [
+    {"id": "1-cylinder-head-camshaft-bearing", "reportedPorosityPercent": 0.073},
+    {"id": "2-crankcase-bridge", "reportedPorosityPercent": 0.074},
+    {"id": "3-cylinder-head-tween-deck", "reportedPorosityPercent": 0.176},
+    {"id": "4-cylinder-head-fire-deck", "reportedPorosityPercent": 0.181},
+    {"id": "5-cylinder-head-camshaft-bearing", "reportedPorosityPercent": 0.358},
+    {"id": "6-crankcase-vent-deck", "reportedPorosityPercent": 0.379},
+    {"id": "7-cylinder-head-stud-bolt", "reportedPorosityPercent": 0.813},
+    {"id": "8-cylinder-head-fire-deck", "reportedPorosityPercent": 0.842}
+  ]
+}

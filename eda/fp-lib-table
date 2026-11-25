@@ -1,0 +1,2 @@
+(fp_lib_table (version 7)
+  (lib (name "PanAI") (type "KiCad") (uri "${KIPRJMOD}/PanAI.pretty") (options "") (descr "Inspection circuit test pads")))

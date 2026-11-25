@@ -1,0 +1,2 @@
+(sym_lib_table (version 7)
+  (lib (name "PanAI") (type "KiCad") (uri "${KIPRJMOD}/PanAI.kicad_sym") (options "") (descr "Inspection circuit passive symbols")))

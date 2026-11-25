@@ -1,4 +1,10 @@
 find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
+configure_file(foam_state.py foam_state.py COPYONLY)
+configure_file(casting_artifacts.py casting_artifacts.py COPYONLY)
+configure_file(feedback.py.in panai-casting-feedback @ONLY)
+file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-casting-feedback"
+  PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+install(FILES foam_state.py casting_artifacts.py DESTINATION bin COMPONENT EngineRuntime)
 configure_file(fill.py.in panai-casting-fill @ONLY)
 file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-casting-fill"
   PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)

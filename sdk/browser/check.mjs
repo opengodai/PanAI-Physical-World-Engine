@@ -1,6 +1,14 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { PanAIEngineClient, PanAIEngineError } from './dist/index.js'
+import { PanAIEngineClient, PanAIEngineError, measuredCastingPorosity } from './dist/index.js'
+
+test('measured casting porosity uses the inspected volume and rejects invalid measurements', () => {
+  assert.equal(measuredCastingPorosity(50, 0.25), 0.005)
+  assert.equal(measuredCastingPorosity(50, 0), 0)
+  for (const inputs of [[0, 0], [10, 12], [Infinity, 1], [1, NaN]]) {
+    assert.throws(() => measuredCastingPorosity(...inputs), RangeError)
+  }
+})
 
 test('capability lookup uses the BIM session and preserves authentication errors', async () => {
   const engine = new PanAIEngineClient(async (url, request) => {

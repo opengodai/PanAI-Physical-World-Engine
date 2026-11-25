@@ -1,4 +1,5 @@
 #include "exact.hpp"
+#include <panai/casting.hpp>
 #include <BRepBndLib.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -90,6 +91,37 @@ struct Insert {
     TopoDS_Shape shape;
 };
 
+// Horizontal end gate and top cylindrical feeder, with the feeder contact face
+// excluded from its cooling surface. The mold Boolean checks the chosen contacts.
+int design(char** argv) {
+    const auto casting = cad::readShape(argv[2]);
+    const double volume = solidVolume(casting), area = cad::measure(casting).surfaceArea;
+    const double seconds = number(argv[3]), velocity = number(argv[4]), ratio = number(argv[5]);
+    const double aspect = number(argv[6]), margin = number(argv[7]);
+    if (seconds <= 0 || velocity <= 0 || ratio <= 1 || aspect <= 0 || margin <= 0 || area <= 0)
+        throw std::invalid_argument("Invalid fill time, metal velocity, feeder modulus ratio, aspect or margin");
+    Bnd_Box bounds;
+    BRepBndLib::AddOptimal(casting, bounds, false, false);
+    double x0, y0, z0, x1, y1, z1;
+    bounds.Get(x0,y0,z0,x1,y1,z1);
+    const auto sized = panai::casting::sizeFeeds(volume,area,seconds,velocity,ratio,aspect);
+    const double gateD = sized.gateDiameterMm, feederD = sized.riserDiameterMm, height = sized.riserHeightMm;
+    if (!(gateD > 0 && gateD <= std::min(y1-y0,z1-z0) &&
+          feederD > 0 && feederD <= std::min(x1-x0,y1-y0) && height <= margin))
+        throw std::invalid_argument("Sized gate or riser cannot fit the contact face or mold stock margin");
+    const double y = (y0+y1)/2, split = (z0+z1)/2;
+    std::cout << std::setprecision(17) << "{\"castingVolumeMm3\":" << volume
+              << ",\"castingModulusMm\":" << sized.castingModulusMm << ",\"gateAreaMm2\":" << sized.gateAreaMm2
+              << ",\"riserModulusMm\":" << sized.riserModulusMm << ",\"splitZMm\":" << split
+              << ",\"inlet\":[\"X\"," << x0-margin << "],\"vent\":[\"Z\"," << z1+height
+              << "],\"components\":[{\"kind\":\"gate\",\"cylinder\":{\"diameterMm\":" << gateD
+              << ",\"lengthMm\":" << margin << ",\"originMm\":[" << x0 << ',' << y << ',' << split
+              << "],\"axis\":[-1,0,0]}},{\"kind\":\"riser\",\"cylinder\":{\"diameterMm\":" << feederD
+              << ",\"lengthMm\":" << height << ",\"originMm\":[" << (x0+x1)/2 << ',' << y << ',' << z1
+              << "],\"axis\":[0,0,1]}}]}\n";
+    return 0;
+}
+
 int kit(int argc, char** argv) {
     const auto part = cad::readShape(argv[2]);
     const auto partVolume = solidVolume(part);
@@ -178,10 +210,12 @@ int main(int argc, char** argv) {
             return 0;
         }
 #ifdef __linux__
+        if (action == "design" && argc == 8) return design(argv);
         if (action == "mold-kit" && argc >= 6 && (argc - 6) % 2 == 0) return kit(argc, argv);
 #endif
         if (argc != 7 || action != "mold-half") {
             std::cerr << "Usage: casting feature-cylinder DIAMETER_MM LENGTH_MM X Y Z DX DY DZ FILE\n"
+                         "       casting design NET_PART FILL_TIME_S GATE_SPEED_M_S RISER_MODULUS_RATIO HEIGHT_OVER_DIAMETER MARGIN_MM\n"
                          "       casting mold-half PART SPLIT_Z_MM MARGIN_MM lower|upper FILE\n"
                          "       casting mold-kit GROSS_PART SPLIT_Z_MM MARGIN_MM NEW_DIR [--core FILE | --gate FILE | --riser FILE]...\n";
             return 64;

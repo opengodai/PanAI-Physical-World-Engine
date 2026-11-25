@@ -1,3 +1,12 @@
+/** Pore volume divided by the inspected 3D region, both expressed in mm³. */
+export function measuredCastingPorosity(inspectedVolumeMm3: number, poreVolumeMm3: number): number {
+  if (!Number.isFinite(inspectedVolumeMm3) || inspectedVolumeMm3 <= 0 ||
+      !Number.isFinite(poreVolumeMm3) || poreVolumeMm3 < 0 || poreVolumeMm3 > inspectedVolumeMm3) {
+    throw new RangeError('Pore volume must fit a finite positive inspected volume')
+  }
+  return poreVolumeMm3 / inspectedVolumeMm3
+}
+
 export interface IndexedTriangleMesh {
   readonly positions: readonly number[]
   readonly indices: readonly number[]

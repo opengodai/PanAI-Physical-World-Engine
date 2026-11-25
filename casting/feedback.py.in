@@ -1,0 +1,207 @@
+#!@Python3_EXECUTABLE@
+"""Quantify measured pore volumes and attach inspection decisions to a casting revision."""
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import tempfile
+from casting_artifacts import publish, sha, work_order, write_json
+
+
+def number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError("Expected a finite number")
+    return value
+
+
+def within(root, relative):
+    name = Path(relative)
+    if name.is_absolute() or ".." in name.parts:
+        raise ValueError("Expected a relative artifact path")
+    path = (root / name).resolve(strict=True)
+    if not path.is_file() or not path.is_relative_to(root):
+        raise ValueError("Artifact escapes its input directory")
+    return path
+
+
+def inspect_sample(sample, origin, out, index):
+    if "reportedPorosityPercent" in sample:
+        if "mask" in sample or "poreVolumeMm3" in sample:
+            raise ValueError("Conflicting inspection measurements")
+        fraction = number(sample["reportedPorosityPercent"])/100.
+        if not 0 <= fraction <= 1:
+            raise ValueError("Invalid reported porosity percent")
+        volume = number(sample["inspectedVolumeMm3"]) if "inspectedVolumeMm3" in sample else None
+        if volume is not None and volume <= 0:
+            raise ValueError("Invalid inspected volume")
+        return volume, volume*fraction if volume is not None else None, fraction, {"method": "reported-volume-fraction"}
+    if "mask" not in sample:
+        volume, pores = number(sample["inspectedVolumeMm3"]), number(sample["poreVolumeMm3"])
+        if not 0 <= pores <= volume or volume <= 0:
+            raise ValueError("Pore volume must fit a positive inspected region")
+        return volume, pores, pores/volume, {"method": "measured-volumes"}
+    if "inspectedVolumeMm3" in sample or "poreVolumeMm3" in sample:
+        raise ValueError("Provide either a voxel mask or measured volumes")
+    mask = sample["mask"]
+    shape, spacing = mask["shape"], mask["spacingMm"]
+    if len(shape) != 3 or any(type(s) is not int or s <= 0 for s in shape) or len(spacing) != 3 or any(
+        number(s) <= 0 for s in spacing
+    ):
+        raise ValueError("Invalid mask shape or voxel spacing")
+    source = within(origin, mask["path"])
+    target = out / f"mask-{index}.u8"
+    count, pores, occupied = 0, 0, 0
+    with source.open("rb") as reader, target.open("xb") as writer:
+        while chunk := reader.read(1024*1024):
+            count += len(chunk)
+            solid, void = chunk.count(1), chunk.count(2)
+            if solid + void + chunk.count(0) != len(chunk) or count > math.prod(shape):
+                raise ValueError("Mask needs exactly one 0, 1 or 2 label per voxel")
+            pores += void
+            occupied += solid + void
+            writer.write(chunk)
+    if count != math.prod(shape):
+        raise ValueError("Truncated inspection mask")
+    voxel = math.prod(spacing)
+    if occupied == 0 or not 0 < occupied*voxel < math.inf:
+        raise ValueError("Mask must contain a finite, positive inspection volume")
+    return occupied*voxel, pores*voxel, pores/occupied, {
+        "method": "segmented-voxels", "maskFile": target.name, "maskSha256": sha(target),
+        "poreVoxels": pores, "roiVoxels": occupied}
+
+
+def next_plan(plan, change, verified, out, report_digest, study_digest):
+    if not plan.get("processDesign"):
+        raise ValueError("Process adjustments require a sized feed design")
+    order = work_order(change["workOrder"])
+    old = plan["workOrder"]
+    if order["part"] != old["part"] or order["revision"] == old["revision"] or order["lot"] == old["lot"]:
+        raise ValueError("A follow-up requires the same part, a new revision and a new lot")
+    settings = change["processDesign"]
+    if not settings or not set(settings) <= {"targetFillS", "riserModulusRatio", "heightOverDiameter"}:
+        raise ValueError("Unknown or missing feed design adjustment")
+    if any(number(v) <= (1 if k == "riserModulusRatio" else 0) for k,v in settings.items()):
+        raise ValueError("Invalid feed design adjustment")
+    if all(plan["processDesign"][k] == v for k,v in settings.items()):
+        raise ValueError("Follow-up must change a process setting")
+    plan["processDesign"].update(settings)
+    plan["workOrder"] = order
+    plan["previousInspection"] = {"studySha256": study_digest, "inspectionSha256": report_digest, "workOrder": old}
+    target = out / "inputs"
+    target.mkdir()
+
+    def copy_input(name):
+        if name not in verified:
+            raise ValueError("Missing verified original study input")
+        file, digest = verified[name]
+        dest = target / file.name
+        shutil.copyfile(file, dest)
+        if sha(dest) != digest:
+            raise ValueError("Study input changed during follow-up")
+        return dest.relative_to(out).as_posix()
+
+    plan["casting"] = copy_input("inputs/shape-0" + Path(plan["casting"]).suffix.lower())
+    for i, item in enumerate(plan.get("components", []), 1):
+        if "path" in item:
+            item["path"] = copy_input(f"inputs/shape-{i}" + Path(item["path"]).suffix.lower())
+    if "porosityCurve" in plan["cooling"]:
+        plan["cooling"]["porosityCurve"] = copy_input("inputs/porosity-curve.csv")
+    # The next design recomputes its openings; preserve explicit manual geometry otherwise.
+    for key in ("inlet", "vent"):
+        plan["mesh"].pop(key, None)
+    write_json(out / "next-plan.json", plan)
+
+
+def execute(args):
+    source, target = args.inspection.resolve(strict=True), args.output.absolute()
+    if os.path.lexists(target):
+        raise FileExistsError(target)
+    raw = source.read_bytes()
+    data = json.loads(raw)
+    kind = data["origin"]
+    if not isinstance(data["source"], str) or not data["source"].strip():
+        raise ValueError("Identify the inspection data source")
+    verified = {}
+    if args.command == "record":
+        if kind not in ("production-inspection", "qualification-fixture"):
+            raise ValueError("An order requires matching lot inspection data")
+        root = args.study.resolve(strict=True)
+        study_file = within(root, "study.json")
+        study_bytes = study_file.read_bytes()
+        study_digest = hashlib.sha256(study_bytes).hexdigest()
+        study = json.loads(study_bytes)
+        if data["studySha256"] != study_digest or work_order(data["workOrder"]) != study["workOrder"]:
+            raise ValueError("Inspection refers to another study or lot")
+        for name, expected in study["sha256"].items():
+            artifact = within(root, name)
+            if sha(artifact) != expected:
+                raise ValueError(f"Study artifact failed verification: {name}")
+            verified[name] = (artifact, expected)
+        plan_bytes = verified["inputs/plan.json"][0].read_bytes()
+        if hashlib.sha256(plan_bytes).hexdigest() != verified["inputs/plan.json"][1]:
+            raise ValueError("Study plan changed during verification")
+        plan = json.loads(plan_bytes)
+        if plan["workOrder"] != study["workOrder"]:
+            raise ValueError("Study and plan identify different work orders")
+        if "foamBin" in plan["fill"] and not Path(plan["fill"]["foamBin"]).is_absolute():
+            plan["fill"]["foamBin"] = study["openFoamBin"]
+    elif kind != "published-experiment" or any(k in data for k in ("studySha256", "workOrder", "adjustment")):
+        raise ValueError("Standalone references require published experimental measurements")
+
+    limit = number(data["maxSamplePorosityFraction"])
+    if not 0 <= limit <= 1 or not isinstance(data["samples"], list) or not data["samples"]:
+        raise ValueError("Need an inspection limit in [0,1] and at least one sample")
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".panai-inspect-") as scratch:
+        out = Path(scratch) / "inspection"
+        out.mkdir()
+        (out / "source.json").write_bytes(raw)
+        seen, samples = set(), []
+        for index, sample in enumerate(data["samples"]):
+            identifier = sample["id"]
+            if not isinstance(identifier, str) or not identifier.strip() or identifier in seen:
+                raise ValueError("Duplicate or empty inspection sample ID")
+            seen.add(identifier)
+            statistic = sample.get("statistic", "specimen")
+            if statistic != "specimen" and not (statistic == "group-mean" and args.command == "reference"):
+                raise ValueError("Lot decisions require individual specimen observations")
+            inspected, pores, fraction, details = inspect_sample(sample, source.parent, out, index)
+            samples.append({"id": identifier, "inspectedVolumeMm3": inspected, "poreVolumeMm3": pores,
+                            "porosityFraction": fraction, "statistic": statistic, "withinLimit": fraction <= limit, **details})
+        volumes_known = all(s["inspectedVolumeMm3"] is not None for s in samples)
+        inspected = math.fsum(s["inspectedVolumeMm3"] for s in samples) if volumes_known else None
+        pores = math.fsum(s["poreVolumeMm3"] for s in samples) if volumes_known else None
+        hold = any(not s["withinLimit"] for s in samples)
+        digest = sha(out / "source.json")
+        result = {"origin": kind, "source": data["source"], "inspectionSha256": digest, "samples": samples,
+                  "poreVolumeMm3": pores, "inspectedVolumeMm3": inspected,
+                  "weightedPorosityFraction": pores/inspected if volumes_known else None,
+                  "maxSamplePorosityFraction": limit, "exceedsLimit": hold}
+        if args.command == "record":
+            result.update(workOrder=study["workOrder"], studySha256=study_digest,
+                          disposition="hold-for-process-review" if hold else "within-inspection-limit")
+            if "adjustment" in data:
+                if not hold:
+                    raise ValueError("A corrective follow-up requires an out-of-limit inspection")
+                next_plan(plan, data["adjustment"], verified, out, digest, study_digest)
+                result["nextPlanSha256"] = sha(out / "next-plan.json")
+        write_json(out / "feedback.json", result)
+        publish(out, target)
+        return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("record", "reference"):
+        sub = commands.add_parser(name)
+        if name == "record":
+            sub.add_argument("study", type=Path)
+        sub.add_argument("inspection", type=Path)
+        sub.add_argument("output", type=Path)
+    try:
+        print(json.dumps(execute(parser.parse_args()), ensure_ascii=False, allow_nan=False))
+    except (OSError, KeyError, ValueError, TypeError, ArithmeticError) as error:
+        parser.exit(65, f"{error}\n")

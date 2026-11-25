@@ -59,3 +59,15 @@ with tempfile.TemporaryDirectory(dir=".") as temporary:
     assert abs(screen["niyamaScreenedVolumeFraction"] - 1) < 1e-12
     assert abs(screen["niyamaFlaggedVolumeFraction"] - 1) < 1e-12
     assert (risk_job / "niyama.gf").is_file() and (risk_job / "shrinkage-screen.gf").is_file()
+    curve = folder / "curve.csv"
+    curve.write_text("niyama_sqrt_Ks_per_m,porosity_fraction\n0,0.03\n1,0.03\n1000,0\n")
+    forecast = [tool, sample, folder / "pores", "3", "340", "280", "100", "7", "0.005", alloy,
+                "--niyama", "310", "1", "--porosity-curve", curve]
+    def predicted(args):
+        return json.loads(subprocess.check_output(args, text=True, timeout=25))
+    pore = predicted(forecast)
+    assert math.isclose(pore["calibrationCoverageFraction"], 1, abs_tol=1e-10)
+    assert math.isclose(pore["predictedPoreVolumeInRegionM3"], 0.03*pore["metalVolumeM3"], rel_tol=1e-9)
+    forecast[2] = folder / "outside-calibration"
+    curve.write_text("niyama_sqrt_Ks_per_m,porosity_fraction\n1,0.03\n1000,0\n")
+    assert predicted(forecast)["predictedPoreVolumeInRegionM3"] is None

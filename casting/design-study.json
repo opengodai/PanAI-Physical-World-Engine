@@ -1,0 +1,14 @@
+{
+  "workOrder": {"part": "qualification-coupon", "revision": "A", "lot": "test-001"},
+  "casting": "coupon.step",
+  "marginMm": 16,
+  "processDesign": {"targetFillS": 0.2, "riserModulusRatio": 1.1, "heightOverDiameter": 1.5},
+  "mesh": {"elementMm": 3},
+  "alloy": {"density": 2300, "specificHeat": 800, "conductivity": 30, "solidusK": 310, "liquidusK": 320, "latentHeat": 50000},
+  "fill": {
+    "kinematicViscosity": 0.0000005, "surfaceTension": 0,
+    "velocity": [0.5, 0, 0], "gravity": [0, 0, 0], "durationS": 1.3, "stepS": 0.0002,
+    "phaseChange": {"initialK": 325, "inletK": 330, "wallK": 320}
+  },
+  "cooling": {"ambientK": 285, "heatTransfer": 1500, "durationS": 28, "maxStepS": 0.004}
+}

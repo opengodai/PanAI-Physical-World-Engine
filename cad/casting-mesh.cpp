@@ -4,6 +4,7 @@
 #include <cmath>
 #include <iomanip>
 #include <iostream>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -157,6 +158,7 @@ int main(int argc, char** argv) {
         if (vent) gmsh::model::addPhysicalGroup(2, vents, 4, "vent");
         if (!cores.empty()) gmsh::model::addPhysicalGroup(2, coreWalls, 5, "core-wall");
         gmsh::option::setNumber("Mesh.MeshSizeMax", size);
+        gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", 14);
         gmsh::option::setNumber("Mesh.ElementOrder", 1);
         gmsh::option::setNumber("Mesh.MshFileVersion", 2.2);
         gmsh::option::setNumber("Mesh.Binary", 0);
@@ -187,9 +189,15 @@ int main(int argc, char** argv) {
             if (name != "core-wall") throw std::runtime_error("Permanent mesh lost the core wall group");
         }
         if (tetrahedra().size() != tags.size()) throw std::runtime_error("Tetrahedra changed after reopening");
+        std::vector<double> cellVolumes;
+        gmsh::model::mesh::getElementQualities(tetrahedra(), cellVolumes, "volume");
+        if (cellVolumes.size() != tags.size() || std::any_of(cellVolumes.begin(), cellVolumes.end(),
+            [](double v){ return !(v > 0.) || !std::isfinite(v); }))
+            throw std::runtime_error("Invalid cell volume in the reopened mesh");
+        const double volume = std::accumulate(cellVolumes.begin(), cellVolumes.end(), 0.);
         artifact.publish();
         std::cout << std::setprecision(17) << "{\"unit\":\"m\",\"tetrahedra\":" << tags.size()
-                  << ",\"minSICN\":" << *std::min_element(quality.begin(), quality.end())
+                  << ",\"meshVolumeM3\":" << volume << ",\"minSICN\":" << *std::min_element(quality.begin(), quality.end())
                   << ",\"coreWallFaces\":" << coreWalls.size() << "}\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; }

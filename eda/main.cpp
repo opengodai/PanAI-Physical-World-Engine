@@ -1,5 +1,6 @@
 #include <panai/staged-file.hpp>
 #include <cerrno>
+#include <cstdlib>
 #include <iostream>
 #include <spawn.h>
 #include <string>
@@ -22,7 +23,7 @@ int run(std::vector<std::string> args) {
     if (error) throw std::system_error(error, std::generic_category(), "Initialize KiCad process");
     error = posix_spawn_file_actions_adddup2(&fileActions, STDERR_FILENO, STDOUT_FILENO);
     pid_t pid;
-    if (!error) error = posix_spawn(&pid, argv[0], &fileActions, nullptr, argv.data(), environ);
+    if (!error) error = posix_spawnp(&pid, argv[0], &fileActions, nullptr, argv.data(), environ);
     posix_spawn_file_actions_destroy(&fileActions);
     if (error) throw std::system_error(error, std::generic_category(), "Start KiCad");
     int status = 0;
@@ -50,7 +51,8 @@ int main(int argc, char** argv) {
             output.extension() != expected)
             throw std::invalid_argument("Input or output extension does not match the requested EDA operation");
         panai::StagedFile staged(output);
-        std::vector<std::string> args{PANAI_KICAD_CLI, pcb ? "pcb" : "sch"};
+        const char* overrideTool = std::getenv("PANAI_KICAD_CLI");
+        std::vector<std::string> args{overrideTool && *overrideTool ? overrideTool : PANAI_KICAD_CLI, pcb ? "pcb" : "sch"};
         if (rules) {
             args.insert(args.end(), {pcb ? "drc" : "erc", "--format", "json", "--exit-code-violations"});
         } else if (action == "pcb-step") {

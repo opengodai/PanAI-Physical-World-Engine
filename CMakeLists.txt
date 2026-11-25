@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PanAIPhysicalWorldEngine VERSION 0.1.0 LANGUAGES CXX)
+project(PanAIPhysicalWorldEngine VERSION 0.2.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(CTest)
@@ -82,7 +82,8 @@ find_package(Threads REQUIRED)
 target_link_libraries(PanAIPhysicalWorldEngine PRIVATE Threads::Threads)
 add_library(PanAI::PhysicalWorldEngine ALIAS PanAIPhysicalWorldEngine)
 target_include_directories(PanAIPhysicalWorldEngine PUBLIC
-  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>" "$<INSTALL_INTERFACE:include/panai>")
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>" "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+  "$<INSTALL_INTERFACE:include/panai>" "$<INSTALL_INTERFACE:include>")
 target_compile_features(PanAIPhysicalWorldEngine PUBLIC cxx_std_17)
 set_target_properties(PanAIPhysicalWorldEngine PROPERTIES EXPORT_NAME PhysicalWorldEngine)
 add_executable(panai-physical-world-engine panai-engine-cli.cpp mesh-protocol.cpp)
@@ -99,10 +100,18 @@ function(panai_register_command name directory program)
     install(TARGETS "${program}" RUNTIME DESTINATION bin COMPONENT EngineRuntime)
   elseif((program STREQUAL "panai-reconstruct" AND PANAI_BUILD_COLMAP) OR
          (program STREQUAL "panai-casting-fill" AND PANAI_BUILD_CASTING_FILL) OR
+         (program STREQUAL "panai-casting-feedback" AND PANAI_BUILD_CASTING_FILL) OR
          (program STREQUAL "panai-casting-study" AND PANAI_BUILD_CASTING_FILL AND
           TARGET panai-casting-mesh AND TARGET panai-casting-thermal) OR
          (program STREQUAL "panai-project" AND PANAI_BUILD_PROJECT_STORE))
-    install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/${directory}/${program}"
+    set(script "${CMAKE_CURRENT_BINARY_DIR}/${directory}/${program}")
+    if(NOT program STREQUAL "panai-reconstruct")
+      file(READ "${script}" contents)
+      string(REGEX REPLACE "^#![^\n]*" "#!/usr/bin/env python3" contents "${contents}")
+      set(script "${CMAKE_CURRENT_BINARY_DIR}/install-scripts/${program}")
+      file(WRITE "${script}" "${contents}")
+    endif()
+    install(PROGRAMS "${script}"
       DESTINATION bin COMPONENT EngineRuntime)
   else()
     return()
@@ -117,6 +126,7 @@ panai_register_command(casting cad panai-casting)
 panai_register_command(casting-mesh cad panai-casting-mesh)
 panai_register_command(casting-fill casting panai-casting-fill)
 panai_register_command(casting-study casting panai-casting-study)
+panai_register_command(casting-feedback casting panai-casting-feedback)
 panai_register_command(vdb volume panai-vdb)
 panai_register_command(project project panai-project)
 panai_register_command(eda eda panai-eda)
@@ -146,6 +156,20 @@ elseif(UNIX)
   set_property(TARGET panai-physical-world-engine APPEND PROPERTY INSTALL_RPATH "$ORIGIN/../lib")
 endif()
 add_test(NAME panai-engine-capabilities COMMAND panai-physical-world-engine capabilities)
+if(BUILD_TESTING AND PANAI_BUILD_CASTING_FILL AND PANAI_OPENFOAM_BIN AND TARGET panai-casting-mesh
+   AND TARGET panai-casting-thermal AND PANAI_BUILD_PROJECT_STORE AND TARGET panai-eda AND TARGET panai-vcs AND TARGET panai-hdl)
+  find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
+  function(panai_foundry_test backend compiler)
+    if(compiler)
+      add_test(NAME "panai-foundry-${backend}" COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/checks/foundry-workflow.py" "$<TARGET_FILE:panai-physical-world-engine>"
+        "${PANAI_OPENFOAM_BIN}" "${backend}" "${compiler}" --short)
+      set_tests_properties("panai-foundry-${backend}" PROPERTIES TIMEOUT 600)
+    endif()
+  endfunction()
+  panai_foundry_test(verilator "${PANAI_VERILATOR_EXECUTABLE}")
+  panai_foundry_test(synopsys-vcs "${PANAI_SYNOPSYS_VCS_EXECUTABLE}")
+endif()
 if(BUILD_TESTING AND PANAI_BUILD_PROJECT_STORE AND TARGET panai-ifc AND TARGET panai-ifc-preview
    AND TARGET panai-cad AND TARGET panai-usd-brep AND TARGET panai-usd-assemble)
   find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
@@ -216,6 +240,7 @@ write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/PanAIPhysicalWorld
   VERSION "${PROJECT_VERSION}" COMPATIBILITY SameMinorVersion)
 install(TARGETS PanAIPhysicalWorldEngine EXPORT PanAIEngineTargets ARCHIVE DESTINATION lib COMPONENT EngineSDK)
 install(FILES panai-engine.hpp compute-policy.hpp job-receipt.hpp DESTINATION include/panai COMPONENT EngineSDK)
+install(FILES include/panai/casting.hpp DESTINATION include/panai COMPONENT EngineSDK)
 install(FILES README.md DESTINATION share/panai COMPONENT EngineSDK)
 install(EXPORT PanAIEngineTargets DESTINATION "${panai_cmake_package}" NAMESPACE PanAI:: COMPONENT EngineSDK)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/PanAIPhysicalWorldEngineConfig.cmake"

@@ -23,8 +23,8 @@ with tempfile.TemporaryDirectory(dir=".") as folder:
         return result, target
 
     for action, source, name in (("pcb-drc", board, "drc.json"), ("sch-erc", schematic, "erc.json")):
-        result, path = invoke(action, source, name, (0, 5))
-        assert json.loads(result.stdout)["ruleViolations"] == (result.returncode == 5)
+        result, path = invoke(action, source, name)
+        assert json.loads(result.stdout)["ruleViolations"] is False
         assert isinstance(json.loads(path.read_text()), dict)
     _, step = invoke("pcb-step", board, "board.step")
     content = step.read_bytes()
@@ -33,9 +33,11 @@ with tempfile.TemporaryDirectory(dir=".") as folder:
     assert step.read_bytes() == content
     _, bom = invoke("sch-bom", schematic, "bom.csv")
     with bom.open(newline="") as stream:
-        assert any("Reference" in field for field in next(csv.reader(stream)))
+        rows = list(csv.reader(stream))
+        assert {row[0] for row in rows[1:]} == {"R1","R2"}
     _, netlist = invoke("sch-netlist", schematic, "connections.xml")
-    assert ET.parse(netlist).getroot().tag == "export"
+    nodes = ET.parse(netlist).findall(".//net[@name='/SENSE']/node")
+    assert {(n.get("ref"), n.get("pin")) for n in nodes} == {("R1","2"),("R2","1")}
 
     invalid = output / "invalid.kicad_pcb"
     invalid.write_text("Invalid KiCad file")

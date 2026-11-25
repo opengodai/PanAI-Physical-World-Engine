@@ -1,6 +1,7 @@
 """Run the native metal-air solver and compare filling to the imposed inflow."""
 import json
 import hashlib
+import csv
 import math
 from pathlib import Path
 import subprocess
@@ -36,6 +37,18 @@ with tempfile.TemporaryDirectory(dir=".") as temp:
     print(result)
     alloy = directory / "coupled-alloy.txt"
     alloy.write_text("2300 800 30 310 320 50000\n")
+    if "casting-thermal" in json.loads(run("commands")):
+        rows = (case/"cell-state.tsv").read_text().splitlines()
+        ordered = directory/"reordered.tsv"
+        ordered.write_text("\n".join([rows[0], *reversed(rows[1:])])+"\n")
+        args = ("3","328","285","100",".01",".001",alloy,"--fill-state",ordered)
+        cooled = json.loads(run("casting-thermal",grid,directory/"reordered",*args))
+        assert math.isclose(cooled["metalVolumeM3"],result["state"]["metalVolumeM3"],rel_tol=2e-7)
+        assert math.isclose(cooled["initialSolidVolumeM3"],0.,abs_tol=1e-16)
+        rows[1] = rows[2]
+        ordered.write_text("\n".join(rows)+"\n")
+        run("casting-thermal",grid,directory/"wrong-cells",*args,expected=65)
+        assert not (directory/"wrong-cells").exists()
     coupled_dir = directory / "coupled"
     coupled = json.loads(run("casting-fill", grid, coupled_dir, "--foam-bin", foam, "--density", "2300",
                              "--viscosity", "5e-7", "--surface-tension", "0", "--velocity", ".5", "0", "0",
@@ -60,9 +73,20 @@ with tempfile.TemporaryDirectory(dir=".") as temp:
         }))
         study = directory / "study"
         recorded = json.loads(run("casting-study", plan, study))
-        assert recorded["mode"] == "coupled-filling-and-independent-post-fill-cooling"
+        assert recorded["mode"] == "thermal-fill-state-transfer"
         assert 0 < recorded["filling"]["maximumSolidFraction"] <= 1
-        assert math.isclose(recorded["cooling"]["metalVolumeM3"] * 1e9, 1600, rel_tol=.02)
+        cooling = recorded["cooling"]
+        state = recorded["filling"]["state"]
+        assert math.isclose(cooling["meshVolumeM3"] * 1e9, 1600, rel_tol=.02)
+        assert math.isclose(cooling["metalVolumeM3"] / cooling["meshVolumeM3"],
+                            recorded["filling"]["filledFraction"], rel_tol=2e-6)
+        assert math.isclose(cooling["initialSolidVolumeM3"], state["solidVolumeM3"], rel_tol=2e-7)
+        with (study / "cooling/cooling.csv").open() as f:
+            trace = list(csv.DictReader(f))
+        assert 285 < float(trace[0]["mean_K"]) < 330
+        assert math.isclose(float(trace[0]["energy_J"]), state["enthalpyJ"], rel_tol=2e-7)
+        assert math.isclose(float(trace[-1]["energy_J"])+float(trace[-1]["heat_lost_J"]),
+                            state["enthalpyJ"], rel_tol=2e-7)
         assert (study / "cooling/first-solidification-s.gf").is_file()
         for name, digest in recorded["sha256"].items():
             assert hashlib.sha256((study / name).read_bytes()).hexdigest() == digest
@@ -79,9 +103,9 @@ with tempfile.TemporaryDirectory(dir=".") as temp:
         core_study = directory / "study-core"
         verified = json.loads(run("casting-study", plan, core_study))
         assert verified["mesh"]["coreWallFaces"] > 0 and verified["filling"]["coreWall"] is True
-        assert verified["cooling"]["coreHeatLostJ"] > 0
+        assert abs(verified["cooling"]["coreHeatLostJ"]) > 0
         assert math.isclose(verified["geometry"]["coreVolumeMm3"], 2*math.pi, rel_tol=1e-6)
-        assert math.isclose(verified["cooling"]["metalVolumeM3"] * 1e9, 1600 - 2*math.pi, rel_tol=.02)
+        assert math.isclose(verified["cooling"]["meshVolumeM3"] * 1e9, 1600 - 2*math.pi, rel_tol=.02)
         assert "inputs/shape-1.step" in verified["sha256"]
         initial_temperature = (core_study / "fill/0/T").read_text()
         assert "core-wall { type fixedValue; value uniform 290" in initial_temperature

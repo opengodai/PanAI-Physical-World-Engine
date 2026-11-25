@@ -1,8 +1,6 @@
 #!@Python3_EXECUTABLE@
 """Run and archive an independently checked casting geometry, filling and cooling study."""
 import argparse
-import ctypes
-import hashlib
 import json
 import math
 import os
@@ -10,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from casting_artifacts import FILL_PREPARATION_TIMEOUT, FILL_SOLVER_TIMEOUT, publish, sha, work_order, write_json
 
 
 def render_number(value):
@@ -18,24 +17,11 @@ def render_number(value):
     return str(value)
 
 
-def sha(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def publish(source, destination):
-    rename = ctypes.CDLL(None, use_errno=True).renameat2
-    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
-    rename.restype = ctypes.c_int
-    if rename(-100, os.fsencode(source), -100, os.fsencode(destination), 1):
-        error = ctypes.get_errno()
-        raise OSError(error, os.strerror(error), destination)
-
-
 def run_study(plan_path, target):
     plan_path = plan_path.resolve(strict=True)
     raw = plan_path.read_bytes()
     plan = json.loads(raw)
+    order = work_order(plan["workOrder"]) if "workOrder" in plan else None
     target = target.absolute()
     if os.path.lexists(target):
         raise FileExistsError(target)
@@ -63,17 +49,19 @@ def run_study(plan_path, target):
             shutil.copyfile(source, output)
             return output
 
-        def run(command, *args, log_name=None):
-            result = subprocess.run([engine, command, *args], cwd=work, capture_output=True, timeout=320)
+        def run(command, *args, log_name=None, expect_json=True):
+            timeout = 2 * FILL_PREPARATION_TIMEOUT + FILL_SOLVER_TIMEOUT + 30 if command == "casting-fill" else 320
+            result = subprocess.run([engine, command, *args], cwd=work, capture_output=True, timeout=timeout)
             (work / f"{log_name or command}.log").write_bytes(result.stdout + b"\n" + result.stderr)
             if result.returncode:
                 text = result.stderr.decode(errors="replace")[-2500:]
                 raise RuntimeError(f"{command} exited {result.returncode}: {text}")
-            return json.loads(result.stdout.decode().splitlines()[-1])
+            if expect_json:
+                return json.loads(result.stdout.decode().splitlines()[-1])
 
         mold = work / "mold"
         options = []
-        for index, item in enumerate(plan["components"], 1):
+        def attach(index, item):
             if item["kind"] not in ("core", "gate", "riser"):
                 raise ValueError("Component kind must be core, gate or riser")
             if ("path" in item) == ("cylinder" in item):
@@ -88,16 +76,52 @@ def run_study(plan_path, target):
                 values = (p["diameterMm"], p["lengthMm"], *p["originMm"], *p["axis"])
                 run("casting", "feature-cylinder", *map(render_number, values), component,
                     log_name=f"casting-feature-{index}")
-            options += ["--" + item["kind"], component]
-        geometry = run("casting", "mold-kit", snapshot(plan["casting"], 0),
-                       render_number(plan["splitZMm"]), render_number(plan["marginMm"]), mold, *options)
+            options.extend(["--" + item["kind"], component])
+            return component
+
+        gross = snapshot(plan["casting"], 0)
+        net = gross
+        process = plan.get("processDesign")
+        components = plan.get("components", [])
+        for index, item in enumerate(components, 1):
+            if process is not None and item["kind"] != "core":
+                raise ValueError("Automatic feed design accepts only manually specified cores")
+            component = attach(index, item)
+            if process is not None:
+                trimmed = inputs / f"net-{index}.step"
+                run("cad", "subtract", net, component, trimmed, log_name=f"core-cut-{index}", expect_json=False)
+                net = trimmed
+        layout = None
+        if process is not None:
+            vx, vy, vz = plan["fill"]["velocity"]
+            if vx <= 0 or vy != 0 or vz != 0:
+                raise ValueError("The designed end gate requires inward +X inlet velocity")
+            layout = run("casting", "design", net, *(render_number(v) for v in (
+                process["targetFillS"], vx, process["riserModulusRatio"], process["heightOverDiameter"],
+                plan["marginMm"])), log_name="casting-design")
+            for index, item in enumerate(layout["components"], len(components)+1):
+                attach(index, item)
+            for name in ("inlet", "vent"):
+                if name in plan["mesh"] and plan["mesh"][name] != layout[name]:
+                    raise ValueError(f"Explicit {name} conflicts with the designed opening")
+        split = plan.get("splitZMm", layout["splitZMm"] if layout else None)
+        geometry = run("casting", "mold-kit", gross, render_number(split),
+                       render_number(plan["marginMm"]), mold, *options)
+        if layout:
+            feeds = sum(math.pi*(s["cylinder"]["diameterMm"]/2)**2*s["cylinder"]["lengthMm"]
+                        for s in layout["components"])
+            if not math.isclose(geometry["metalVolumeMm3"], layout["castingVolumeMm3"]+feeds, rel_tol=1e-7):
+                raise ValueError("Designed feed geometry was clipped or overlaps the casting")
         mesh = work / "metal.msh"
-        inlet, inlet_at = plan["mesh"]["inlet"]
-        vent, vent_at = plan["mesh"]["vent"]
+        openings = layout or plan["mesh"]
+        inlet, inlet_at = openings["inlet"]
+        vent, vent_at = openings["vent"]
         core_options = [item for name in geometry["components"] if name.startswith("core-")
                         for item in ("--core", mold / name)]
         meshing = run("casting-mesh", mold / "metal.step", render_number(plan["mesh"]["elementMm"]),
                       inlet, render_number(inlet_at), mesh, "--vent", vent, render_number(vent_at), *core_options)
+        if not math.isclose(meshing["meshVolumeM3"]*1e9, geometry["metalVolumeMm3"], rel_tol=0.02):
+            raise ValueError("Mesh differs from the CAD metal volume by more than two percent; refine mesh.elementMm")
         alloy = plan["alloy"]
         material = inputs / "material.txt"
         material.write_text(" ".join(render_number(alloy[key]) for key in (
@@ -110,7 +134,11 @@ def run_study(plan_path, target):
                              ("initialK", "inletK", "wallK"))]
             if core_options:
                 phase_options += ["--core-wall-k", render_number(phase_change["coreWallK"])]
-        filling = run("casting-fill", mesh, work / "fill", "--foam-bin", (plan_path.parent / fill["foamBin"]).resolve(),
+        foam = fill.get("foamBin") or os.environ.get("PANAI_OPENFOAM_BIN")
+        if not foam:
+            raise ValueError("Specify fill.foamBin or set PANAI_OPENFOAM_BIN")
+        foam_bin = (plan_path.parent / foam).resolve(strict=True)
+        filling = run("casting-fill", mesh, work / "fill", "--foam-bin", foam_bin,
                       "--density", render_number(alloy["density"]), "--viscosity", render_number(fill["kinematicViscosity"]),
                       "--surface-tension", render_number(fill["surfaceTension"]),
                       "--velocity", *map(render_number, fill["velocity"]),
@@ -118,33 +146,45 @@ def run_study(plan_path, target):
                       "--duration", render_number(fill["durationS"]), "--step", render_number(fill["stepS"]),
                       *phase_options)
         cool = plan["cooling"]
-        cooling_options = []
+        if sha(mesh) != filling["state"]["meshSha256"] or sha(work / "fill/cell-state.tsv") != filling["state"]["stateSha256"]:
+            raise RuntimeError("Fill state is not bound to this mesh and field snapshot")
+        cooling_options = ["--fill-state", work / "fill/cell-state.tsv"]
         if core_options:
             cooling_options += ["--core-wall", render_number(cool["coreWall"]["ambientK"]),
                                 render_number(cool["coreWall"]["heatTransfer"])]
         if "niyama" in cool:
             cooling_options += ["--niyama", render_number(cool["niyama"]["evaluationK"]),
                                 render_number(cool["niyama"]["threshold"])]
-        cooling = run("casting-thermal", mesh, work / "cooling", "3",
+        if "porosityCurve" in cool:
+            calibration = inputs / "porosity-curve.csv"
+            shutil.copyfile((plan_path.parent / cool["porosityCurve"]).resolve(strict=True), calibration)
+            cooling_options += ["--porosity-curve", calibration]
+        initial = phase_change["initialK"] if phase_change is not None else cool["initialK"]
+        cooling = run("casting-thermal", mesh, work / "cooling", "3", render_number(initial),
                       *(render_number(cool[key]) for key in (
-                          "initialK", "ambientK", "heatTransfer", "durationS", "maxStepS")), material, *cooling_options)
-        if not math.isclose(cooling["metalVolumeM3"] * 1e9, geometry["metalVolumeMm3"], rel_tol=0.02):
+                          "ambientK", "heatTransfer", "durationS", "maxStepS")), material, *cooling_options)
+        if not math.isclose(cooling["meshVolumeM3"] * 1e9, geometry["metalVolumeMm3"], rel_tol=0.02):
             raise RuntimeError("Thermal mesh volume differs from the CAD metal volume by more than two percent")
-        retained = [inputs / "plan.json", *sorted(inputs.glob("shape-*")), material, mesh, mold / "metal.step",
-                    mold / "result.json", work / "fill/result.json", work / "cooling/cooling.csv",
-                    work / "cooling/temperature.gf", work / "cooling/liquid-fraction.gf",
-                    work / "cooling/first-solidification-s.gf"]
+        state = filling["state"]
+        if not math.isclose(cooling["metalVolumeM3"], state["metalVolumeM3"], rel_tol=2e-7):
+            raise RuntimeError("Metal volume changed during transfer")
+        if phase_change is not None and abs(cooling["initialSolidVolumeM3"] - state["solidVolumeM3"]) > 2e-7*state["metalVolumeM3"]:
+            raise RuntimeError("Solid volume changed during transfer")
+        if phase_change is not None:
+            scale = state["metalVolumeM3"] * alloy["density"] * (alloy["latentHeat"] + alloy["specificHeat"]*alloy["solidusK"])
+            if not math.isclose(cooling["initialEnthalpyJ"], state["enthalpyJ"], rel_tol=2e-7, abs_tol=2e-7*scale):
+                raise RuntimeError("Metal enthalpy changed during transfer")
+        retained = [*sorted(inputs.iterdir()), mesh, *sorted(mold.iterdir()), work / "fill/result.json",
+                    work / "fill/cell-state.tsv", *sorted((work / "cooling").iterdir())]
         final_time = work / "fill" / f"{fill['durationS']:.12g}"
         retained.append(final_time / "alpha.metal")
         if phase_change is not None:
-            retained.extend([final_time / "T", final_time / "alpha.metal.solid"])
-        if "niyama" in cool:
-            retained.extend([work / "cooling/niyama.gf", work / "cooling/shrinkage-screen.gf"])
-        receipt = {"mode": ("coupled-filling-and-independent-post-fill-cooling" if phase_change is not None else
-                            "independent-filling-and-post-fill-cooling"), "geometry": geometry,
+            retained.extend([final_time / "T", final_time / "T.metal", final_time / "alpha.metal.solid"])
+        receipt = {"workOrder": order, "openFoamBin": str(foam_bin), "mode": ("thermal-fill-state-transfer" if phase_change is not None else
+                            "isothermal-fill-state-transfer"), "processDesign": layout, "geometry": geometry,
                    "mesh": meshing, "filling": filling, "cooling": cooling,
                    "sha256": {path.relative_to(work).as_posix(): sha(path) for path in retained}}
-        (work / "study.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        write_json(work / "study.json", receipt)
         publish(work, target)
         return receipt
 

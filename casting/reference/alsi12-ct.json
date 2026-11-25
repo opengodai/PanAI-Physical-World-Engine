@@ -1,0 +1,10 @@
+{
+  "origin": "published-experiment",
+  "source": "Djabraian, Dettelbacher, Buchele, Teichmann and Müller (2026), Materials 19, 4315, sections 2.1 and 3.3, Figure 15a and Table 1. https://doi.org/10.3390/ma19204315 (CC BY 4.0).",
+  "measurementBasis": "Four scans per condition. Each reference cylinder has diameter 10 mm and length 60 mm. The group ROI volume is 4*pi*5^2*60 mm3. Group pore volumes are derived from the rounded reported means. The 0.25% comparison threshold is a software example.",
+  "maxSamplePorosityFraction": 0.0025,
+  "samples": [
+    {"id": "CT-01/02, untreated", "statistic": "group-mean", "inspectedVolumeMm3": 18849.55592153876, "reportedPorosityPercent": 0.367},
+    {"id": "CT-03/04, 20 s UST", "statistic": "group-mean", "inspectedVolumeMm3": 18849.55592153876, "reportedPorosityPercent": 0.153}
+  ]
+}

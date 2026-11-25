@@ -44,14 +44,14 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 | 正向设计和逆向建模 | `cad`、`ifc` 生成精确实体和原生扫掠构件。`fit-plane` 输入以毫米表达的单个平面片，输出误差和边界顶点数，超差样本不生成面。 |
 | 结构计算 | `PANAI_BUILD_MFEM=ON` 接入 [MFEM 4.10](https://github.com/mfem/mfem/tree/v4.10)。`elasticity` 处理三维六面体网格、小变形线弹性、均质各向同性材料、指定边界固定和面力，保存并重读位移场，输出残差及应变能。后端可选 CPU 或 CUDA。 |
 | 加工 | `PANAI_BUILD_CAM=ON` 与 OCCT 接入 [OpenCAMLib](https://github.com/aewallin/opencamlib/tree/2023.01.11)。`drop-cutter` 从精确零件生成球头刀接触轨迹，按扫描行和断开接触分段，输出毫米制刀位 CSV。设备后处理、毛坯、夹具和机床运动学由加工系统处理。 |
-| VCS 虚拟铸造 | OCCT 生成模具包和参数化圆柱组件，Gmsh 输出区分砂芯接触面的米制四面体网格。OpenFOAM 支持等温及带相变充型，MFEM 支持充满后凝固、Niyama 缩松筛查和检验点标定。实际缺陷体积分数、复杂工艺自动设计及现场产线闭环仍待接入或验收。[共享集团虚拟铸造产品参考](https://www.kocel.com/page16?product_id=280) |
+| VCS 虚拟铸造 | OCCT 按目标充型时间和铸件模数布置端浇口与顶部冒口。Gmsh 保留砂芯接触面。OpenFOAM 向 MFEM 传递充型终态，MFEM 计算凝固和经标定的孔隙体积估计。`casting-feedback` 将实测孔隙率绑定到工单与批次，并生成待复核的改版工单。当前自动布置适用于端浇口和顶部冒口可直接接触的几何。 |
 | PDM／PLM 和项目档案 | `PANAI_BUILD_PROJECT_STORE=ON` 启用 `project`。SQLite 事务管理零件修订、BOM 和版本基线。PDM 支持历史版本、按具体修订反查直接或上层装配引用、主动校验原件 SHA-256。当前为本地目录型项目库。 |
 | IC 功能验证 | Linux 默认启用 `PANAI_BUILD_HDL`，`hdl` 接入 [Synopsys VCS](https://www.synopsys.com/zh-cn/verification/simulation/vcs.html) 和 [Verilator](https://github.com/verilator/verilator)。使用本机指定的编译器编译 Verilog／SystemVerilog，运行生成的仿真程序，分别记录构建、仿真日志和退出码。Synopsys 后端需要已配置许可证的工具环境。 |
 | Git 版本控制 | Linux 默认启用 `PANAI_BUILD_VCS`，`vcs` 命令复用 Git 2.28 及以上版本。支持初始化、状态、暂存与取消暂存、差异、提交历史和本地分支。支持普通与关联工作树，保留 Git 原生提交身份。 |
 | EDA | `PANAI_BUILD_EDA=ON` 通过 [KiCad 9](https://gitlab.com/kicad/code/kicad) 原生 CLI 执行原理图 ERC、PCB DRC、BOM 与 XML 网表导出，并输出供机械 CAD 使用的板体 STEP。需要 `kicad-cli`，可在 CMake 中指定绝对路径 `PANAI_KICAD_CLI`。规则违规时仍可读取 JSON 报告，进程退出码为 `5`。复杂原理图应保留原目录中的项目和子图文件。[KiCad CLI 文档](https://docs.kicad.org/9.0/en/cli/cli.html) |
 | AR／MR／VR | `PANAI_BUILD_XR=ON`、`PANAI_THREE_ROOT` 指向 BIM 同版 [Three.js 0.186.1](https://github.com/mrdoob/three.js)。`build/xr/viewer/` 可通过 HTTPS 或本机回环服务打开自包含 GLB。支持桌面旋转、VR 会话和 AR 表面命中放置。沉浸显示及空间定位取决于设备支持的 WebXR 模式。 |
 | 机器人及物理 AI | `simulate --joint` 按精确 Prim 路径驱动仿真关节。轨迹记录每步的时间、命令、观测位置和速度，角轴为度，线性轴为场景长度单位。实机控制器、传感器标定、多关节规划和训练部署另行接入。 |
-| 浏览器 SDK | `sdk/browser` 提供零运行时依赖的 TypeScript／JavaScript 客户端。BIM 登录会话下可查生产引擎能力、执行网格布尔并回读结果。用 `npm ci && npm run build && npm test && npm pack` 生成安装包。 |
+| 浏览器 SDK | `sdk/browser` 提供零运行时依赖的 TypeScript／JavaScript 客户端。BIM 登录会话下可查引擎能力、执行网格布尔并回读结果。`measuredCastingPorosity` 可直接计算经检验的孔隙体积分数。用 `npm ci && npm run build && npm test && npm pack` 生成安装包。 |
 
 ## 调用示例
 
@@ -79,6 +79,8 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 ./panai-physical-world-engine casting-thermal metal.msh cool_job 3 1000 300 100 2 0.005 material.txt
 ./panai-physical-world-engine casting-calibrate metal.msh cool_job/niyama.gf inspection.csv calibration.json
 ./panai-physical-world-engine casting-study plan.json study_job
+./panai-physical-world-engine casting-feedback record study_job inspection.json inspection_job
+./panai-physical-world-engine casting-feedback reference /path/to/production-ct.json reference_job
 ./panai-physical-world-engine project init archive
 ./panai-physical-world-engine project checkin archive C1 0 column.ifc "Initial column"
 ./panai-physical-world-engine project release archive R1 C1 1
@@ -113,12 +115,16 @@ HDL 作业需要新建运行目录。引擎在其中保留 `compile.log`、`simu
 - `PANAI_BUILD_CASTING_FILL=ON` 启用 `casting-fill`。使用已初始化的 OpenFOAM Foundation 13 环境，传入包含 `gmshToFoam`、`checkMesh`、`foamRun` 的目录。入口速度采用 m/s 并指向型腔内，金属运动黏度采用 m²/s，表面张力采用 N/m。需要 `inlet`、`vent` 和 `mold-wall` 三个边界组。输出最终金属体积分数字段、日志和 JSON 回执。回归可通过 `PANAI_OPENFOAM_BIN` 启用。[OpenFOAM Foundation](https://openfoam.org/version/13/)
 - 在 `casting-fill` 后添加 `--phase-change MATERIAL INITIAL_K INLET_K WALL_K` 可启用 OpenFOAM 13 的 `compressibleVoF` 与 `VoFSolidificationMelting`。材料文件与冷却入口相同，密度须与充型参数一致。该模式采用固定壁温，与金属凝固耦合，并输出 `T` 和 `alpha.metal.solid`。网格中有砂芯壁面时须另外提供 `--core-wall-k`。[OpenFOAM 相变模型](https://cpp.openfoam.org/v13/classFoam_1_1fv_1_1VoFSolidificationMelting.html)
 - `PANAI_BUILD_MFEM=ON` 在 Linux 提供 `casting-thermal`。冷却边界使用网格物理组编号，其他边界绝热。材料文件依次提供密度 kg/m³、比热 J/(kg·K)、导热系数 W/(m·K)、固相线 K、液相线 K、潜热 J/kg。返回温度和液相率场，以及第一次数值越过固相线的时间场，`-1` 表示计算时间内尚未凝固。模型采用 CPU、固定有效换热系数和线性糊状区，输出包含能量平衡与冷却历史。[MFEM 热计算参考](https://mfem.org/examples/)
-- 同时启用模具、网格、充型和凝固入口时，`casting-study` 可用一份 JSON 工单执行四步并生成 `study.json`。工单快照随产物保留，并记录输入、网格及主要结果的 SHA-256。填写 `fill.phaseChange` 可启用充型阶段的相变耦合。MFEM 冷却仍从工单给定的充满状态独立计算。示例内的工艺参数用于说明格式，应换成所用铸件和材料的数据。[工单格式](casting/example-study.json)
+- `casting-study` 执行模具、网格、充型和凝固并生成 `study.json`。手动工单可给出浇口、冒口、分型面和开口。自动设计工单的 `processDesign` 使用 `targetFillS`、`riserModulusRatio` 和 `heightOverDiameter` 生成圆柱浇口与冒口，并校验接触、网格体积和 CAD 体积。工单快照、最终字段及主要产物记录 SHA-256。示例工况参数用于复现工作流。[手动工单](casting/example-study.json) · [自动设计工单](casting/design-study.json)
+- 带相变充型将各四面体单元的金属占比、金属温度和固相占比写入 `fill/cell-state.tsv`。凝固入口按四面体质心和体积匹配同一网格，检查传递前后的金属体积、固相体积和焓，保留未充满部分的体积。等温充型传递金属占比，初始温度取 `cooling.initialK`。
 - 工单组件可从现有 CAD `path` 导入，也可用 `cylinder` 给出 `diameterMm`、`lengthMm`、三分量 `originMm` 和 `axis`。原生 OCCT 生成的组件与工单一同保留。砂芯换热独立使用 `cooling.coreWall.ambientK` 与 `heatTransfer`，充型相变使用 `fill.phaseChange.coreWallK`。
 - `casting-thermal --niyama EVALUATION_K THRESHOLD` 在指定糊状区温度处计算温度梯度除以冷却速率平方根，输出 `niyama.gf` 和 `shrinkage-screen.gf`。指标与阈值采用 √(K·s)/m，`-1` 表示节点尚未评估。工单可用 `cooling.niyama` 指定 `evaluationK` 和 `threshold`。检验 CSV 为 `x_m,y_m,z_m,defect,split`，`defect` 用 0 或 1，`split` 取 `train` 或 `check`。标定在训练集选择阈值，并以独立检核集报告误报、漏报与平衡准确率。实际应用应使用与网格同坐标系的检测数据和相同的评估温度。[Niyama 判据研究](https://beckermann.lab.uiowa.edu/sites/beckermann.lab.uiowa.edu/files/2023-10/NiyamaCarlson.pdf)
+- `cooling.porosityCurve` 接收按 Niyama 指标递增的 `niyama_sqrt_Ks_per_m,porosity_fraction` 两列 CSV。求解器只在标定范围内插值，输出 `predicted-porosity.gf`、标定覆盖率和覆盖区域的预测孔隙体积；未覆盖节点标记为 `-1`。
+- `casting-feedback record` 校验 `workOrder` 的 `part`、`revision`、`lot`、`studySha256` 及归档产物。检验样本可提供三个轴向尺寸和毫米间距的 `uint8` 分割掩码，标签 `0`、`1`、`2` 分别表示区域外、金属和孔隙。也可提供 `inspectedVolumeMm3` 和 `poreVolumeMm3`。任一样本超过 `maxSamplePorosityFraction` 时标记待工艺复核。当检验记录含有效 `adjustment` 时，输出关联原批次的 `next-plan.json`，供下一批复算。`reference` 可独立读入已发表的试验数据。[公开检验样本](casting/reference)
+- 安装后的 C++ SDK 提供 `<panai/casting.hpp>` 中的 `sizeFeeds` 和 `measuredPorosity`。`examples/cpp-sdk` 构建后可用 `volume-sample --casting` 核对浇口面积和孔隙率。
 
 ## 验收
 
-原生几何、S2 双卡、实拍照片重建、工程算例和浏览器测试的输入及读回数值见[参考验收记录](verification/2026-11-25.md)。
+0.2.0 的铸造、PDM、EDA、Git、HDL 和 SDK 读回见[当前验收记录](verification/0.2.0.md)。原生几何、S2 双卡和实拍重建的上一版证据见[历史验收记录](verification/2026-11-25.md)。
 
 `ctest --test-dir build --output-on-failure` 执行该配置的回归测试。指定 `PANAI_TEST_OPEN3D_CUDA=ON`、`PANAI_TEST_FEM_CUDA=ON` 可启用真卡测试。`PANAI_COLMAP_TEST_IMAGES` 接受有重叠的真实照片目录，测试稀疏与稠密输出、文件重开及已知项目变换恢复。`PANAI_PLAYWRIGHT_MODULE` 与 `PANAI_CHROMIUM_EXECUTABLE` 启用实际浏览器 GLB 加载测试。工程现场应用分别验收控制点精度、分析工况、设备配置和执行成果。

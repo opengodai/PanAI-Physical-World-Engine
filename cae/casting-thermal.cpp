@@ -8,6 +8,8 @@
 #include <iomanip>
 #include <iostream>
 #include <optional>
+#include "fill-state.hpp"
+#include "porosity-curve.hpp"
 #include <stdexcept>
 
 namespace {
@@ -102,7 +104,8 @@ int main(int argc, char** argv) {
     if (argc < 10) {
         std::cerr << "Usage: casting-thermal METAL.msh NEW_DIR WALL_ATTRIBUTE INITIAL_K AMBIENT_K "
                      "HTC_W_M2K DURATION_S MAX_STEP_S MATERIAL.txt "
-                     "[--core-wall AMBIENT_K HTC_W_M2K] [--niyama EVALUATION_K THRESHOLD]\n";
+                     "[--core-wall AMBIENT_K HTC_W_M2K] [--niyama EVALUATION_K THRESHOLD] "
+                     "[--fill-state FILE] [--porosity-curve CSV]\n";
         return 64;
     }
     try {
@@ -115,15 +118,29 @@ int main(int argc, char** argv) {
         const double duration = positive(argv[7]), requested = positive(argv[8]);
         const auto alloy = material(argv[9]);
         std::optional<std::pair<double,double>> core, criterion;
-        for (int i = 10; i < argc; i += 3) {
+        std::optional<std::string> fillPath;
+        std::optional<panai::casting::PorosityCurve> curve;
+        for (int i = 10; i < argc;) {
             const std::string_view flag(argv[i]);
+            if (flag == "--porosity-curve" && !curve && i+1 < argc) {
+                curve.emplace(argv[i+1]);
+                i += 2;
+                continue;
+            }
+            if (flag == "--fill-state" && !fillPath && i+1 < argc) {
+                fillPath = argv[i+1];
+                i += 2;
+                continue;
+            }
             if (i + 2 >= argc) throw std::invalid_argument("Each thermal option requires two values");
             if (flag == "--core-wall" && !core) core.emplace(positive(argv[i+1]), positive(argv[i+2]));
             else if (flag == "--niyama" && !criterion) criterion.emplace(positive(argv[i+1]), positive(argv[i+2]));
             else throw std::invalid_argument("Unknown or duplicate thermal option");
+            i += 3;
         }
         if (criterion && !(alloy.solidus < criterion->first && criterion->first < alloy.liquidus))
             throw std::invalid_argument("Niyama evaluation temperature must be inside the solidification interval");
+        if (curve && !criterion) throw std::invalid_argument("Porosity estimation requires a Niyama evaluation temperature");
         if (!std::filesystem::is_regular_file(argv[1])) throw std::invalid_argument("Expected a mesh file");
         mfem::Mesh mesh(argv[1]);
         if (mesh.Dimension() != 3 || mesh.SpaceDimension() != 3 || mesh.GetNE() == 0 ||
@@ -138,9 +155,13 @@ int main(int argc, char** argv) {
         wallMarker = 0;
         coreMarker = 0;
         wallMarker[wall-1] = 1;
-        mfem::ConstantCoefficient conductivity(alloy.conductivity), htc(h), coreHtc(core ? core->second : 0.);
+        std::vector<panai::casting::CellState> cells;
+        if (fillPath) cells = panai::casting::readFill(*fillPath, mesh, initial, alloy.fraction(initial));
+        using panai::casting::OccupiedCoefficient;
+        OccupiedCoefficient occupancy(cells, 1.), conductivity(cells, alloy.conductivity),
+                            htc(cells, h, &mesh), coreHtc(cells, core ? core->second : 0., &mesh);
         mfem::BilinearForm mass(&space), stiffness(&space), transfer(&space), coreTransfer(&space);
-        mass.AddDomainIntegrator(new mfem::MassIntegrator);
+        mass.AddDomainIntegrator(new mfem::MassIntegrator(occupancy));
         stiffness.AddDomainIntegrator(new mfem::DiffusionIntegrator(conductivity));
         transfer.AddBoundaryIntegrator(new mfem::BoundaryMassIntegrator(htc), wallMarker);
         if (core) {
@@ -166,8 +187,9 @@ int main(int argc, char** argv) {
             matrix.GetRow(i, columns, row);
             double magnitude = wallWeights[i] + coreWeights[i];
             for (int j = 0; j < row.Size(); ++j) magnitude += std::abs(row[j]);
-            if (lumped[i] <= 0. || wallWeights[i] < 0. || coreWeights[i] < 0. || !std::isfinite(magnitude))
+            if (lumped[i] < 0. || wallWeights[i] < 0. || coreWeights[i] < 0. || !std::isfinite(magnitude))
                 throw std::runtime_error("Invalid mass or transfer weights");
+            if (lumped[i] == 0.) continue;
             maxRate = std::max(maxRate, magnitude / (lumped[i] * alloy.density * alloy.heat));
         }
         const double count = std::ceil(duration / std::min(requested, 0.5/maxRate));
@@ -175,15 +197,50 @@ int main(int argc, char** argv) {
             throw std::runtime_error("Stable explicit integration requires more than 100000 steps");
         const int steps = static_cast<int>(count);
         const double dt = duration / steps, volume = lumped.Sum();
+        if (!(volume > 0.)) throw std::invalid_argument("Fill state has no metal");
         mfem::GridFunction temperature(&space), liquid(&space), solidTime(&space), nextTemperature(&space);
         std::optional<Niyama> screening;
         if (criterion) screening.emplace(space, criterion->first, criterion->second);
-        energy = alloy.enthalpy(initial);
-        solidTime = initial <= alloy.solidus ? 0. : -1.;
+        temperature = initial;
+        liquid = alloy.fraction(initial);
+        mfem::GridFunction nodalOccupancy(&space);
+        nodalOccupancy = 1.;
+        double meshVolume = volume;
+        if (fillPath) {
+            mfem::Vector support(n);
+            support = 0.; temperature = 0.; liquid = 0.;
+            mfem::Array<int> dofs;
+            for (int e = 0; e < mesh.GetNE(); ++e) {
+                space.GetElementDofs(e, dofs);
+                const auto& cell = cells[e];
+                const double share = mesh.GetElementVolume(e)/4.;
+                for (int d : dofs) {
+                    support[d] += share;
+                    temperature[d] += share * cell.metal * cell.kelvin;
+                    liquid[d] += share * (cell.metal - cell.solid);
+                }
+            }
+            meshVolume = support.Sum();
+            for (int i = 0; i < n; ++i) {
+                nodalOccupancy[i] = lumped[i] / support[i];
+                temperature[i] = lumped[i] > 0 ? temperature[i]/lumped[i] : ambient;
+                liquid[i] = lumped[i] > 0 ? std::clamp(liquid[i]/lumped[i], 0., 1.) : 0.;
+            }
+        }
+        const double incomingSolid = volume - mfem::InnerProduct(lumped, liquid);
+        for (int i = 0; i < n; ++i) {
+            energy[i] = alloy.density * (alloy.heat*(temperature[i]-alloy.solidus) + alloy.latent*liquid[i]);
+            solidTime[i] = lumped[i] > 0. && liquid[i] <= 1e-12 ? 0. : -1.;
+        }
         const double initialTotal = mfem::InnerProduct(lumped, energy);
         if (!std::isfinite(initialTotal)) throw std::invalid_argument("Initial alloy energy overflow");
         double loss = 0., coreLoss = 0.;
         panai::StagedDirectory output(argv[2]);
+        if (fillPath) {
+            saveField(nodalOccupancy, mesh, output.file("metal-occupancy.gf"));
+            saveField(temperature, mesh, output.file("initial-temperature.gf"));
+            saveField(liquid, mesh, output.file("initial-liquid-fraction.gf"));
+        }
         std::ofstream history(output.file("cooling.csv"));
         history.exceptions(std::ios::failbit | std::ios::badbit);
         history << std::setprecision(17) << "time_s,mean_K,liquid_fraction,energy_J,heat_lost_J,core_heat_lost_J\n";
@@ -191,10 +248,12 @@ int main(int argc, char** argv) {
         for (int step = 0; step <= steps; ++step) {
             double solidVolume = 0.;
             for (int i = 0; i < n; ++i) {
-                temperature[i] = alloy.temperature(energy[i]);
+                if (step && lumped[i] > 0.) {
+                    temperature[i] = alloy.temperature(energy[i]);
+                    liquid[i] = alloy.fraction(temperature[i]);
+                }
                 if (!std::isfinite(temperature[i]) || temperature[i] <= 0.)
                     throw std::runtime_error("Invalid nodal temperature during evolution");
-                liquid[i] = alloy.fraction(temperature[i]);
                 if (solidTime[i] >= 0.) solidVolume += lumped[i];
             }
             solidFraction = solidVolume / volume;
@@ -207,6 +266,10 @@ int main(int argc, char** argv) {
             if (step == steps) break;
             stiffness.Mult(temperature, rate);
             for (int i = 0; i < n; ++i) {
+                if (lumped[i] == 0.) {
+                    if (screening) nextTemperature[i] = temperature[i];
+                    continue;
+                }
                 const double coreOutflow = coreWeights[i]*(temperature[i]-coreAmbient);
                 const double outflow = wallWeights[i]*(temperature[i]-ambient) + coreOutflow;
                 const double next = energy[i] - dt*(rate[i]+outflow)/lumped[i];
@@ -227,9 +290,25 @@ int main(int argc, char** argv) {
             saveField(screening->field, mesh, output.file("niyama.gf"));
             saveField(screening->risk, mesh, output.file("shrinkage-screen.gf"));
         }
+        double predictedPores = 0., coveredMetal = 0.;
+        if (curve) {
+            mfem::GridFunction porosity(&space);
+            porosity = -1.;
+            for (int i = 0; i < n; ++i) {
+                if (lumped[i] == 0. || screening->field[i] < 0.) continue;
+                porosity[i] = (*curve)(screening->field[i]);
+                if (porosity[i] < 0.) continue;
+                coveredMetal += lumped[i];
+                predictedPores += lumped[i]*porosity[i];
+            }
+            saveField(porosity, mesh, output.file("predicted-porosity.gf"));
+        }
         output.publish();
         std::cout << std::setprecision(17) << "{\"backend\":\"cpu\",\"steps\":" << steps << ",\"stepS\":" << dt
-                  << ",\"metalVolumeM3\":" << volume << ",\"liquidFraction\":"
+                  << ",\"meshVolumeM3\":" << meshVolume << ",\"metalVolumeM3\":" << volume
+                  << ",\"unfilledVolumeM3\":" << std::max(0.,meshVolume-volume)
+                  << ",\"initialEnthalpyJ\":" << initialTotal << ",\"initialSolidVolumeM3\":" << incomingSolid
+                  << ",\"liquidFraction\":"
                   << mfem::InnerProduct(lumped,liquid)/volume << ",\"firstSolidifiedVolumeFraction\":"
                   << solidFraction << ",\"latestFirstSolidificationS\":" << solidTime.Max()
                   << ",\"coreHeatLostJ\":" << coreLoss;
@@ -242,6 +321,12 @@ int main(int argc, char** argv) {
             }
             std::cout << ",\"niyamaScreenedVolumeFraction\":" << screened / volume
                       << ",\"niyamaFlaggedVolumeFraction\":" << risk / volume;
+        }
+        if (curve) {
+            std::cout << ",\"calibratedRegionM3\":" << coveredMetal << ",\"calibrationCoverageFraction\":"
+                      << coveredMetal/volume << ",\"predictedPoreVolumeInRegionM3\":";
+            if (coveredMetal > 0.) std::cout << predictedPores;
+            else std::cout << "null";
         }
         std::cout << "}\n";
         return 0;

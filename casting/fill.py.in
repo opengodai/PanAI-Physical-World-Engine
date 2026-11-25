@@ -1,5 +1,5 @@
 #!@Python3_EXECUTABLE@
-"""Create and run a two-phase, isothermal casting case with OpenFOAM Foundation 13."""
+"""Run two-phase casting filling with optional phase change in OpenFOAM Foundation 13."""
 import argparse
 import ctypes
 import json
@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from foam_state import export_state
+from casting_artifacts import FILL_PREPARATION_TIMEOUT, FILL_SOLVER_TIMEOUT, sha
 
 
 def number(value):
@@ -25,10 +27,10 @@ def write(path, text, kind="dictionary"):
     )
 
 
-def run(binary, args, case, name):
+def run(binary, args, case, name, timeout=FILL_PREPARATION_TIMEOUT):
     with (case / name).open("w", encoding="utf-8") as log:
         result = subprocess.run([binary, *args, "-case", case], cwd=case,
-                                stdout=log, stderr=subprocess.STDOUT, timeout=300)
+                                stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
     text = (case / name).read_text(errors="replace")
     if result.returncode:
         raise RuntimeError(f"{binary.name} exited {result.returncode}\n{text[-3000:]}")
@@ -183,25 +185,7 @@ boundaryField {
     div(rhoPhi,U)"""))
     solution = case / "system/fvSolution"
     solution.write_text(solution.read_text().replace('"U.*"', '"(U|T|e).*"'))
-
-
-def maximum_solid(path):
-    text = path.read_text()
-    expression = re.compile(
-        r"internalField\s+(?:uniform\s+([-+\d.eE]+)|nonuniform\s+List<scalar>\s+(\d+)\s*\(([^()]*)\))\s*;",
-        re.S)
-    match = expression.search(text)
-    if not match:
-        raise RuntimeError("Cannot read final solid phase field")
-    if match[1] is not None:
-        values = [float(match[1])]
-    else:
-        values = list(map(float, match[3].split()))
-        if len(values) != int(match[2]) or not values:
-            raise RuntimeError("Incomplete final solid phase field")
-    if not all(math.isfinite(item) and -1e-5 <= item <= 1.00001 for item in values):
-        raise RuntimeError("Solid phase fraction out of bounds")
-    return max(values)
+    return density, cp, solidus, latent
 
 
 def core_boundary(case, args, present):
@@ -241,13 +225,13 @@ def execute(args):
     if os.path.lexists(target):
         raise FileExistsError(target)
     # Publish only a completed case. Preserve diagnostics from failed solver invocations in stderr.
+    mesh_digest = sha(mesh)
     with tempfile.TemporaryDirectory(dir=target.parent, prefix=".panai-foam-") as scratch:
         case = Path(scratch) / "case"
         (case / "system").mkdir(parents=True)
         (case / "constant").mkdir()
         dictionary(case, args)
-        if args.phase_change:
-            phase_change(case, args)
+        alloy = phase_change(case, args) if args.phase_change else None
         run(tools[0], [mesh], case, "mesh-import.log")
         boundary = (case / "constant/polyMesh/boundary").read_text()
         parsed = re.findall(r"(?m)^\s*([^\s{}]+)\s*\{[^{}]*?\bnFaces\s+(\d+);", boundary, re.S)
@@ -257,7 +241,7 @@ def execute(args):
         core_boundary(case, args, "core-wall" in groups)
         if "Mesh OK." not in run(tools[1], [], case, "mesh-check.log"):
             raise RuntimeError("OpenFOAM did not accept the mesh")
-        log = run(tools[2], [], case, "filling.log")
+        log = run(tools[2], [], case, "filling.log", timeout=FILL_SOLVER_TIMEOUT)
         fractions = re.findall(r"Phase-1 volume fraction =\s*([-+\d.eE]+)\s+Min\(alpha\.metal\)\s*=\s*([-+\d.eE]+)\s+Max\(alpha\.metal\)\s*=\s*([-+\d.eE]+)", log)
         field = case / f"{args.duration:.12g}/alpha.metal"
         if not fractions or not field.is_file():
@@ -268,11 +252,17 @@ def execute(args):
         result = {"solver": "OpenFOAM incompressibleVoF", "backend": "cpu", "durationS": args.duration,
                   "filledFraction": mean, "minimumAlpha": lower, "maximumAlpha": upper,
                   "coreWall": "core-wall" in groups}
+        state = export_state(case, field.parent, alloy)
+        if sha(mesh) != mesh_digest:
+            raise RuntimeError("Input mesh changed during filling")
+        state["meshSha256"] = mesh_digest
+        state["stateSha256"] = sha(case / "cell-state.tsv")
+        if not math.isclose(state["metalVolumeM3"] / state["meshVolumeM3"], mean, abs_tol=2e-6):
+            raise RuntimeError("Integrated final metal volume disagrees with the solver log")
+        result["state"] = state
         if args.phase_change:
-            if not (field.parent / "T").is_file():
-                raise RuntimeError("Coupled solver did not publish final temperature")
             result["solver"] = "OpenFOAM compressibleVoF + VoFSolidificationMelting"
-            result["maximumSolidFraction"] = maximum_solid(field.parent / "alpha.metal.solid")
+            result["maximumSolidFraction"] = state["maximumSolidFraction"]
         (case / "result.json").write_text(json.dumps(result, indent=2) + "\n")
         rename = ctypes.CDLL(None, use_errno=True).renameat2
         rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
