@@ -29,6 +29,16 @@ with tempfile.TemporaryDirectory(dir=".") as scratch:
     with ThreadPoolExecutor(max_workers=2) as pool:
         codes = list(pool.map(lambda note: call("checkin", "螺栓", 1, other, note, success=False), ["B", "C"]))
     assert sorted(codes) == [0, 1]
+    call("checkin", "Product", 0, other, "", "Assembly", 1, 1)
+    assert call("where-used", "螺栓", 1)["references"] == [
+        {"part": "Assembly", "revision": 1, "quantity": 4}
+    ]
+    assert call("where-used", "螺栓", 1, "--recursive")["references"] == [
+        {"part": "Assembly", "revision": 1}, {"part": "Product", "revision": 1}
+    ]
+    assert call("where-used", "螺栓", 2)["references"] == []
+    assert [item["revision"] for item in call("history", "螺栓")["revisions"]] == [1, 2]
+    assert call("verify", "螺栓", 1)["sha256"] == child["sha256"]
     assert call("manifest", "R1") == baseline
     assert call("release", "R1", "螺栓", 2, success=False) != 0
     checkout = path / "readback"
@@ -36,5 +46,6 @@ with tempfile.TemporaryDirectory(dir=".") as scratch:
     assert checkout.read_bytes() == source.read_bytes()
     assert call("checkout", "螺栓", 2, checkout, success=False) != 0
     (root / "objects" / child["sha256"]).write_text("corrupt")
+    assert call("verify", "螺栓", 1, success=False) != 0
     assert call("checkout", "螺栓", 1, path / "should-not-exist", success=False) != 0
     assert not (path / "should-not-exist").exists()

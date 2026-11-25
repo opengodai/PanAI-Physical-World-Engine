@@ -1,0 +1,6 @@
+(kicad_sch (version 20250114) (generator "panai-test")
+  (uuid "7c10b1d4-25b9-48b0-910c-c71f4e1c43e0")
+  (paper "A4")
+  (lib_symbols)
+  (sheet_instances (path "/" (page "1")))
+)

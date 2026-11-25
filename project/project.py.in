@@ -76,11 +76,11 @@ def copy_new(source, output, sha, allow_existing=False):
                 os.close(descriptor)
 
 
-def connect(root, initialize):
+def connect(root, initialize, read_only=False):
     if initialize:
         root.mkdir(parents=True, exist_ok=True)
     catalog = (root / "catalog.sqlite3").resolve()
-    mode = "rwc" if initialize else "rw"
+    mode = "rwc" if initialize else ("ro" if read_only else "rw")
     db = sqlite3.connect(f"{catalog.as_uri()}?mode={mode}", uri=True, timeout=10, isolation_level=None)
     try:
         db.execute("PRAGMA foreign_keys=ON")
@@ -143,7 +143,8 @@ def checkin(db, args):
 
 
 def run(args):
-    with closing(connect(args.root, args.command == "init")) as db:
+    read_only = args.command in ("history", "where-used", "verify")
+    with closing(connect(args.root, args.command == "init", read_only)) as db:
         if args.command == "init":
             return {"schemaVersion": 1}
         if args.command == "checkin":
@@ -152,6 +153,38 @@ def run(args):
             sha, _ = revision(db, args.part, args.revision)
             copy_new(args.root / "objects" / sha, args.output, sha)
             return {"sha256": sha}
+        if args.command == "history":
+            rows = db.execute("SELECT rev,sha,note FROM revision WHERE part=? ORDER BY rev", (args.part,))
+            versions = [{"revision": rev, "sha256": sha, "note": note} for rev, sha, note in rows]
+            if not versions:
+                raise ValueError(f"Unknown part: {args.part}")
+            return {"part": args.part, "revisions": versions}
+        if args.command == "verify":
+            sha, _ = revision(db, args.part, args.revision)
+            if digest(args.root / "objects" / sha) != sha:
+                raise ValueError("Revision asset failed digest verification")
+            return {"part": args.part, "revision": args.revision, "sha256": sha, "verified": True}
+        if args.command == "where-used":
+            revision(db, args.part, args.revision)
+            # Track revisions, so older and newer releases of a parent remain distinguishable.
+            if args.recursive:
+                rows = db.execute("""
+                    WITH RECURSIVE parents(part,rev) AS (
+                        SELECT parent,parent_rev FROM component WHERE child=? AND child_rev=?
+                        UNION
+                        SELECT c.parent,c.parent_rev FROM component c JOIN parents p
+                          ON c.child=p.part AND c.child_rev=p.rev
+                    )
+                    SELECT part,rev FROM parents ORDER BY part,rev
+                """, (args.part, args.revision))
+                references = [{"part": p, "revision": rev} for p, rev in rows]
+            else:
+                rows = db.execute("""
+                    SELECT parent,parent_rev,quantity FROM component
+                     WHERE child=? AND child_rev=? ORDER BY parent,parent_rev
+                """, (args.part, args.revision))
+                references = [{"part": p, "revision": rev, "quantity": q} for p, rev, q in rows]
+            return {"part": args.part, "revision": args.revision, "references": references}
         if args.command == "release":
             db.execute("BEGIN IMMEDIATE")
             revision(db, args.part, args.revision)
@@ -184,17 +217,19 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("init", "checkin", "checkout", "release", "manifest"):
+    for name in ("init", "checkin", "checkout", "release", "manifest", "history", "where-used", "verify"):
         p = commands.add_parser(name)
         p.add_argument("root", type=Path)
         if name in ("release", "manifest"):
             p.add_argument("baseline")
-        if name in ("checkin", "checkout", "release"):
+        if name in ("checkin", "checkout", "release", "history", "where-used", "verify"):
             p.add_argument("part")
-        if name in ("checkout", "release"):
+        if name in ("checkout", "release", "where-used", "verify"):
             p.add_argument("revision", type=int)
         if name == "checkout":
             p.add_argument("output", type=Path)
+        if name == "where-used":
+            p.add_argument("--recursive", action="store_true")
         if name == "checkin":
             p.add_argument("base", type=int)
             p.add_argument("source", type=Path)
