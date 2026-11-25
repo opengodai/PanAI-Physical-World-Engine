@@ -5,6 +5,25 @@ option(ARCHGPT_BUILD_OPENUSD "Build native OpenUSD decoder" ON)
 set(ARCHGPT_USD_BREP_SOURCE "" CACHE PATH "Pinned NVIDIA-Omniverse/usd-brep source checkout")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(PANAI_IFCCONVERT_EXECUTABLE "" CACHE FILEPATH "Absolute path to upstream IfcConvert")
+if(PANAI_IFCCONVERT_EXECUTABLE)
+  if(NOT UNIX OR NOT IS_ABSOLUTE "${PANAI_IFCCONVERT_EXECUTABLE}"
+     OR NOT EXISTS "${PANAI_IFCCONVERT_EXECUTABLE}")
+    message(FATAL_ERROR "IFC preview requires UNIX and an absolute IfcConvert executable path")
+  endif()
+  add_executable(panai-ifc-preview ifc-preview.cpp)
+  target_compile_definitions(panai-ifc-preview PRIVATE
+    PANAI_IFCCONVERT_EXECUTABLE="${PANAI_IFCCONVERT_EXECUTABLE}")
+  if(BUILD_TESTING)
+    foreach(kernel opencascade cgal)
+      add_test(NAME panai-ifc-preview-${kernel}
+        COMMAND "${CMAKE_COMMAND}" "-DTOOL=$<TARGET_FILE:panai-ifc-preview>"
+        "-DKERNEL=${kernel}"
+        "-DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/baseplate.ifc"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/check-ifc-preview.cmake")
+    endforeach()
+  endif()
+endif()
 if(ARCHGPT_BUILD_OPEN3D)
   find_package(Open3D 0.20.0 EXACT CONFIG REQUIRED)
   add_executable(bim-open3d open3d.cpp)

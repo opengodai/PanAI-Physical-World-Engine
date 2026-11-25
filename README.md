@@ -23,6 +23,13 @@ build/formats/bim-openusd scene.usda preview.glb
 
 点云配准使用 Open3D CPU ICP，从单位矩阵初始化，适用于已经粗对齐的点云。距离阈值使用点云自身单位。输出包括源到目标的行序矩阵、fitness 和 inlier RMSE。USD 预览处理自包含图层中的网格。
 
+在 UNIX 上可指定 `-DPANAI_IFCCONVERT_EXECUTABLE=/absolute/path/IfcConvert`，复用上游 C++ 转换器及其 OCCT、CGAL 几何插件。下面的命令用于本地可信 IFC 文件，输出写入新文件。
+
+```sh
+build/formats/panai-ifc-preview opencascade input.ifc preview.glb
+build/formats/panai-ifc-preview cgal input.ifc preview-cgal.glb
+```
+
 ## 接入范围
 
 | 组件 | 独立引擎状态 |
@@ -32,9 +39,9 @@ build/formats/bim-openusd scene.usda preview.glb
 | [Open3D](https://github.com/isl-org/Open3D) | 点云预览及 CPU 点到点 ICP。构建配置使用 Open3D 0.20.0 |
 | [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | 自包含 USD 网格预览 |
 | [USD-BREP](https://github.com/NVIDIA-Omniverse/usd-brep) | 上游双向转换工具构建入口。工程交付仍缺曲面和孔边界的有效性往返验收 |
-| [IfcOpenShell](https://github.com/IfcOpenShell/IfcOpenShell) | 已有 BIM 工作区原生流程，独立引擎尚待接入 |
-| [OCCT](https://github.com/Open-Cascade-SAS/OCCT) | 已有 BIM 工作区转换能力，独立引擎尚缺精确实体编辑和回读 |
-| [CGAL](https://github.com/CGAL/cgal) | 已在 BIM 候选的 IFC 预览路径验证，尚待接入独立引擎 |
+| [IfcOpenShell](https://github.com/IfcOpenShell/IfcOpenShell) | 独立引擎复用 C++ IfcConvert 做 IFC → GLB 预览。BIM 原生 IFC 事务尚待接入 |
+| [OCCT](https://github.com/Open-Cascade-SAS/OCCT) | IFC 预览内核之一。独立引擎尚缺精确实体编辑和回读 |
+| [CGAL](https://github.com/CGAL/cgal) | IFC 预览内核之一。独立网格算法尚待接入 |
 | [PhysX](https://github.com/NVIDIA-Omniverse/PhysX) | 上游 CUDA 示例已有实测，尚待接入独立引擎作业 |
 | [COLMAP](https://github.com/colmap/colmap) | 尚待接入和实景样本验收 |
 
