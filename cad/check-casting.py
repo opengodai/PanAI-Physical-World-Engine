@@ -37,3 +37,37 @@ with tempfile.TemporaryDirectory(dir=".") as temporary:
     invalid = folder / "invalid.brep"
     run("casting", "mold-half", part, "100", "2", "upper", invalid, expected=65)
     assert not invalid.exists()
+
+    blank, cutter, core = (folder / f"{name}.brep" for name in ("blank", "cutter", "core"))
+    gate, riser = (folder / f"{name}.brep" for name in ("gate", "riser"))
+    run("cad", "box", "6", "2", "2", blank)
+    run("cad", "box", "4", "2", "2", cutter)
+    run("cad", "subtract", blank, cutter, core)
+    run("cad", "box", "25", "2", "2", gate)
+    run("cad", "box", "2", "2", "13", riser)
+    kit = folder / "mold-kit"
+    arguments = ("casting", "mold-kit", part, "4", "2", kit, "--core", core, "--gate", gate, "--riser", riser)
+    receipt = json.loads(run(*arguments).splitlines()[-1])
+    assert receipt == json.loads((kit / "result.json").read_text())
+    for field, expected in (("grossCastingVolumeMm3", 1600), ("coreVolumeMm3", 8),
+                            ("cavityVolumeMm3", 1616), ("metalVolumeMm3", 1608)):
+        assert math.isclose(receipt[field], expected)
+    assert receipt["components"] == ["core-1.step", "gate-1.step", "riser-2.step"]
+    assert math.isclose(json.loads(run("cad", "inspect", kit / "metal.step"))["solidVolumeMm3"], 1608)
+    snapshot = {path.name: path.read_bytes() for path in kit.iterdir()}
+    run(*arguments, expected=65)
+    assert snapshot == {path.name: path.read_bytes() for path in kit.iterdir()}
+    bad = folder / "overlapping-cores"
+    run("casting", "mold-kit", part, "4", "2", bad, "--core", core, "--core", core, expected=65)
+    assert not bad.exists()
+    if "mesh" in sys.argv[2:]:
+        mesh = folder / "metal.msh"
+        mesh_result = json.loads(run("casting-mesh", kit / "metal.step", "2", "X", "22", mesh,
+                                     "--vent", "Z", "10"))
+        assert mesh_result["unit"] == "m" and mesh_result["tetrahedra"] > 0 and mesh_result["minSICN"] > 0
+        msh = mesh.read_text()
+        assert "\n2.2 0 8\n" in msh
+        assert all(f'"{name}"' in msh for name in ("metal", "inlet", "mold-wall", "vent"))
+        missing = folder / "missing.msh"
+        run("casting-mesh", kit / "metal.step", "2", "X", "200", missing, expected=65)
+        assert not missing.exists()
