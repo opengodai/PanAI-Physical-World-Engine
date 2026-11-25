@@ -45,6 +45,7 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 | 结构计算 | `PANAI_BUILD_MFEM=ON` 接入 [MFEM 4.10](https://github.com/mfem/mfem/tree/v4.10)。`elasticity` 处理三维六面体网格、小变形线弹性、均质各向同性材料、指定边界固定和面力，保存并重读位移场，输出残差及应变能。后端可选 CPU 或 CUDA。 |
 | 加工 | `PANAI_BUILD_CAM=ON` 与 OCCT 接入 [OpenCAMLib](https://github.com/aewallin/opencamlib/tree/2023.01.11)。`drop-cutter` 从精确零件生成球头刀接触轨迹，按扫描行和断开接触分段，输出毫米制刀位 CSV。设备后处理、毛坯、夹具和机床运动学由加工系统处理。 |
 | PDM／PLM 和项目档案 | `PANAI_BUILD_PROJECT_STORE=ON` 启用 `project`。SQLite 事务管理零件修订、BOM 和版本基线。PDM 支持历史版本、按具体修订反查直接或上层装配引用、主动校验原件 SHA-256。当前为本地目录型项目库。 |
+| VCS | Linux 默认启用 `PANAI_BUILD_VCS`，C++ 适配器复用 Git 2.28 及以上版本。支持初始化、状态、暂存与取消暂存、差异、提交历史和本地分支。支持普通与关联工作树，保留 Git 原生提交身份。 |
 | EDA | `PANAI_BUILD_EDA=ON` 通过 [KiCad 9](https://gitlab.com/kicad/code/kicad) 原生 CLI 执行原理图 ERC、PCB DRC、BOM 与 XML 网表导出，并输出供机械 CAD 使用的板体 STEP。需要 `kicad-cli`，可在 CMake 中指定绝对路径 `PANAI_KICAD_CLI`。规则违规时仍可读取 JSON 报告，进程退出码为 `5`。复杂原理图应保留原目录中的项目和子图文件。[KiCad CLI 文档](https://docs.kicad.org/9.0/en/cli/cli.html) |
 | AR／MR／VR | `PANAI_BUILD_XR=ON`、`PANAI_THREE_ROOT` 指向 BIM 同版 [Three.js 0.186.1](https://github.com/mrdoob/three.js)。`build/xr/viewer/` 可通过 HTTPS 或本机回环服务打开自包含 GLB。支持桌面旋转、VR 会话和 AR 表面命中放置。沉浸显示及空间定位取决于设备支持的 WebXR 模式。 |
 | 机器人及物理 AI | `simulate --joint` 按精确 Prim 路径驱动仿真关节。轨迹记录每步的时间、命令、观测位置和速度，角轴为度，线性轴为场景长度单位。实机控制器、传感器标定、多关节规划和训练部署另行接入。 |
@@ -73,6 +74,10 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 ./panai-physical-world-engine project history archive C1
 ./panai-physical-world-engine project where-used archive C1 1 --recursive
 ./panai-physical-world-engine project verify archive C1 1
+./panai-physical-world-engine vcs status design-workspace
+./panai-physical-world-engine vcs stage design-workspace column.ifc
+./panai-physical-world-engine vcs diff design-workspace --staged
+./panai-physical-world-engine vcs commit design-workspace "Update column"
 ./panai-physical-world-engine eda sch-erc logic.kicad_sch erc.json
 ./panai-physical-world-engine eda sch-bom logic.kicad_sch bom.csv
 ./panai-physical-world-engine eda sch-netlist logic.kicad_sch netlist.xml
