@@ -8,6 +8,9 @@
 #include <iomanip>
 #include <iostream>
 #include <optional>
+#ifdef PANAI_CASTING_HAS_CUDA
+#include "casting-cuda.hpp"
+#endif
 #include "fill-state.hpp"
 #include "porosity-curve.hpp"
 #include <stdexcept>
@@ -105,7 +108,7 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: casting-thermal METAL.msh NEW_DIR WALL_ATTRIBUTE INITIAL_K AMBIENT_K "
                      "HTC_W_M2K DURATION_S MAX_STEP_S MATERIAL.txt "
                      "[--core-wall AMBIENT_K HTC_W_M2K] [--niyama EVALUATION_K THRESHOLD] "
-                     "[--fill-state FILE] [--porosity-curve CSV]\n";
+                     "[--fill-state FILE] [--porosity-curve CSV] [--cuda-devices 0,1]\n";
         return 64;
     }
     try {
@@ -119,9 +122,22 @@ int main(int argc, char** argv) {
         const auto alloy = material(argv[9]);
         std::optional<std::pair<double,double>> core, criterion;
         std::optional<std::string> fillPath;
+#ifdef PANAI_CASTING_HAS_CUDA
+        std::vector<int> cudaDevices;
+#endif
         std::optional<panai::casting::PorosityCurve> curve;
         for (int i = 10; i < argc;) {
             const std::string_view flag(argv[i]);
+            if (flag == "--cuda-devices") {
+#ifdef PANAI_CASTING_HAS_CUDA
+                if (i+1 >= argc || !cudaDevices.empty()) throw std::invalid_argument("Expected one CUDA device list");
+                cudaDevices = panai::casting::CudaRows::parseDevices(argv[i+1]);
+                i += 2;
+                continue;
+#else
+                throw std::invalid_argument("This build does not include CUDA casting");
+#endif
+            }
             if (flag == "--porosity-curve" && !curve && i+1 < argc) {
                 curve.emplace(argv[i+1]);
                 i += 2;
@@ -235,6 +251,17 @@ int main(int argc, char** argv) {
         const double initialTotal = mfem::InnerProduct(lumped, energy);
         if (!std::isfinite(initialTotal)) throw std::invalid_argument("Initial alloy energy overflow");
         double loss = 0., coreLoss = 0.;
+#ifdef PANAI_CASTING_HAS_CUDA
+        std::unique_ptr<panai::casting::CudaRows> cuda;
+        if (!cudaDevices.empty()) {
+            cuda = std::make_unique<panai::casting::CudaRows>(cudaDevices, n, matrix.GetI(), matrix.GetJ());
+            cuda->coefficients(matrix.GetData());
+            const panai::casting::ThermalLaw law{alloy.density, alloy.heat, alloy.solidus, alloy.liquidus,
+                                                 alloy.latent, ambient, coreAmbient, dt};
+            cuda->prepareThermal(law, lumped.GetData(), wallWeights.GetData(), coreWeights.GetData(),
+                                 energy.GetData(), solidTime.GetData());
+        }
+#endif
         panai::StagedDirectory output(argv[2]);
         if (fillPath) {
             saveField(nodalOccupancy, mesh, output.file("metal-occupancy.gf"));
@@ -264,21 +291,29 @@ int main(int argc, char** argv) {
             history << step*dt << ',' << mfem::InnerProduct(lumped,temperature)/volume << ','
                     << mfem::InnerProduct(lumped,liquid)/volume << ',' << total << ',' << loss << ',' << coreLoss << '\n';
             if (step == steps) break;
-            stiffness.Mult(temperature, rate);
-            for (int i = 0; i < n; ++i) {
-                if (lumped[i] == 0.) {
-                    if (screening) nextTemperature[i] = temperature[i];
-                    continue;
+#ifdef PANAI_CASTING_HAS_CUDA
+            if (cuda) {
+                cuda->thermalStep(temperature.GetData(), step, energy.GetData(), solidTime.GetData(),
+                                  screening ? nextTemperature.GetData() : nullptr, loss, coreLoss);
+            } else
+#endif
+            {
+                stiffness.Mult(temperature, rate);
+                for (int i = 0; i < n; ++i) {
+                    if (lumped[i] == 0.) {
+                        if (screening) nextTemperature[i] = temperature[i];
+                        continue;
+                    }
+                    const double coreOutflow = coreWeights[i]*(temperature[i]-coreAmbient);
+                    const double outflow = wallWeights[i]*(temperature[i]-ambient) + coreOutflow;
+                    const double next = energy[i] - dt*(rate[i]+outflow)/lumped[i];
+                    if (solidTime[i] < 0. && energy[i] > 0. && next <= 0.)
+                        solidTime[i] = dt*(step + energy[i]/(energy[i]-next));
+                    energy[i] = next;
+                    if (screening) nextTemperature[i] = alloy.temperature(next);
+                    loss += dt*outflow;
+                    coreLoss += dt*coreOutflow;
                 }
-                const double coreOutflow = coreWeights[i]*(temperature[i]-coreAmbient);
-                const double outflow = wallWeights[i]*(temperature[i]-ambient) + coreOutflow;
-                const double next = energy[i] - dt*(rate[i]+outflow)/lumped[i];
-                if (solidTime[i] < 0. && energy[i] > 0. && next <= 0.)
-                    solidTime[i] = dt*(step + energy[i]/(energy[i]-next));
-                energy[i] = next;
-                if (screening) nextTemperature[i] = alloy.temperature(next);
-                loss += dt*outflow;
-                coreLoss += dt*coreOutflow;
             }
             if (screening) screening->record(temperature, nextTemperature, dt);
         }
@@ -304,7 +339,17 @@ int main(int argc, char** argv) {
             saveField(porosity, mesh, output.file("predicted-porosity.gf"));
         }
         output.publish();
-        std::cout << std::setprecision(17) << "{\"backend\":\"cpu\",\"steps\":" << steps << ",\"stepS\":" << dt
+        const char* backend = "cpu";
+#ifdef PANAI_CASTING_HAS_CUDA
+        if (cuda) backend = "cuda";
+#endif
+        std::cout << std::setprecision(17) << "{\"backend\":\"" << backend << "\"";
+#ifdef PANAI_CASTING_HAS_CUDA
+        if (cuda) {
+            std::cout << ",\"degreesOfFreedom\":" << n << ",\"gpuPartitions\":" << cuda->evidence();
+        }
+#endif
+        std::cout << ",\"steps\":" << steps << ",\"stepS\":" << dt
                   << ",\"meshVolumeM3\":" << meshVolume << ",\"metalVolumeM3\":" << volume
                   << ",\"unfilledVolumeM3\":" << std::max(0.,meshVolume-volume)
                   << ",\"initialEnthalpyJ\":" << initialTotal << ",\"initialSolidVolumeM3\":" << incomingSolid

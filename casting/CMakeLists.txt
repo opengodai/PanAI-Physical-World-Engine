@@ -19,3 +19,12 @@ if(BUILD_TESTING AND PANAI_OPENFOAM_BIN AND TARGET panai-casting-mesh)
     "$<TARGET_FILE:panai-physical-world-engine>" "${PANAI_OPENFOAM_BIN}")
   set_tests_properties(panai-casting-openfoam PROPERTIES TIMEOUT 95)
 endif()
+
+set(PANAI_TEST_CASTING_CUDA_DEVICES "" CACHE STRING "CUDA ordinals for the real casting work-order test (for example 0,1)")
+if(BUILD_TESTING AND TARGET panai-casting-foam AND TARGET panai-casting-thermal
+   AND TARGET panai-casting-mesh AND PANAI_OPENFOAM_BIN AND NOT PANAI_TEST_CASTING_CUDA_DEVICES STREQUAL "")
+  add_test(NAME panai-casting-cuda-work-order
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check-cuda.py"
+            "$<TARGET_FILE:panai-physical-world-engine>" "${PANAI_OPENFOAM_BIN}" "${PANAI_TEST_CASTING_CUDA_DEVICES}")
+  set_tests_properties(panai-casting-cuda-work-order PROPERTIES TIMEOUT 600)
+endif()

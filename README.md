@@ -106,6 +106,10 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 
 多卡体素作业的标准输入为整数 XYZ 三元组。省略设备列表时使用进程可见的 GPU。使用官方 Open3D 0.20.0 CUDA SDK 在 SM 120 上首次配准时，驱动会即时编译 PTX。实测可复用驱动的 JIT 缓存。
 
+铸造工单可用 `"cudaDevices": [0, 1]` 指定一台机器上的两张 CUDA 卡。构建时启用 `PANAI_BUILD_MFEM`、`PANAI_BUILD_CASTING_FILL` 和 `PANAI_BUILD_CASTING_CUDA`，将 `PANAI_OPENFOAM_ROOT` 指向带源码和 DP/Int32 运行库的 OpenFOAM Foundation 13 安装。S2 的 RTX 6000D 使用 `CMAKE_CUDA_ARCHITECTURES=120`。直接调用 `casting-fill`、`casting-thermal` 时可传入 `--cuda-devices 0,1`。
+
+充型使用一个 OpenFOAM 进程，按固定网格的矩阵行分配设备。两卡计算压力 PCG 的矩阵乘积以及温度、金属体积分数线性方程的对称 Gauss–Seidel 扫描。CPU 完成组装、预条件、收敛判定和非线性界面输运。凝固阶段由 MFEM 组装，两卡按节点计算导热、边界散热、潜热演化和首次凝固时间。设备间需要的相邻值通过页锁定主机内存传递。充型回执和凝固回执分别给出各设备的 PCI 地址、节点或单元数、跨分区列数和实际内核计数。该路径支持非耦合边界的固定网格。省略设备选项时沿用原有 CPU 路径。配置 `PANAI_TEST_CASTING_CUDA_DEVICES=0,1` 和 `PANAI_OPENFOAM_BIN` 可运行 `panai-casting-cuda-work-order` 的 0.16 秒双炉回归。`python casting/check-cuda.py ENGINE FOAM_BIN 0,1 --long` 运行 1.3 秒工况，并逐场与同机 CPU 对照。
+
 HDL 作业需要新建运行目录。引擎在其中保留 `compile.log`、`simulation.log` 和 `result.json`，并透传编译或仿真失败的退出码。Verilator 后端的运行路径须避免空白字符。提供 `PANAI_SYNOPSYS_VCS_EXECUTABLE` 或 `PANAI_VERILATOR_EXECUTABLE` 可为相应工具启用真机 CTest。当前接口执行源文件级功能仿真。
 
 铸造输入以毫米计。完整模具包需要新输出目录，铸件输入为包含砂芯占位的一个毛坯实体。砂芯必须位于毛坯内且相互没有体积重叠。浇道和冒口按参数顺序与毛坯或前序供液实体相连，超出模坯的部分按模坯边界裁剪。上下型及其他 STEP 经回读校验后与 `result.json` 一并发布。该接口采用水平分型和矩形模坯，输入浇道、冒口与砂芯几何由工艺设计提供。

@@ -10,7 +10,7 @@ import re
 import subprocess
 import tempfile
 from foam_state import export_state
-from casting_artifacts import FILL_PREPARATION_TIMEOUT, FILL_SOLVER_TIMEOUT, sha
+from casting_artifacts import FILL_PREPARATION_TIMEOUT, FILL_SOLVER_TIMEOUT, FILL_CUDA_SOLVER_TIMEOUT, cuda_devices, validate_cuda_partitions, sha
 
 
 def number(value):
@@ -27,10 +27,10 @@ def write(path, text, kind="dictionary"):
     )
 
 
-def run(binary, args, case, name, timeout=FILL_PREPARATION_TIMEOUT):
+def run(binary, args, case, name, timeout=FILL_PREPARATION_TIMEOUT, env=None):
     with (case / name).open("w", encoding="utf-8") as log:
         result = subprocess.run([binary, *args, "-case", case], cwd=case,
-                                stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
+                                stdout=log, stderr=subprocess.STDOUT, timeout=timeout, env=env)
     text = (case / name).read_text(errors="replace")
     if result.returncode:
         start = text.rfind("--> FOAM FATAL")
@@ -211,6 +211,35 @@ def core_boundary(case, args, present):
         path.write_text(text[:-1] + f"    core-wall {{ {condition} }}\n}}\n")
 
 
+def configure_cuda(case):
+    directory = Path(__file__).resolve().parent
+    name = "libPanaiCastingFoam.so"
+    plugin = next((p.resolve() for p in (directory/"cuda"/name, directory.parent/"lib/panai"/name) if p.is_file()), None)
+    if plugin is None or any(c in str(plugin) for c in ('"', '\\', '$', '\n')):
+        raise ValueError("Cannot load the colocated OpenFOAM CUDA casting adapter")
+    with (case/"system/controlDict").open("a") as control:
+        control.write(f'\nlibs ("{plugin}");\n')
+    file = case/"system/fvSolution"
+    text = file.read_text()
+    if text.count("smoother symGaussSeidel;") != 2 or text.count("solver PCG;") != 2:
+        raise ValueError("Unsupported casting solver dictionary")
+    file.write_text(text.replace("smoother symGaussSeidel;", "smoother panaiCudaSymGaussSeidel;")
+                        .replace("solver PCG;", "solver panaiCudaPCG;"))
+
+
+
+def cuda_receipt(case, devices, cells, thermal):
+    evidence = json.loads((case/"panai-cuda-linear.json").read_bytes())
+    cards = evidence["devices"]
+    validate_cuda_partitions(cards, devices, cells, "matrixProducts")
+    fields = evidence["fields"]
+    if (evidence["fixedMeshRows"] != cells or fields.get("p_rgh", {}).get("matrixProducts", 0) <= 0
+            or (thermal and (fields.get("T", {}).get("symmetricSweeps", 0) <= 0
+                             or any(card.get("symmetricSweeps", 0) <= 0 for card in cards)))):
+        raise ValueError("Missing CUDA pressure or transport solver work")
+    return evidence
+
+
 def execute(args):
     mesh = args.mesh.resolve(strict=True)
     target = args.output.absolute()
@@ -243,7 +272,11 @@ def execute(args):
         core_boundary(case, args, "core-wall" in groups)
         if "Mesh OK." not in run(tools[1], [], case, "mesh-check.log"):
             raise RuntimeError("OpenFOAM did not accept the mesh")
-        log = run(tools[2], [], case, "filling.log", timeout=FILL_SOLVER_TIMEOUT)
+        solver_env = None
+        if args.cuda_devices:
+            configure_cuda(case)
+            solver_env = {**os.environ, "PANAI_CASTING_CUDA_DEVICES": ",".join(map(str, args.cuda_devices))}
+        log = run(tools[2], [], case, "filling.log", timeout=(FILL_CUDA_SOLVER_TIMEOUT if solver_env else FILL_SOLVER_TIMEOUT), env=solver_env)
         fractions = re.findall(r"Phase-1 volume fraction =\s*([-+\d.eE]+)\s+Min\(alpha\.metal\)\s*=\s*([-+\d.eE]+)\s+Max\(alpha\.metal\)\s*=\s*([-+\d.eE]+)", log)
         field = case / f"{args.duration:.12g}/alpha.metal"
         if not fractions or not field.is_file():
@@ -262,6 +295,9 @@ def execute(args):
         if not math.isclose(state["metalVolumeM3"] / state["meshVolumeM3"], mean, abs_tol=2e-6):
             raise RuntimeError("Integrated final metal volume disagrees with the solver log")
         result["state"] = state
+        if args.cuda_devices:
+            result["backend"] = "cuda-hybrid"
+            result["linearSolve"] = cuda_receipt(case, args.cuda_devices, state["cells"], bool(args.phase_change))
         if args.phase_change:
             result["solver"] = "OpenFOAM compressibleVoF + VoFSolidificationMelting"
             result["maximumSolidFraction"] = state["maximumSolidFraction"]
@@ -286,6 +322,7 @@ def main():
     parser.add_argument("--gravity", nargs=3, type=number, default=[0, 0, -9.81])
     parser.add_argument("--phase-change", nargs=4, metavar=("MATERIAL", "INITIAL_K", "INLET_K", "WALL_K"))
     parser.add_argument("--core-wall-k", type=number)
+    parser.add_argument("--cuda-devices", type=cuda_devices)
     try:
         print(json.dumps(execute(parser.parse_args())))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:

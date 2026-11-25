@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-from casting_artifacts import FILL_PREPARATION_TIMEOUT, FILL_SOLVER_TIMEOUT, publish, sha, work_order, write_json
+from casting_artifacts import FILL_PREPARATION_TIMEOUT, FILL_SOLVER_TIMEOUT, FILL_CUDA_SOLVER_TIMEOUT, cuda_devices, validate_cuda_partitions, publish, sha, work_order, write_json
 
 
 def render_number(value):
@@ -21,6 +21,8 @@ def run_study(plan_path, target):
     plan_path = plan_path.resolve(strict=True)
     raw = plan_path.read_bytes()
     plan = json.loads(raw)
+    gpu = cuda_devices(plan["cudaDevices"]) if "cudaDevices" in plan else None
+    gpu_options = ["--cuda-devices", ",".join(map(str, gpu))] if gpu else []
     order = work_order(plan["workOrder"]) if "workOrder" in plan else None
     target = target.absolute()
     if os.path.lexists(target):
@@ -50,7 +52,8 @@ def run_study(plan_path, target):
             return output
 
         def run(command, *args, log_name=None, expect_json=True):
-            timeout = 2 * FILL_PREPARATION_TIMEOUT + FILL_SOLVER_TIMEOUT + 30 if command == "casting-fill" else 320
+            solver_limit = FILL_CUDA_SOLVER_TIMEOUT if gpu else FILL_SOLVER_TIMEOUT
+            timeout = 2 * FILL_PREPARATION_TIMEOUT + solver_limit + 30 if command == "casting-fill" else 320
             result = subprocess.run([engine, command, *args], cwd=work, capture_output=True, timeout=timeout)
             (work / f"{log_name or command}.log").write_bytes(result.stdout + b"\n" + result.stderr)
             if result.returncode:
@@ -144,7 +147,7 @@ def run_study(plan_path, target):
                       "--velocity", *map(render_number, fill["velocity"]),
                       "--gravity", *map(render_number, fill["gravity"]),
                       "--duration", render_number(fill["durationS"]), "--step", render_number(fill["stepS"]),
-                      *phase_options)
+                      *phase_options, *gpu_options)
         cool = plan["cooling"]
         if sha(mesh) != filling["state"]["meshSha256"] or sha(work / "fill/cell-state.tsv") != filling["state"]["stateSha256"]:
             raise RuntimeError("Fill state is not bound to this mesh and field snapshot")
@@ -162,7 +165,7 @@ def run_study(plan_path, target):
         initial = phase_change["initialK"] if phase_change is not None else cool["initialK"]
         cooling = run("casting-thermal", mesh, work / "cooling", "3", render_number(initial),
                       *(render_number(cool[key]) for key in (
-                          "ambientK", "heatTransfer", "durationS", "maxStepS")), material, *cooling_options)
+                          "ambientK", "heatTransfer", "durationS", "maxStepS")), material, *cooling_options, *gpu_options)
         if not math.isclose(cooling["meshVolumeM3"] * 1e9, geometry["metalVolumeMm3"], rel_tol=0.02):
             raise RuntimeError("Thermal mesh volume differs from the CAD metal volume by more than two percent")
         state = filling["state"]
@@ -184,6 +187,13 @@ def run_study(plan_path, target):
                             "isothermal-fill-state-transfer"), "processDesign": layout, "geometry": geometry,
                    "mesh": meshing, "filling": filling, "cooling": cooling,
                    "sha256": {path.relative_to(work).as_posix(): sha(path) for path in retained}}
+        if gpu:
+            cards = cooling["gpuPartitions"]
+            validate_cuda_partitions(cards, gpu, cooling["degreesOfFreedom"], "enthalpySteps", steps=cooling["steps"])
+            if [card["pciBus"] for card in cards] != [card["pciBus"] for card in filling["linearSolve"]["devices"]]:
+                raise RuntimeError("Filling and cooling used different physical GPUs")
+            receipt["cudaDevices"] = gpu
+            receipt["sha256"]["fill/panai-cuda-linear.json"] = sha(work/"fill/panai-cuda-linear.json")
         write_json(work / "study.json", receipt)
         publish(work, target)
         return receipt
