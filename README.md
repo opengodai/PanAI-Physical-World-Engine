@@ -155,11 +155,27 @@ HDL 作业需要新建运行目录。引擎在其中保留 `compile.log`、`simu
 
 RTX 5090 上注册全部 11 张照片，生成 47,750 个稠密点。图中展示实际点云的两个正交投影，绘图时裁掉距中心最远的 0.5% 点。照片来源为 Pierre Moulon。[Sceaux Castle 数据集](https://github.com/openMVG/ImageDataset_SceauxCastle)
 
+![COLMAP 2,386 个稀疏点的重投影误差分布](docs/images/colmap-reprojection-errors.png)
+
+误差分布取自重建的稀疏模型。该次重建报告的平均重投影误差为 0.832 像素。
+
 ### PhysX 关节测试
 
 ![PhysX CUDA 关节角度在 2 秒内收敛至 20 度目标](docs/images/physx-hinge.png)
 
 [转动关节样例](physics/hinge.usda)的目标角度为 20°，120 个求解步后回读为 19.9998°。曲线取自验收输出的 CSV。
+
+### 反向建模与 STEP 回读
+
+![五个输入点的位置和拟合平面的逐点残差](docs/images/step-plane-fit.png)
+
+用五个点拟合平面并写出 STEP。重新读取后确认有一个面，拟合的 RMS 偏差为 0.004 mm。
+
+### S2 双卡铸造
+
+![S2 两个炉次的充型率与同机 CPU、双卡 CUDA 的实测耗时](docs/images/s2-two-lots.png)
+
+A、B 炉均完成 1.3 秒充型及后续凝固，最终充型率分别为 99.4666% 和 98.2591%。图中耗时来自同机同工况验收。
 
 0.2.0 的铸造、PDM、EDA、Git、HDL 和 SDK 读回见[当前验收记录](verification/0.2.0.md)。原生几何、S2 双卡和实拍重建的上一版证据见[历史验收记录](verification/2026-11-25.md)。
 
