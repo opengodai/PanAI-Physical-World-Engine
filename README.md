@@ -27,7 +27,7 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 | [CGAL](https://github.com/CGAL/cgal/tree/v6.2.1) | `PANAI_BUILD_CGAL=ON`，CGAL 6.2.1、Boost | `mesh` 三角化、连通分量、闭合性、自交、面积和可定义的体积。`fit-plane` 将选定扫描平面片按最大偏差拟合成凸边界的 OCCT 平面，写出 STEP 等精确文件。 |
 | [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.08) | `ARCHGPT_BUILD_OPENUSD=ON`，OpenUSD 26.08 | `usd-preview` 自包含网格转 GLB。`usd-assemble` 通过相对引用装配有默认 Prim 的资产，转换单位与向上轴，在新进程中重开核对坐标。 |
 | [USD-BREP](https://github.com/NVIDIA-Omniverse/usd-brep/tree/9701dd0cf4b8f4fe379290b3032e9407deb220df) | `ARCHGPT_USD_BREP_SOURCE` 指向上游源码，同时启用 OCCT | `usd-brep` 在精确 CAD 和 BrepArray 之间转换，处理 USD 单位、轴向、Prim 的世界变换，必要时用 OCCT 修复参数曲线。同拓扑、面积、体积、解析曲面和边界核验通过后发布导出文件。运行时提供匹配的 `OMNISOLID_PLUGIN_PATH`。 |
-| [Open3D](https://github.com/isl-org/Open3D/releases/tag/v0.20.0) | `ARCHGPT_BUILD_OPEN3D=ON`，Open3D 0.20.0 CPU 或 CUDA C++ SDK | `point-preview` 点云预览。`register` 优先使用 CUDA 张量 ICP，支持显式选卡或 CPU、已粗对齐的两组点云配准、变换后合并与体素降采样。融合 PLY／NPZ 重新读取核验。 |
+| [Open3D](https://github.com/isl-org/Open3D/releases/tag/v0.20.0) | `ARCHGPT_BUILD_OPEN3D=ON`，Open3D 0.20.0 CPU 或 CUDA C++ SDK | `point-preview` 点云预览。`register` 支持粗对齐点云的 ICP，以及使用 `--global` 对有重叠的同尺度点云估计初始位姿。ICP 优先用 CUDA，可显式选卡或使用 CPU。融合 PLY／NPZ 重新读取核验。 |
 | [OpenVDB／NanoVDB](https://github.com/AcademySoftwareFoundation/openvdb/tree/f28614d90ce02736865e5db1da10b931f78e67a3) | `NANOVDB_INCLUDE_DIR` 指向上游 nanovdb 目录，设置目标 `CMAKE_CUDA_ARCHITECTURES` | `sample-nvdb` 指定设备查询浮点体素。`sample-nvdb-batch` 按连续区间在多卡上并发采样，按输入顺序返回值以及各卡样本数。可用 `CMAKE_CUDA_RUNTIME_LIBRARY=Static` 生成独立验证程序。 |
 | [NVIDIA PhysX](https://github.com/NVIDIA-Omniverse/PhysX) | `PANAI_BUILD_PHYSX=ON`，OVPhysX 0.8.0、配套 OVStage 0.4.0 与 CUDA。设置 `PANAI_PHYSX_SAMPLE_HEADERS`、`PHYSX_USD_SCHEMAS_ROOT` | `simulate` 以 60 Hz 运行本地 USD 物理场景，从用户指定的 CUDA 设备读回刚体或连杆位置。可选择具体单自由度关节，校验限位和目标回读，输出逐步位置与速度。 |
 | [COLMAP](https://github.com/colmap/colmap/releases/tag/4.2.1) | `PANAI_BUILD_COLMAP=ON`，Linux 下提供能导入官方 `pycolmap-cuda12==4.2.1` 的 Python 环境和 CUDA 12 运行库 | `reconstruct` 通过 Python 绑定执行上游 C++ 的 CUDA SIFT、匹配、增量 SfM、PatchMatch 及稠密融合。保留稀疏模型、相机、数据库、稠密点云及误差报告。`reconstruct align` 用有名照片的米制相机中心拟合三维相似变换，单独报告控制和检核残差。 |
@@ -61,6 +61,7 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 ./panai-physical-world-engine vdb to-nano scan.vdb surface scan.nvdb
 ./panai-physical-world-engine sample-nvdb-batch scan.nvdb 0 1 < voxel-coordinates.txt
 ./panai-physical-world-engine register source.pcd target.pcd 0.5 --device cuda:0 --fuse 0.1 fused.npz
+./panai-physical-world-engine register unaligned.ply target.ply 0.08 --global 0.16 --device cuda:0
 ./panai-physical-world-engine reconstruct photos reconstruction --device 0 --dense
 ./panai-physical-world-engine reconstruct align reconstruction/sparse/0 references.csv project-model --frame site-m --max-check-error-m 0.1
 ./panai-physical-world-engine simulate arm.usda 120 0 --joint /World/Arm/Hinge 20 trace.csv
@@ -71,6 +72,8 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 ```
 
 配准的距离阈值、体素尺寸和点云坐标使用相同单位。未标定照片重建保留相似变换尺度。相机参考 CSV 的列为 `image,x_m,y_m,z_m,role`，角色为 `control` 或 `check`。控制坐标须在同一米制坐标系内，保留检核点即可独立核对配准误差。当地采集的精度结论需要当地测量数据。
+
+`--global` 的体素尺寸用于 Open3D 的特征下采样。初始位姿由 CPU 上的 FPFH 和 RANSAC 估计。ICP 在所选设备上使用位置参数中的距离阈值精配准，回执分别标识初始化与精配准的后端。点云需要足够重叠且具有可辨识的几何特征。
 
 多卡体素作业的标准输入为整数 XYZ 三元组。省略设备列表时使用进程可见的 GPU。使用官方 Open3D 0.20.0 CUDA SDK 在 SM 120 上首次配准时，驱动会即时编译 PTX。实测可复用驱动的 JIT 缓存。
 

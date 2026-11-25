@@ -1,7 +1,10 @@
 #include <open3d/core/CUDAUtils.h>
 #include <open3d/core/EigenConverter.h>
+#include <open3d/pipelines/registration/Feature.h>
+#include <open3d/pipelines/registration/Registration.h>
 #include <open3d/t/io/PointCloudIO.h>
 #include <open3d/t/pipelines/registration/Registration.h>
+#include <open3d/utility/Logging.h>
 #include <panai/staged-file.hpp>
 #include <cmath>
 #include <iomanip>
@@ -14,6 +17,7 @@ namespace core = open3d::core;
 namespace geometry = open3d::t::geometry;
 namespace io = open3d::t::io;
 namespace registration = open3d::t::pipelines::registration;
+namespace coarse = open3d::pipelines::registration;
 namespace fs = std::filesystem;
 
 namespace {
@@ -48,6 +52,35 @@ geometry::PointCloud readCloud(const std::string& file, const core::Device& devi
     return cloud.To(device);
 }
 
+core::Tensor globalPose(const geometry::PointCloud& source, const geometry::PointCloud& target,
+                        double voxel) {
+    const double threshold = voxel * 1.5;
+    if (!std::isfinite(voxel * 5.0))
+        throw std::invalid_argument("Global voxel size is too large");
+    auto prepare = [voxel](const geometry::PointCloud& cloud) {
+        auto points = cloud.To(core::Device("CPU:0")).ToLegacy().VoxelDownSample(voxel);
+        if (points->points_.size() < 16)
+            throw std::invalid_argument("Global registration requires at least 16 points after downsampling");
+        points->EstimateNormals(open3d::geometry::KDTreeSearchParamHybrid(voxel * 2, 30));
+        if (!cloud.HasPointNormals()) points->OrientNormalsTowardsCameraLocation(points->GetCenter());
+        return points;
+    };
+    const auto a = prepare(source);
+    const auto b = prepare(target);
+    const open3d::geometry::KDTreeSearchParamHybrid neighbors(voxel * 5, 100);
+    const auto featuresA = coarse::ComputeFPFHFeature(*a, neighbors);
+    const auto featuresB = coarse::ComputeFPFHFeature(*b, neighbors);
+    const coarse::CorrespondenceCheckerBasedOnEdgeLength edgeCheck(0.9);
+    const coarse::CorrespondenceCheckerBasedOnDistance distanceCheck(threshold);
+    const auto result = coarse::RegistrationRANSACBasedOnFeatureMatching(
+        *a, *b, *featuresA, *featuresB, true, threshold, coarse::TransformationEstimationPointToPoint(),
+        3, {edgeCheck, distanceCheck}, coarse::RANSACConvergenceCriteria(100000, 0.999));
+    if (!result.transformation_.allFinite() || !std::isfinite(result.fitness_) ||
+        result.fitness_ < 0.1 || result.correspondence_set_.size() < 8)
+        throw std::runtime_error("No reliable global alignment. Check overlap and sampling scale");
+    return core::eigen_converter::EigenMatrixToTensor(result.transformation_);
+}
+
 int64_t fuse(geometry::PointCloud& source, const geometry::PointCloud& target,
              const core::Tensor& transform, double voxel, const fs::path& file) {
     if (file.extension() != ".npz" && file.extension() != ".ply")
@@ -77,8 +110,11 @@ int64_t fuse(geometry::PointCloud& source, const geometry::PointCloud& target,
 }
 
 int main(int argc, char** argv) {
+    open3d::utility::Logger::GetInstance().SetPrintFunction(
+        [](const std::string& message) { std::cerr << message; });
     if (argc < 4) {
         std::cerr << "Usage: panai-register SOURCE TARGET MAX_DISTANCE [--device auto|cpu|cuda:N] "
+                     "[--global VOXEL_SIZE] "
                      "[--fuse VOXEL_SIZE OUTPUT.ply|OUTPUT.npz]\n";
         return 64;
     }
@@ -86,11 +122,14 @@ int main(int argc, char** argv) {
         const double distance = positive(argv[3]);
         std::string backend = "auto";
         std::optional<fs::path> output;
+        std::optional<double> globalVoxel;
         double voxel = 0;
         for (int i = 4; i < argc;) {
             const std::string option = argv[i++];
             if (option == "--device" && i < argc) {
                 backend = argv[i++];
+            } else if (option == "--global" && i < argc) {
+                globalVoxel = positive(argv[i++]);
             } else if (option == "--fuse" && i + 1 < argc) {
                 voxel = positive(argv[i++]);
                 output = argv[i++];
@@ -101,18 +140,23 @@ int main(int argc, char** argv) {
         const auto device = deviceFor(backend);
         auto source = readCloud(argv[1], device);
         const auto target = readCloud(argv[2], device);
-        const auto result = registration::ICP(source, target, distance);
+        const auto initial = globalVoxel ? globalPose(source, target, *globalVoxel)
+                                         : core::Tensor::Eye(4, core::Float64, core::Device("CPU:0"));
+        const auto result = registration::ICP(source, target, distance, initial);
         const auto& pairs = result.correspondences_;
         if (pairs.GetDevice() != device ||
             pairs.Ge(0).To(core::Int64).Sum({0}).Item<int64_t>() < 3 ||
             !std::isfinite(result.fitness_) || !std::isfinite(result.inlier_rmse_))
             throw std::runtime_error("No valid registration with three correspondences on the requested device");
+        if (globalVoxel && result.fitness_ < 0.1)
+            throw std::runtime_error("Global alignment has insufficient overlap after refinement");
         const auto matrix = core::eigen_converter::TensorToEigenMatrixXd(result.transformation_);
         if (!matrix.allFinite()) throw std::runtime_error("Non-finite ICP transform");
         const auto fused = output ? fuse(source, target, result.transformation_, voxel, *output) : 0;
         std::cout << std::setprecision(17) << "{\"backend\":\"" << (device.IsCUDA() ? "cuda" : "cpu")
                   << "\",\"fitness\":" << result.fitness_ << ",\"inlierRmse\":" << result.inlier_rmse_;
         if (device.IsCUDA()) std::cout << ",\"cudaDevice\":" << device.GetID();
+        if (globalVoxel) std::cout << ",\"initialization\":\"fpfh-ransac\",\"initializationBackend\":\"cpu\"";
         if (output) std::cout << ",\"fusedPoints\":" << fused;
         std::cout << ",\"sourceToTarget\":[";
         for (int row = 0; row < 4; ++row) {
