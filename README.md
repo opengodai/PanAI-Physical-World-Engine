@@ -143,6 +143,12 @@ HDL 作业需要新建运行目录。引擎在其中保留 `compile.log`、`simu
 
 以下截图和图表来自 [v0.2.2 全平台离线发布](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.2.2) 使用的样例或验收数据。
 
+### 全平台离线验收
+
+![全平台离线验收汇总，26 个子命令、21 项断网样例和两个 SDK](docs/images/platform-offline-validation.png)
+
+最终归档解包后，回读 26 个子命令，21 项断网样例全部通过。C++ SDK 的两个示例可构建运行，浏览器 SDK 可离线安装调用。
+
 ### IFC 模型与 XR 查看器
 
 ![PanAI 空间查看器在 Chromium 中加载 IFC 样例生成的底板 GLB](docs/images/ifc-xr-preview.png)
@@ -196,6 +202,28 @@ KiCad 导出的板体 STEP 回读为一个实体，体积为 304 mm³。
 ![C++ SDK 生成的 200 × 300 × 3000 mm 原生 IFC 柱](docs/images/cpp-sdk-ifc-column.png)
 
 独立 C++ SDK 示例创建 `IfcColumn`。重新解析 IFC 后，实测截面为 200 × 300 mm，柱高为 3000 mm。
+
+### 跨模块工作流
+
+**CAD → CAM**。实际带孔 STEP 工件产生 16 段共 200 个刀具接触点，图中箭头表示各段记录的采样顺序。
+
+![带孔 STEP 工件与 CAM 刀具接触点](docs/images/cad-cam-contact-paths.png)
+
+**PDM 与 Git**。A、B 两个工单分别绑定 Git 提交和研究文件摘要。恢复 A 炉文件后，SHA-256 与基线一致。
+
+![PDM 的两条工单基线、Git 提交与历史文件恢复](docs/images/pdm-git-baselines.png)
+
+**CAD → USD-BREP → STEP**。带双孔的实体经 USD 场景引用装配后回导 STEP，原件和回导件均回读为一个实体。
+
+![带双孔 STEP 经 USD-BREP 装配回导后保持一个实体和原有体积](docs/images/usd-brep-roundtrip.png)
+
+**OpenVDB → NanoVDB**。图中是 GPU 实际读取的 Z=0 剖面，包含 289 个体素采样值。黑线表示零等值线，格点为实际采样位置。
+
+![球形 NanoVDB 距离场剖面及 CUDA 采样位置](docs/images/nanovdb-gpu-slice.png)
+
+**EDA 与 HDL**。KiCad 网表读回 `/SENSE` 两端，ERC 和 DRC 均无违规。Verilator 对同一验收工单分别回读 A 炉待复核和 B 炉限内。
+
+![KiCad 网表、规则检查和 Verilator 仿真回执](docs/images/kicad-verilator-evidence.png)
 
 0.2.0 的铸造、PDM、EDA、Git、HDL 和 SDK 读回见[当前验收记录](verification/0.2.0.md)。原生几何、S2 双卡和实拍重建的上一版证据见[历史验收记录](verification/2026-11-25.md)。
 
