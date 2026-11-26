@@ -58,6 +58,7 @@ fi
 exec "$pwe_root/bin/panai-physical-world-engine" "$@"
 """
 REQUIRED = {
+    "panai-advanced-cae", "panai-fluid-structure", "panai-casting-optimize", "panai-platform",
     "bim-open3d", "bim-openusd", "panai-cad", "panai-casting", "panai-casting-calibrate",
     "panai-casting-feedback", "panai-casting-fill", "panai-casting-mesh", "panai-casting-study",
     "panai-casting-thermal", "panai-drop-cutter", "panai-eda", "panai-elasticity", "panai-fit-plane",

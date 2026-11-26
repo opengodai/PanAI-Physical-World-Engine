@@ -9,12 +9,22 @@ configure_file(fill.py.in panai-casting-fill @ONLY)
 file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-casting-fill"
   PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 if(TARGET panai-casting-thermal AND TARGET panai-casting-mesh)
+  configure_file(../cae/advanced/foam_runtime.py panai_foam_runtime.py COPYONLY)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/panai_foam_runtime.py" DESTINATION bin COMPONENT EngineRuntime)
+  configure_file(optimize.py.in panai-casting-optimize @ONLY)
+  file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-casting-optimize"
+    PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
   configure_file(study.py.in panai-casting-study @ONLY)
   file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-casting-study"
     PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 endif()
 set(PANAI_OPENFOAM_BIN "" CACHE PATH "Optional OpenFOAM 13 bin directory for the native filling regression")
 if(BUILD_TESTING AND PANAI_OPENFOAM_BIN AND TARGET panai-casting-mesh)
+  if(TARGET panai-casting-thermal)
+    add_test(NAME panai-casting-discrete-optimum COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/check-optimize.py" "$<TARGET_FILE:panai-physical-world-engine>")
+    set_tests_properties(panai-casting-discrete-optimum PROPERTIES TIMEOUT 240)
+  endif()
   add_test(NAME panai-casting-openfoam COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check-fill.py"
     "$<TARGET_FILE:panai-physical-world-engine>" "${PANAI_OPENFOAM_BIN}")
   set_tests_properties(panai-casting-openfoam PROPERTIES TIMEOUT 95)

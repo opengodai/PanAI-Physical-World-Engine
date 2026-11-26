@@ -14,6 +14,39 @@ export interface IndexedTriangleMesh {
 
 export type MeshBooleanOperation = 'union' | 'intersection' | 'subtract'
 export type BackendAvailability = 'cpu' | 'cuda' | 'unavailable'
+export type JobState = 'queued' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled' | 'blocked'
+
+export type SolverId = 'linear-elasticity' | 'casting-thermal' | 'rigid-body-dynamics' | 'nonlinear' |
+  'contact' | 'structural-dynamics' | 'fatigue' | 'fracture' | 'multiphysics' | 'fluid-structure' | 'casting-optimization'
+
+export interface WorkflowNode {
+  readonly id: string
+  readonly command: string
+  readonly solver?: SolverId
+  readonly args?: readonly string[]
+  readonly dependsOn?: readonly string[]
+}
+
+export type WorkflowNodeSpec = WorkflowNode |
+  (Omit<WorkflowNode, 'command' | 'solver'> & { readonly solver: SolverId; readonly command?: never })
+
+export interface WorkflowJob {
+  readonly id: string
+  readonly projectId: string
+  readonly name: string
+  readonly state: JobState
+  readonly progress: number
+  readonly createdAt: number
+  readonly retryOf?: string | null
+  readonly nodes: readonly (WorkflowNode & { readonly state: JobState; readonly exitCode: number | null })[]
+}
+
+export interface PlatformCapabilities {
+  readonly version: string
+  readonly commands: readonly string[]
+  readonly transports: readonly ('rest' | 'websocket')[]
+  readonly solvers: readonly { id: SolverId; command: string | null; maturity: 'production' | 'experimental' | 'adapter-required'; available: boolean }[]
+}
 
 export interface EngineCapabilities {
   engine: 'PanAI Physical World Engine'
@@ -128,5 +161,67 @@ export class PanAIEngineClient {
       mesh: data.mesh, volume: data.volume, genus: data.genus,
       inputSha256: [data.inputSha256[0], data.inputSha256[1]], outputSha256: data.outputSha256,
     }
+  }
+}
+
+/** Client for the project/workflow service started by `panai-physical-world-engine serve`. */
+export class PanAIPlatformClient {
+  constructor(
+    private readonly baseUrl = '/api/v1',
+    private readonly fetcher: typeof fetch = globalThis.fetch.bind(globalThis),
+  ) {}
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    let response: Response
+    try {
+      response = await this.fetcher(this.baseUrl + path, {
+        ...init, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+        headers: { 'Content-Type': 'application/json', ...init.headers },
+      })
+    } catch (error) {
+      if (init.signal?.aborted) throw init.signal.reason ?? error
+      throw new PanAIEngineError('PanAI Platform 请求未完成', undefined, { cause: error })
+    }
+    const data: unknown = await response.json().catch(() => undefined)
+    if (!response.ok) {
+      const reason = record(data) && typeof data.error === 'string' ? data.error : 'PanAI Platform 请求未完成'
+      throw new PanAIEngineError(reason, response.status)
+    }
+    return data as T
+  }
+
+  capabilities(options: { signal?: AbortSignal } = {}): Promise<PlatformCapabilities> {
+    return this.request('/capabilities', { signal: options.signal })
+  }
+  projects(options: { signal?: AbortSignal } = {}): Promise<{ projects: readonly { id: string; name: string }[] }> {
+    return this.request('/projects', { signal: options.signal })
+  }
+  createProject(name: string, options: { id?: string; signal?: AbortSignal } = {}) {
+    return this.request<{ id: string; name: string }>('/projects', {
+      method: 'POST', signal: options.signal, body: JSON.stringify({ id: options.id, name }),
+    })
+  }
+  jobs(options: { signal?: AbortSignal } = {}): Promise<{ jobs: readonly WorkflowJob[] }> {
+    return this.request('/jobs', { signal: options.signal })
+  }
+  artifactUrl(projectId: string, artifactPath: string): string {
+    const encoded = artifactPath.split('/').filter(Boolean).map(encodeURIComponent).join('/')
+    return `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/artifacts/${encoded}`
+  }
+  submit(projectId: string, name: string, nodes: readonly WorkflowNodeSpec[], options: { signal?: AbortSignal } = {}) {
+    return this.request<WorkflowJob>('/jobs', {
+      method: 'POST', signal: options.signal, body: JSON.stringify({ projectId, name, nodes }),
+    })
+  }
+  cancel(jobId: string, options: { signal?: AbortSignal } = {}) {
+    return this.request<WorkflowJob>(`/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', signal: options.signal })
+  }
+  retry(jobId: string, options: { signal?: AbortSignal } = {}) {
+    return this.request<WorkflowJob>(`/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST', signal: options.signal })
+  }
+  events(origin = globalThis.location?.origin): WebSocket {
+    if (!origin) throw new PanAIEngineError('WebSocket origin is required')
+    const url = new URL('/ws', origin); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    return new WebSocket(url)
   }
 }

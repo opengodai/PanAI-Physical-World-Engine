@@ -1,0 +1,12 @@
+PANAI_CAE 1 SI
+# The existing rectangular bar coordinates are in millimetres.
+mesh ../bar.mesh
+metres-per-mesh-unit 0.001
+material 1 2e9 0 7800
+displacement 1 x 0
+displacement 1 y 0
+displacement 1 z 0
+traction 2 4.5e8 0 0
+step 0 0
+step 1 1
+substeps 4

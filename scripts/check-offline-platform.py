@@ -12,6 +12,7 @@ import tempfile
 
 
 DISPATCHED_COMMANDS = {
+    "advanced-cae", "fluid-structure", "casting-optimize", "serve",
     "cad", "casting", "casting-mesh", "casting-fill", "casting-study", "casting-feedback",
     "vdb", "project", "eda", "vcs", "hdl", "drop-cutter", "elasticity", "casting-thermal",
     "casting-calibrate", "fit-plane", "ifc", "ifc-preview", "mesh", "point-preview",

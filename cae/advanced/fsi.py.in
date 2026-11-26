@@ -1,0 +1,287 @@
+#!@Python3_EXECUTABLE@
+"""Two-way, implicitly iterated OpenFOAM ALE fluid / MFEM Newmark solid."""
+import argparse
+import ctypes
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import panai_fsi_foam as foam
+from panai_fsi_foam import ZERO, add, dot, require, scale
+from panai_fsi_mapping import forces, interpolate, make_map, surface
+from panai_foam_runtime import runtime
+
+
+def numeric(value, positive=False):
+    require(type(value) in (int,float) and math.isfinite(value) and (not positive or value>0), "Invalid numeric input")
+    return value
+
+
+def integer(value, maximum):
+    require(type(value) is int and 0<value<=maximum,"Invalid positive integer")
+    return value
+
+
+def fields(plan, required, optional=()):
+    require(isinstance(plan,dict) and set(required)<=plan.keys()<=set(required)|set(optional),
+            "Missing or unknown case fields: "+str(sorted(set(plan or {})^set(required))))
+
+
+def configuration(path):
+    p=json.loads(path.read_bytes())
+    fields(p,("schema","fluidMesh","solidMesh","materials","supports","solidBoundary","boundaries",
+              "fluidDensity","kinematicViscosity","dt","steps"),
+           ("relativeTolerance","displacementToleranceM","forceToleranceN","mappingToleranceM","maxIterations","relaxation","restart"))
+    require(p["schema"]=="panai.fsi.si.v1","Unknown FSI schema")
+    for key in ("fluidMesh","solidMesh"):
+        p[key]=(path.parent/p[key]).resolve(strict=True)
+        require(p[key].is_file(),"Missing input mesh")
+    with p["fluidMesh"].open("rb") as stream:
+        require(stream.readline().strip()==b"$MeshFormat" and stream.readline().split()[:2]==[b"2.2",b"0"],
+                "Fluid mesh must be ASCII Gmsh 2.2 in metres")
+    if "restart" in p:
+        p["restart"]=(path.parent/p["restart"]).resolve(strict=True)
+    for key in ("fluidDensity","kinematicViscosity","dt"): numeric(p[key],True)
+    integer(p["steps"],100000); integer(p["solidBoundary"],100000000)
+    for key,default in (("relativeTolerance",1e-6),("displacementToleranceM",1e-10),
+                        ("forceToleranceN",1e-8),("mappingToleranceM",1e-8),("relaxation",.5)):
+        numeric(p.setdefault(key,default),True)
+    require(p["relativeTolerance"]<=.01 and p["relaxation"]<=1,"Invalid coupling tolerance or relaxation")
+    integer(p.setdefault("maxIterations",80),2000)
+    require(isinstance(p["materials"],dict) and p["materials"] and p["supports"],"Missing solid materials or supports")
+    for tag,m in p["materials"].items():
+        require(re.fullmatch(r"[1-9]\d*",tag),"Invalid material attribute")
+        fields(m,("youngPa","poisson","density"))
+        numeric(m["youngPa"],True); numeric(m["density"],True)
+        require(-1<numeric(m["poisson"])<.5,"Invalid Poisson ratio")
+    for attr,axes in p["supports"]:
+        integer(attr,100000000)
+        require(isinstance(axes,str) and re.fullmatch("[xyz]{1,3}",axes) and len(set(axes))==len(axes),"Invalid fixed axes")
+    for name,bc in p["boundaries"].items():
+        require(re.fullmatch("[A-Za-z_][A-Za-z_0-9.-]*",name) and name not in ("FoamFile","boundaryField"),
+                "Invalid fluid boundary name")
+        kind=bc["type"]
+        require(kind in ("coupled","wall","slip","pressure","velocity"),"Unknown fluid boundary type")
+        fields(bc,["type"]+(["pressurePa"] if kind=="pressure" else ["velocity"] if kind=="velocity" else []))
+        if kind=="pressure": numeric(bc["pressurePa"])
+        if kind=="velocity":
+            require(len(bc["velocity"])==3,"Expected three velocity components")
+            for v in bc["velocity"]: numeric(v)
+    kinds=[bc["type"] for bc in p["boundaries"].values()]
+    require(kinds.count("coupled")==1 and "pressure" in kinds,"Set one coupled patch and a pressure reference boundary")
+    return p
+
+
+def digest(file):
+    with file.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
+
+
+def deck(p):
+    mesh=str(p["solidMesh"])
+    require(not any(ch in mesh for ch in '\n\r"\\'),"Unsupported characters in mesh path")
+    lines=["PANAI_CAE 1 SI",f'mesh "{mesh}"']
+    for tag,m in p["materials"].items():
+        lines.append(f'material {tag} {m["youngPa"]} {m["poisson"]} {m["density"]}')
+    for tag,axes in p["supports"]:
+        lines.extend(f"displacement {tag} {axis} 0" for axis in axes)
+    return "\n".join(lines)+"\n"
+
+
+def native(case, output, mode):
+    exe=Path(__file__).resolve().with_name("panai-advanced-cae")
+    result=subprocess.run([exe,mode,case,output],capture_output=True,text=True,timeout=300)
+    require(result.returncode==0,f"Solid {mode} failed: "+result.stderr[-800:])
+    report=json.loads((output/"result.json").read_bytes())
+    require(report==json.loads(result.stdout) and report["converged"],"Invalid solid receipt")
+    return report
+
+
+def displacement(path,n):
+    text=path.read_text()
+    match=re.fullmatch(r"FiniteElementSpace\s+FiniteElementCollection:\s+H1_3D_P1\s+VDim:\s+3\s+Ordering:\s+1\s+(.*)",
+                       text,re.S)
+    require(match is not None,"Expected a vector H1 displacement field")
+    data=list(map(float,match[1].split()))
+    require(len(data)==3*n and all(map(math.isfinite,data)),"Invalid displacement field")
+    return list(zip(data[::3],data[1::3],data[2::3],strict=True))
+
+
+def nodal_file(path,loads):
+    path.write_text("".join(f"{n} {f[0]:.17g} {f[1]:.17g} {f[2]:.17g}\n" for n,f in sorted(loads.items())))
+
+
+def time_dir(case,t,dt):
+    choices=[p for p in case.iterdir() if p.is_dir() and re.fullmatch(foam.NUMBER,p.name)
+             and abs(float(p.name)-t)<=1e-7*dt]
+    require(len(choices)==1,"Fluid did not write the requested time")
+    return choices[0]
+
+
+def maximum(vectors):
+    return max((math.sqrt(dot(v,v)) for v in vectors),default=0.)
+
+
+def solve(p,case,bin_dir,env):
+    p=dict(p)
+    inputs=case/"inputs"; inputs.mkdir()
+    for key in ("solidMesh","fluidMesh"):
+        origin=p[key]; snapshot=inputs/(key+origin.suffix)
+        shutil.copyfile(origin,snapshot)
+        require(digest(snapshot)==digest(origin),"Input mesh changed during snapshot")
+        p[key]=snapshot
+    archived={k:v for k,v in p.items() if k!="restart"}
+    for key in ("solidMesh","fluidMesh"): archived[key]=str(p[key].relative_to(case))
+    (case/"case.json").write_text(json.dumps(archived,indent=2,allow_nan=False)+"\n")
+    fluid=case/"fluid"; fluid.mkdir()
+    solid=case/"solid"; solid.mkdir()
+    base=deck(p)
+    (case/"interface.case").write_text(base)
+    native(case/"interface.case",case/"interface","interface")
+    (case/"interface.case").write_text(base.replace(str(p["solidMesh"]),archived["solidMesh"],1))
+    nodes,tri=surface(case/"interface",p["solidBoundary"])
+    kinds={n:v["type"] for n,v in p["boundaries"].items()}
+    patch=next(n for n,k in kinds.items() if k=="coupled")
+    foam.setup(fluid,p["fluidDensity"],p["kinematicViscosity"],p["boundaries"])
+    foam.command(bin_dir/"gmshToFoam",[p["fluidMesh"]],fluid,env)
+    poly=fluid/"constant/polyMesh"
+    boundary=foam.Boundary(poly,kinds)
+    sub=boundary.indices[patch]
+    mapping=make_map({i:boundary.points[i] for i in sub},nodes,tri,p["mappingToleranceM"])
+    require("Mesh OK." in foam.command(bin_dir/"checkMesh",[],fluid,env),"Initial fluid mesh quality check failed")
+    foam.enable_motion(fluid); foam.motion(fluid/"0/pointMotionU",boundary,{})
+    checksum={key:digest(p[key]) for key in ("fluidMesh","solidMesh")}
+    model={k:v for k,v in p.items() if k not in ("fluidMesh","solidMesh","steps","restart")}
+    signature=hashlib.sha256(json.dumps([checksum,model],sort_keys=True).encode()).hexdigest()
+    dt=p["dt"]; initial_step=0
+    prev_solid=None; prev_fluid=fluid/"0"
+    prev_u=[ZERO]*len(nodes); prev_f={}; records=[]
+    if "restart" in p:
+        old=p["restart"]; info=json.loads((old/"result.json").read_bytes())
+        require(info["signature"]==signature,"Restart case or mesh differs")
+        initial_step=info["endStep"]
+        require(type(initial_step) is int and initial_step>0,"Invalid restart step")
+        prev_solid=old/"solid"/str(initial_step)
+        prev_fluid=time_dir(old/"fluid",initial_step*dt,dt)
+        expected={old/"interface-load.json",*(prev_solid/name for name in
+                  ("model.mesh","state-model.txt","displacement.gf","velocity.gf","acceleration.gf")),
+                  *(f for f in prev_fluid.rglob("*") if f.is_file())}
+        require(set(info["restartFiles"])=={str(f.relative_to(old)) for f in expected},
+                "Restart manifest does not cover the complete accepted state")
+        for name,sha in info["restartFiles"].items():
+            file=(old/name).resolve(strict=True)
+            require(old in file.parents and digest(file)==sha,"Restart state digest mismatch")
+        prev_u=displacement(prev_solid/"displacement.gf",len(nodes))
+        prev_f={int(k):v for k,v in json.loads((old/"interface-load.json").read_bytes()).items()}
+        shutil.copytree(prev_fluid,fluid/prev_fluid.name)
+        prev_fluid=fluid/prev_fluid.name
+    iterations=0
+    for step in range(initial_step+1,initial_step+p["steps"]+1):
+        guess={i:ZERO for i in sub}; last_r=None; last_f=None; omega=p["relaxation"]
+        accepted=False
+        for iteration in range(1,p["maxIterations"]+1):
+            iterations+=1
+            with tempfile.TemporaryDirectory(dir=case,prefix="iterate-") as directory:
+                work=Path(directory); fcase=work/"fluid"; fcase.mkdir()
+                for src in (fluid/"constant",fluid/"system",prev_fluid):
+                    shutil.copytree(src,fcase/src.name)
+                foam.control(fcase,(step-1)*dt,step*dt,dt)
+                foam.motion(fcase/prev_fluid.name/"pointMotionU",boundary,{i:scale(x,1/dt) for i,x in guess.items()})
+                log=foam.command(bin_dir/"foamRun",[],fcase,env)
+                require(len(re.findall(r"(?m)^Time = \S+",log))==1,"OpenFOAM advanced an unexpected number of steps")
+                continuity=re.findall(r"time step continuity errors\s*:\s*sum local =\s*("+foam.NUMBER+r")",log)
+                require(continuity and abs(float(continuity[-1]))<=p["relativeTolerance"],"Fluid continuity did not converge")
+                residuals=re.findall(r"Solving for (Ux|Uy|Uz|p), Initial residual = ("+foam.NUMBER+
+                                     r"), Final residual = ("+foam.NUMBER+")",log)
+                last_linear={name:float(final_r) for name,_,final_r in residuals}
+                require(set(last_linear)=={"Ux","Uy","Uz","p"} and max(last_linear.values())<=p["relativeTolerance"],
+                        "Fluid momentum/pressure linear residual exceeds tolerance")
+                final=time_dir(fcase,step*dt,dt)
+                points=foam.mesh_points(final/"polyMesh/points") if (final/"polyMesh/points").exists() else (
+                    foam.mesh_points(prev_fluid/"polyMesh/points") if (prev_fluid/"polyMesh/points").exists() else boundary.points)
+                old_points=(foam.mesh_points(prev_fluid/"polyMesh/points") if (prev_fluid/"polyMesh/points").exists()
+                            else boundary.points)
+                error=max(math.dist(points[i],add(old_points[i],guess[i])) for i in sub)
+                require(error<=p["displacementToleranceM"]+1e-7*maximum(guess.values()),"ALE boundary motion differs from prescribed iterate")
+                nf=len(boundary.faces[patch])
+                pressure=foam.patch_field(final/"p",patch,"scalar",nf)
+                shear=foam.patch_field(final/"wallShearStress",patch,"vector",nf)
+                loads,_=forces(boundary.faces[patch],points,pressure,shear,p["fluidDensity"],mapping,prev_u)
+                nodal_file(work/"previous.forces",prev_f)
+                nodal_file(work/"increment.forces",{n:add(f,prev_f.get(n,ZERO),-1) for n,f in loads.items()})
+                text=base+"constant-nodal-load previous.forces\nnodal-load increment.forces\n"+f"step 0 0\nstep {dt} 1\n"
+                if prev_solid: text+=f'initial-state "{prev_solid}"\n'
+                (work/"step.case").write_text(text)
+                native(work/"step.case",work/"state","structural-dynamics")
+                new_u=displacement(work/"state/displacement.gf",len(nodes))
+                increment=[add(a,b,-1) for a,b in zip(new_u,prev_u,strict=True)]
+                target=interpolate(mapping,increment)
+                r={i:add(target[i],guess[i],-1) for i in sub}
+                err_u=maximum(r.values())
+                err_f=maximum(add(f,last_f[n],-1) for n,f in loads.items()) if last_f is not None else None
+                if (last_f is not None and err_u<=p["displacementToleranceM"]+p["relativeTolerance"]*maximum(target.values())
+                        and err_f<=p["forceToleranceN"]+p["relativeTolerance"]*maximum(loads.values())):
+                    _,metrics=forces(boundary.faces[patch],points,pressure,shear,p["fluidDensity"],mapping,increment)
+                    quality=foam.command(bin_dir/"checkMesh",["-latestTime"],fcase,env)
+                    require("Mesh OK." in quality,"Converged ALE mesh failed quality checks")
+                    shutil.copy2(fcase/"system/controlDict",fluid/"system/controlDict")
+                    shutil.copy2(fcase/"foamRun.log",work/"state/foamRun.log")
+                    shutil.copy2(fcase/"checkMesh.log",work/"state/checkMesh.log")
+                    prev_fluid=final.rename(fluid/final.name)
+                    prev_solid=(work/"state").rename(solid/str(step))
+                    prev_u,prev_f=new_u,loads
+                    records.append(dict(timeS=step*dt,iterations=iteration,kinematicErrorM=err_u,loadErrorN=err_f,
+                                        displacementM=maximum(target.values()),continuity=float(continuity[-1]),
+                                        fluidLinearResidual=max(last_linear.values()),**metrics))
+                    accepted=True
+                    break
+                if last_r is not None:
+                    diff=[add(r[i],last_r[i],-1) for i in sub]
+                    denom=sum(dot(v,v) for v in diff)
+                    if denom>0:
+                        omega=min(1.,max(.01,-omega*sum(dot(last_r[i],v) for i,v in zip(sub,diff,strict=True))/denom))
+                guess={i:add(guess[i],r[i],omega) for i in sub}
+                last_r,last_f=r,loads
+        require(accepted,f"FSI interface did not converge at step {step}")
+    (case/"coupling.json").write_text(json.dumps(records,indent=2,allow_nan=False)+"\n")
+    (case/"interface-load.json").write_text(json.dumps(prev_f,allow_nan=False)+"\n")
+    checkpoint=[case/"interface-load.json",*(prev_solid/name for name in
+                ("model.mesh","state-model.txt","displacement.gf","velocity.gf","acceleration.gf")),
+                *(f for f in prev_fluid.rglob("*") if f.is_file())]
+    return dict(solver="fluid-structure",fluid="OpenFOAM 13 incompressibleFluid ALE",solid="MFEM Newmark",
+                units="SI",converged=True,steps=p["steps"],endStep=initial_step+p["steps"],
+                interfaceIterations=iterations,signature=signature,
+                restartFiles={str(f.relative_to(case)):digest(f) for f in checkpoint},**records[-1])
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("case",type=Path); parser.add_argument("output",type=Path)
+    args=parser.parse_args()
+    installed=Path(__file__).resolve().parent.parent/"openfoam/bin"
+    bin_dir=Path(os.environ.get("PANAI_OPENFOAM_BIN") or (installed if installed.is_dir() else "@PANAI_OPENFOAM_BIN@"))
+    env=runtime(bin_dir); bin_dir=bin_dir.resolve()
+    p=configuration(args.case.resolve(strict=True)); dest=args.output.absolute()
+    require(not os.path.lexists(dest),"Result directory already exists")
+    with tempfile.TemporaryDirectory(dir=dest.parent,prefix=".panai-fsi-") as tmp:
+        job=Path(tmp)/"job"; job.mkdir()
+        result=solve(p,job,bin_dir,env)
+        text=json.dumps(result,allow_nan=False); (job/"result.json").write_text(text+"\n")
+        libc=ctypes.CDLL(None,use_errno=True)
+        if libc.renameat2(-100,os.fsencode(job),-100,os.fsencode(dest),1)!=0:
+            number=ctypes.get_errno(); raise OSError(number,os.strerror(number))
+        print(text)
+
+
+if __name__=="__main__":
+    try:
+        main()
+    except (OSError,ValueError,KeyError,TypeError,IndexError,RuntimeError,subprocess.SubprocessError) as error:
+        print(error,file=sys.stderr); sys.exit(65)

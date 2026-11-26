@@ -1,0 +1,256 @@
+#!@Python3_EXECUTABLE@
+"""PanAI project, workflow and asynchronous command service."""
+from __future__ import annotations
+import argparse, base64, hashlib, json, mimetypes, os, queue, signal
+import subprocess, threading, time, uuid
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+VERSION = "@PROJECT_VERSION@"
+WEB_ROOT = Path(__file__).resolve().parent / "web"
+TERMINAL = {"succeeded", "failed", "cancelled", "blocked"}
+CONTINUUM_MODES = {"nonlinear", "contact", "structural-dynamics", "fatigue", "fracture", "multiphysics"}
+SOLVERS = {
+    "linear-elasticity": ("elasticity", "production"),
+    "casting-thermal": ("casting-thermal", "production"),
+    "rigid-body-dynamics": ("simulate", "production"),
+    **{mode: ("advanced-cae", "experimental") for mode in sorted(CONTINUUM_MODES)},
+    "fluid-structure": ("fluid-structure", "experimental"), "casting-optimization": ("casting-optimize", "experimental"),
+}
+
+def atomic_json(path: Path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+def safe_id(value: str) -> str:
+    if not value or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in value):
+        raise ValueError("identifier must contain only letters, digits, '-' or '_'")
+    return value
+
+@dataclass
+class EventHub:
+    clients: list[queue.Queue]
+    lock: threading.Lock
+    def publish(self, event):
+        event["timestamp"] = time.time()
+        with self.lock:
+            for client in tuple(self.clients):
+                try: client.put_nowait(event)
+                except queue.Full: pass
+    def subscribe(self):
+        q = queue.Queue(maxsize=128)
+        with self.lock: self.clients.append(q)
+        return q
+    def unsubscribe(self, q):
+        with self.lock:
+            if q in self.clients: self.clients.remove(q)
+
+class Store:
+    def __init__(self, root: Path, engine: Path):
+        self.root, self.engine = root.resolve(), engine.resolve()
+        self.projects = self.root / "projects"; self.jobs = self.root / "jobs"
+        self.projects.mkdir(parents=True, exist_ok=True); self.jobs.mkdir(exist_ok=True)
+        self.hub = EventHub([], threading.Lock()); self.processes = {}; self.cancelled = set(); self.lock = threading.RLock()
+        self.commands = self._commands(); self._recover()
+    def _commands(self):
+        result = subprocess.run([self.engine, "commands"], capture_output=True, text=True, timeout=15)
+        if result.returncode: raise RuntimeError(result.stderr.strip() or "could not query engine commands")
+        return json.loads(result.stdout)
+    def _recover(self):
+        for path in self.jobs.glob("*.json"):
+            job = json.loads(path.read_text(encoding="utf-8"))
+            if job["state"] in {"queued", "running", "cancelling"}:
+                job["state"] = "failed"; job["error"] = "service restarted while job was active"
+                job["finishedAt"] = time.time(); atomic_json(path, job)
+    def path(self, job_id): return self.jobs / f"{safe_id(job_id)}.json"
+    def get(self, job_id):
+        path = self.path(job_id)
+        if not path.is_file(): raise FileNotFoundError(job_id)
+        return json.loads(path.read_text(encoding="utf-8"))
+    def list_jobs(self):
+        return sorted((json.loads(p.read_text(encoding="utf-8")) for p in self.jobs.glob("*.json")),
+                      key=lambda x: x["createdAt"], reverse=True)
+    def save(self, job):
+        atomic_json(self.path(job["id"]), job); self.hub.publish({"type":"job", "job":job})
+    def project_path(self, project_id): return self.projects / safe_id(project_id)
+    def list_projects(self):
+        return [json.loads(p.read_text(encoding="utf-8")) for p in self.projects.glob("*/project.json")]
+    def create_project(self, body):
+        project_id = safe_id(body.get("id") or uuid.uuid4().hex[:12]); path = self.project_path(project_id)
+        if path.exists(): raise FileExistsError(project_id)
+        project = {"id":project_id, "name":str(body.get("name") or project_id), "createdAt":time.time()}
+        path.mkdir(); (path / "artifacts").mkdir(); atomic_json(path / "project.json", project)
+        return project
+    def model_tree(self, project_id):
+        root = self.project_path(project_id) / "artifacts"
+        if not root.is_dir(): raise FileNotFoundError(project_id)
+        return [{"name":p.name, "path":str(p.relative_to(root)), "size":p.stat().st_size,
+                 "modifiedAt":p.stat().st_mtime} for p in sorted(root.rglob("*")) if p.is_file()]
+    def submit(self, body, retry_of=None):
+        project_id = safe_id(body["projectId"]); self.project_path(project_id).resolve(strict=True)
+        nodes = body.get("nodes")
+        if not isinstance(nodes, list) or not nodes: raise ValueError("nodes must be a non-empty array")
+        ids = {safe_id(str(n.get("id", ""))) for n in nodes}
+        if len(ids) != len(nodes): raise ValueError("node ids must be unique")
+        for node in nodes:
+            deps = node.get("dependsOn", [])
+            if not isinstance(deps, list) or any(d not in ids for d in deps): raise ValueError("invalid dependency")
+            command = node.get("command")
+            solver = node.get("solver")
+            if solver:
+                if solver not in SOLVERS: raise ValueError("unknown solver")
+                if command is not None and command != SOLVERS[solver][0]:
+                    raise ValueError("command does not match the selected solver")
+                command = SOLVERS[solver][0]
+                if not command: raise ValueError(f"solver adapter is not installed: {solver}")
+                node["command"] = command
+            if command not in self.commands: raise ValueError(f"command is not available: {command}")
+        self._topological(nodes)
+        job_id = uuid.uuid4().hex
+        job = {"id":job_id, "projectId":project_id, "name":str(body.get("name") or "Workflow"),
+               "state":"queued", "progress":0, "createdAt":time.time(), "startedAt":None,
+               "finishedAt":None, "retryOf":retry_of, "nodes":[dict(n, state="queued", exitCode=None,
+               startedAt=None, finishedAt=None, stdout="", stderr="") for n in nodes]}
+        self.save(job); threading.Thread(target=self._run, args=(job_id,), daemon=True).start(); return job
+    def _topological(self, nodes):
+        deps = {n["id"]:set(n.get("dependsOn", [])) for n in nodes}; done=set()
+        while len(done)<len(nodes):
+            ready={k for k,v in deps.items() if k not in done and v <= done}
+            if not ready: raise ValueError("workflow contains a dependency cycle")
+            done |= ready
+    def _run(self, job_id):
+        job=self.get(job_id); job["state"]="running"; job["startedAt"]=time.time(); self.save(job)
+        while True:
+            pending=[n for n in job["nodes"] if n["state"]=="queued"]
+            if not pending: break
+            states={n["id"]:n["state"] for n in job["nodes"]}; progressed=False
+            for node in pending:
+                deps=[states[d] for d in node.get("dependsOn", [])]
+                if any(s in {"failed","cancelled","blocked"} for s in deps):
+                    node["state"]="blocked"; node["finishedAt"]=time.time(); progressed=True; continue
+                if not all(s=="succeeded" for s in deps): continue
+                progressed=True; self._run_node(job, node)
+                if job["id"] in self.cancelled: job["state"]="cancelling"; break
+            completed=sum(n["state"] in TERMINAL for n in job["nodes"])
+            job["progress"]=round(100*completed/len(job["nodes"])); self.save(job)
+            if job["state"]=="cancelling" or not progressed: break
+        if job["state"]=="cancelling":
+            for n in job["nodes"]:
+                if n["state"]=="queued": n["state"]="cancelled"; n["finishedAt"]=time.time()
+            job["state"]="cancelled"
+        elif any(n["state"]=="failed" for n in job["nodes"]): job["state"]="failed"
+        elif all(n["state"]=="succeeded" for n in job["nodes"]): job["state"]="succeeded"
+        else: job["state"]="blocked"
+        job["progress"]=100; job["finishedAt"]=time.time(); self.save(job); self.cancelled.discard(job_id)
+    def _run_node(self, job, node):
+        node["state"]="running"; node["startedAt"]=time.time(); self.save(job)
+        work=self.project_path(job["projectId"]); args=node.get("args", [])
+        if not isinstance(args,list) or not all(isinstance(x,str) for x in args):
+            node["state"]="failed"; node["stderr"]="args must be strings"; return
+        prefix = [node["solver"]] if node.get("solver") in CONTINUUM_MODES else []
+        process=subprocess.Popen([self.engine,node["command"],*prefix,*args], cwd=work, text=True,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        with self.lock: self.processes[job["id"]]=process
+        stdout,stderr=process.communicate();
+        with self.lock: self.processes.pop(job["id"],None)
+        node["stdout"],node["stderr"]=stdout[-65536:],stderr[-65536:]
+        node["exitCode"]=process.returncode; node["finishedAt"]=time.time()
+        node["state"]="succeeded" if process.returncode==0 else ("cancelled" if job["id"] in self.cancelled else "failed")
+    def cancel(self, job_id):
+        job=self.get(job_id)
+        if job["state"] in TERMINAL: return job
+        job["state"]="cancelling"; self.cancelled.add(job_id); self.save(job)
+        with self.lock: process=self.processes.get(job_id)
+        if process: os.killpg(process.pid, signal.SIGTERM)
+        return job
+    def retry(self, job_id):
+        old=self.get(job_id)
+        return self.submit({"projectId":old["projectId"],"name":old["name"],
+                            "nodes":[{k:v for k,v in n.items() if k in {"id","command","solver","args","dependsOn"}}
+                                     for n in old["nodes"]]}, old["id"])
+
+class Handler(BaseHTTPRequestHandler):
+    server_version="PanAIPlatform/"+VERSION
+    def json(self, status, value):
+        data=json.dumps(value, ensure_ascii=False).encode(); self.send_response(status)
+        self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(data)))
+        self.send_header("Cache-Control","no-store"); self.end_headers(); self.wfile.write(data)
+    def body(self):
+        size=int(self.headers.get("Content-Length","0"));
+        if size>1024*1024: raise ValueError("request body is too large")
+        return json.loads(self.rfile.read(size) or b"{}")
+    @property
+    def store(self): return self.server.store
+    def do_GET(self):
+        try:
+            path=unquote(urlparse(self.path).path); parts=path.strip("/").split("/")
+            if path=="/api/v1/capabilities": return self.json(200,{"version":VERSION,"commands":self.store.commands,
+                "transports":["rest","websocket"],"solvers":[{"id":k,"command":v[0],"maturity":v[1],
+                "available":bool(v[0] and v[0] in self.store.commands)} for k,v in SOLVERS.items()]})
+            if path=="/api/v1/projects": return self.json(200,{"projects":self.store.list_projects()})
+            if len(parts)==5 and parts[:3]==["api","v1","projects"] and parts[4]=="tree":
+                return self.json(200,{"nodes":self.store.model_tree(parts[3])})
+            if len(parts)>=6 and parts[:3]==["api","v1","projects"] and parts[4]=="artifacts":
+                root=(self.store.project_path(parts[3])/"artifacts").resolve(strict=True)
+                target=(root/Path(*parts[5:])).resolve(strict=True)
+                if root not in target.parents or not target.is_file(): raise FileNotFoundError("artifact")
+                data=target.read_bytes(); self.send_response(200)
+                self.send_header("Content-Type",mimetypes.guess_type(target)[0] or "application/octet-stream")
+                self.send_header("Content-Disposition",f'attachment; filename="{target.name}"')
+                self.send_header("Content-Length",str(len(data))); self.end_headers(); return self.wfile.write(data)
+            if path=="/api/v1/jobs": return self.json(200,{"jobs":self.store.list_jobs()})
+            if len(parts)==4 and parts[:3]==["api","v1","jobs"]: return self.json(200,self.store.get(parts[3]))
+            if path=="/api/v1/events": return self.events()
+            if path=="/ws": return self.websocket()
+            return self.static(path)
+        except FileNotFoundError as e: self.json(404,{"error":f"not found: {e}"})
+        except (ValueError,RuntimeError) as e: self.json(400,{"error":str(e)})
+    def do_POST(self):
+        try:
+            path=urlparse(self.path).path; parts=path.strip("/").split("/")
+            if path=="/api/v1/projects": return self.json(201,self.store.create_project(self.body()))
+            if path=="/api/v1/jobs": return self.json(202,self.store.submit(self.body()))
+            if len(parts)==5 and parts[:3]==["api","v1","jobs"] and parts[4]=="cancel": return self.json(202,self.store.cancel(parts[3]))
+            if len(parts)==5 and parts[:3]==["api","v1","jobs"] and parts[4]=="retry": return self.json(202,self.store.retry(parts[3]))
+            self.json(404,{"error":"not found"})
+        except FileNotFoundError as e: self.json(404,{"error":f"not found: {e}"})
+        except (KeyError,ValueError,FileExistsError) as e: self.json(400,{"error":str(e)})
+    def events(self):
+        self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.send_header("Cache-Control","no-store"); self.end_headers()
+        q=self.store.hub.subscribe()
+        try:
+            while True:
+                event=q.get(timeout=25); self.wfile.write(b"data: "+json.dumps(event).encode()+b"\n\n"); self.wfile.flush()
+        except (BrokenPipeError,ConnectionResetError,queue.Empty): pass
+        finally: self.store.hub.unsubscribe(q)
+    def websocket(self):
+        key=self.headers.get("Sec-WebSocket-Key")
+        if self.headers.get("Upgrade","").lower()!="websocket" or not key: return self.json(426,{"error":"WebSocket upgrade required"})
+        accept=base64.b64encode(hashlib.sha1((key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+        self.send_response(101); self.send_header("Upgrade","websocket"); self.send_header("Connection","Upgrade"); self.send_header("Sec-WebSocket-Accept",accept); self.end_headers()
+        q=self.store.hub.subscribe()
+        try:
+            while True:
+                payload=json.dumps(q.get(timeout=25)).encode(); size=len(payload)
+                header=bytes([0x81,size]) if size<126 else bytes([0x81,126])+size.to_bytes(2,"big")
+                self.wfile.write(header+payload); self.wfile.flush()
+        except (BrokenPipeError,ConnectionResetError,queue.Empty): pass
+        finally: self.store.hub.unsubscribe(q)
+    def static(self,path):
+        relative="index.html" if path=="/" else path.lstrip("/"); target=(WEB_ROOT/relative).resolve()
+        if WEB_ROOT not in target.parents or not target.is_file(): return self.json(404,{"error":"not found"})
+        data=target.read_bytes(); self.send_response(200); self.send_header("Content-Type",mimetypes.guess_type(target)[0] or "application/octet-stream"); self.send_header("Content-Length",str(len(data))); self.end_headers(); self.wfile.write(data)
+    def log_message(self,fmt,*args): print("%s - %s"%(self.address_string(),fmt%args))
+
+def main():
+    p=argparse.ArgumentParser(); p.add_argument("--host",default="127.0.0.1"); p.add_argument("--port",type=int,default=8077)
+    adjacent = Path(__file__).resolve().with_name("panai-physical-world-engine")
+    engine = adjacent if adjacent.is_file() else adjacent.parent.parent/adjacent.name
+    p.add_argument("--data",type=Path,default=Path.cwd()/".panai-platform"); p.add_argument("--engine",type=Path,default=engine)
+    a=p.parse_args(); server=ThreadingHTTPServer((a.host,a.port),Handler); server.store=Store(a.data,a.engine)
+    print(f"PanAI workbench: http://{a.host}:{server.server_port}"); server.serve_forever()
+if __name__=="__main__": main()

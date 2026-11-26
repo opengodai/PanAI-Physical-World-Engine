@@ -1,0 +1,150 @@
+#!@Python3_EXECUTABLE@
+"""Solve and rank discrete runner designs with OCCT, Gmsh, OpenFOAM and MFEM."""
+import argparse
+import copy
+import hashlib
+import itertools
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from casting_artifacts import publish, sha, write_json
+from panai_foam_runtime import runtime
+
+
+def check(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def number(value):
+    check(type(value) in (int,float) and math.isfinite(value),"Expected a finite engineering parameter")
+    return value
+
+
+def network(spec):
+    nodes=spec["junctionsMm"]
+    sizes=spec["diametersMm"]
+    check(nodes and sizes,"Missing junctions or diameter groups")
+    for name in [*nodes,*sizes]:
+        check(re.fullmatch(r"[A-Za-z0-9_-]{1,64}",name),"Invalid design label")
+    for pt in nodes.values():
+        check(len(pt)==3 and all(math.isfinite(number(x)) for x in pt),"Invalid junction in mm")
+    for choices in sizes.values():
+        check(isinstance(choices,list) and choices and all(number(x)>0 for x in choices)
+              and len(set(choices))==len(choices),"Invalid discrete diameter set")
+    count=math.prod(map(len,sizes.values()))
+    budget=spec.get("maxCandidates",32)
+    check(type(budget) is int and 1<=count<=budget,"Design space exceeds the case evaluation budget")
+    reached=set(spec["castingJunctions"]); remaining=list(spec["segments"])
+    check(reached and reached<=set(nodes) and remaining,"Missing network root or segments")
+    ordered=[]; used=set()
+    for edge in remaining:
+        check(set(edge)=={"from","to","group","kind"} and edge["kind"] in ("gate","riser")
+              and edge["from"] in nodes and edge["to"] in nodes and edge["group"] in sizes,
+              "Invalid runner segment")
+        pair=frozenset((edge["from"],edge["to"]))
+        check(len(pair)==2 and pair not in used and math.dist(nodes[edge["from"]],nodes[edge["to"]])>0,
+              "Repeated or zero-length segment")
+        used.add(pair)
+    while remaining:
+        next_edge=next((e for e in remaining if e["from"] in reached or e["to"] in reached),None)
+        check(next_edge is not None,"Disconnected feed network")
+        ordered.append(next_edge); reached.update((next_edge["from"],next_edge["to"])); remaining.remove(next_edge)
+    check({n for edge in used for n in edge}==set(nodes) and {e["group"] for e in ordered}==set(sizes),
+          "Unused junction or diameter group")
+    return ordered
+
+
+def metrics(receipt):
+    geometry,fill,thermal=receipt["geometry"],receipt["filling"],receipt["cooling"]
+    feed=geometry["metalVolumeMm3"]-(geometry["grossCastingVolumeMm3"]-geometry["coreVolumeMm3"])
+    result={"feedVolumeMm3":feed,"unfilledFraction":1-fill["filledFraction"],"liquidFraction":thermal["liquidFraction"]}
+    if "niyamaFlaggedVolumeFraction" in thermal:
+        result["niyamaFlaggedFraction"]=thermal["niyamaFlaggedVolumeFraction"]
+    for key,x in result.items():
+        number(x)
+        check(x>=-1e-6 and (key=="feedVolumeMm3" or x<=1.00001),"Invalid physical optimization metric "+key)
+    return result
+
+
+def optimize(path, target):
+    raw=path.read_bytes(); spec=json.loads(raw)
+    check(spec["schema"]=="panai.casting.design-space.v1","Unknown optimization schema")
+    edges=network(spec)
+    objective=spec["minimize"]; limits=spec["upperBounds"]
+    allowed={"feedVolumeMm3","unfilledFraction","liquidFraction","niyamaFlaggedFraction"}
+    check(objective in allowed and isinstance(limits,dict) and limits.keys()<=allowed,"Invalid objective or constraints")
+    for key,x in limits.items():
+        check(number(x)>=0 and (key=="feedVolumeMm3" or x<=1),"Invalid constraint")
+    study=(path.parent/spec["study"]).resolve(strict=True); raw_study=study.read_bytes(); baseline=json.loads(raw_study)
+    check("processDesign" not in baseline,"Provide explicit inlet and vent planes for a runner network")
+    # The executable toolchain belongs to the operator, not the design variables.
+    installed=Path(__file__).resolve().parent.parent/"openfoam/bin"
+    bin_dir=os.environ.get("PANAI_OPENFOAM_BIN") or (installed if installed.is_dir() else "@PANAI_OPENFOAM_BIN@")
+    check(bin_dir and (Path(bin_dir)/"foamRun").is_file(),"Set PANAI_OPENFOAM_BIN to the installed runtime")
+    baseline["fill"]["foamBin"]=str(Path(bin_dir).resolve())
+    environment=runtime(bin_dir)
+    dims=spec["diametersMm"]; groups=sorted(dims)
+    check(not os.path.lexists(target),"Result directory already exists")
+    with tempfile.TemporaryDirectory(prefix=".panai-optimize-",dir=target.parent) as temp:
+        work=Path(temp)/"designs";work.mkdir()
+        (work/"design-space.json").write_bytes(raw)
+        inputs=work/"inputs"; inputs.mkdir()
+        (inputs/"original-study.json").write_bytes(raw_study)
+        def snapshot(relative,label):
+            origin=(study.parent/relative).resolve(strict=True)
+            dest=inputs/(label+origin.suffix.lower())
+            shutil.copyfile(origin,dest)
+            check(sha(origin)==sha(dest),"Input changed while making the design snapshot")
+            return str(dest.relative_to(work))
+        baseline["casting"]=snapshot(baseline["casting"],"gross")
+        for i,item in enumerate(baseline.get("components",[])):
+            if "path" in item: item["path"]=snapshot(item["path"],f"component-{i}")
+        if "porosityCurve" in baseline["cooling"]:
+            baseline["cooling"]["porosityCurve"]=snapshot(baseline["cooling"]["porosityCurve"],"calibration")
+        records=[]; best=None
+        for index,values in enumerate(itertools.product(*(sorted(dims[k]) for k in groups))):
+            design=dict(zip(groups,values,strict=True)); plan=copy.deepcopy(baseline)
+            for edge in edges:
+                start=spec["junctionsMm"][edge["from"]]; end=spec["junctionsMm"][edge["to"]]
+                length=math.dist(start,end); axis=[(b-a)/length for a,b in zip(start,end,strict=True)]
+                plan.setdefault("components",[]).append(dict(kind=edge["kind"],cylinder=dict(
+                    originMm=start,axis=axis,lengthMm=length,diameterMm=design[edge["group"]])))
+            name=f"candidate-{index:04d}"
+            deck=work/(name+".json"); write_json(deck,plan)
+            result=subprocess.run([Path(__file__).with_name("panai-casting-study"),deck,work/name],
+                                  stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,timeout=1800,env=environment)
+            check(result.returncode==0,name+" failed qualification: "+result.stderr[-1200:])
+            receipt_path=work/name/"study.json"; receipt=json.loads(receipt_path.read_bytes())
+            for rel,expected in receipt["sha256"].items():
+                check(sha(work/name/rel)==expected,"Candidate field or CAD checksum changed")
+            score=metrics(receipt)
+            check({objective,*limits}<=score.keys(),"Requested objective lacks a measured solver field")
+            acceptable=all(score[k]<=v for k,v in limits.items())
+            record=dict(candidate=name,diametersMm=design,metrics=score,feasible=acceptable,studySha256=sha(receipt_path))
+            records.append(record)
+            if acceptable and (best is None or score[objective]<best["metrics"][objective]): best=record
+        check(best is not None,"No manufacturable candidate meets all constraints")
+        report=dict(solver="casting-optimization",search="exhaustive-discrete",objective=objective,
+                    upperBounds=limits,evaluated=len(records),winner=best,candidates=records,
+                    designSpaceSha256=hashlib.sha256(raw).hexdigest(),baseStudySha256=hashlib.sha256(raw_study).hexdigest(),
+                    inputSha256={str(f.relative_to(work)):sha(f) for f in sorted(inputs.iterdir())})
+        write_json(work/"result.json",report); publish(work,target)
+        return report
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("case",type=Path); parser.add_argument("output",type=Path)
+    args=parser.parse_args()
+    try:
+        print(json.dumps(optimize(args.case.resolve(strict=True),args.output.absolute()),allow_nan=False))
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
+        print(error,file=sys.stderr); sys.exit(65)

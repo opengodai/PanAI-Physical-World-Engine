@@ -64,6 +64,9 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 | AR／MR／VR | `PANAI_BUILD_XR=ON`、`PANAI_THREE_ROOT` 指向 BIM 同版 [Three.js 0.186.1](https://github.com/mrdoob/three.js)。`build/xr/viewer/` 可通过 HTTPS 或本机回环服务打开自包含 GLB。支持桌面旋转、VR 会话和 AR 表面命中放置。沉浸显示及空间定位取决于设备支持的 WebXR 模式。 |
 | 机器人及物理 AI | `simulate --joint` 按精确 Prim 路径驱动仿真关节。轨迹记录每步的时间、命令、观测位置和速度，角轴为度，线性轴为场景长度单位。实机控制器、传感器标定、多关节规划和训练部署另行接入。 |
 | 浏览器 SDK | `sdk/browser` 提供零运行时依赖的 TypeScript／JavaScript 客户端。BIM 登录会话下可查引擎能力、执行网格布尔并回读结果。`measuredCastingPorosity` 可直接计算经检验的孔隙体积分数。用 `npm ci && npm run build && npm test && npm pack` 生成安装包。 |
+| 项目工作台 | `PANAI_BUILD_PLATFORM=ON`（默认）安装统一项目、DAG 工作流和异步作业服务。`serve --data DIR` 启动项目浏览器、模型树、参数面板、任务队列、结果对比、时间轴和工作流编辑器。REST `/api/v1` 覆盖全部已配置命令，`/ws` 推送进度、取消和重试状态。 |
+
+Linux 启用 MFEM 4.10 后，`advanced-cae` 提供有限变形、J2 塑性、单侧接触与摩擦、结构动力、疲劳、相场断裂和双向热弹耦合。指定 OpenFOAM Foundation 13 的 `PANAI_OPENFOAM_BIN` 可启用 `fluid-structure` 双向移动网格流固联算。完整铸造构建另有 `casting-optimize`，逐个评估分支浇道候选。工作台和 SDK 可按求解器名称提交作业。[工况格式、单位和运行示例](cae/advanced/README.md) · [数值验收记录](verification/advanced-cae.md)
 
 ## 调用示例
 
