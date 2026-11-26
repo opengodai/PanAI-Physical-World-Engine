@@ -144,6 +144,28 @@ HDL 作业需要新建运行目录。引擎在其中保留 `compile.log`、`simu
 
 ## 验收
 
+### v0.3.0 求解器与工作台
+
+以下图片取自 v0.3.0 的本地发行构建、浏览器实跑和求解输出。该配置通过 21 项 CTest 和 3 项浏览器 SDK 测试。[数值验收记录](verification/advanced-cae.md)
+
+![浏览器工作台显示已成功的 Neo-Hookean 拉伸任务及位移、应力和迭代文件](docs/images/v030-cae-workbench.png)
+
+在 Chrome 中提交轴向拉伸任务，等待任务成功后通过 HTTP 回读结果。自由端位移为 25.000 mm，与解析值一致。
+
+![Neo-Hookean 杆的参考与变形后截面、轴向位移以及各载荷步的应变能](docs/images/v030-nonlinear-benchmark.png)
+
+图中色带按有限元节点结果线性插值。四个加载步的最大相对残差为 9.36e-12，应变能取自求解器迭代日志。
+
+![OpenFOAM 与 MFEM 流固耦合首步中，流向网格加密前后的界面位移和壁面压力](docs/images/v030-fsi-refinement.png)
+
+流向从 4 个单元加密到 16 个单元后，界面位移和平均壁压相对一维对照值的误差均降至约 0.86%。
+
+![Y 形浇道两个分支直径候选的附加体积和短时充型率](docs/images/v030-casting-optimization.png)
+
+两个候选均完成 CAD、网格、充型与冷却计算。在短时充型基准的给定约束下，2.5 mm 分支的附加体积最小，为 87.660 mm³。
+
+### 历史验收图版
+
 以下截图和图表来自 [v0.2.2 全平台离线发布](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.2.2) 使用的样例或验收数据。
 
 ### 全平台离线验收
@@ -200,7 +222,7 @@ A、B 炉均完成 1.3 秒充型及后续凝固，最终充型率分别为 99.46
 
 ![KiCad 板体 STEP 经精确 CAD 后端重新读取](docs/images/kicad-step-readback.png)
 
-KiCad 导出的板体 STEP 回读为一个实体，体积为 304 mm³。
+KiCad 导出的板体 STEP 回读为一个实体，体积为 304 mm³。图中俯视和侧视轮廓取自重开后的实际模型。
 
 ![C++ SDK 生成的 200 × 300 × 3000 mm 原生 IFC 柱](docs/images/cpp-sdk-ifc-column.png)
 
@@ -228,6 +250,6 @@ KiCad 导出的板体 STEP 回读为一个实体，体积为 304 mm³。
 
 ![KiCad 网表、规则检查和 Verilator 仿真回执](docs/images/kicad-verilator-evidence.png)
 
-0.2.0 的铸造、PDM、EDA、Git、HDL 和 SDK 读回见[当前验收记录](verification/0.2.0.md)。原生几何、S2 双卡和实拍重建的上一版证据见[历史验收记录](verification/2026-11-25.md)。
+0.2.0 的铸造、PDM、EDA、Git、HDL 和 SDK 读回见 [0.2.0 验收记录](verification/0.2.0.md)。原生几何、S2 双卡和实拍重建见[历史验收记录](verification/2026-11-25.md)。
 
 `ctest --test-dir build --output-on-failure` 执行该配置的回归测试。指定 `PANAI_TEST_OPEN3D_CUDA=ON`、`PANAI_TEST_FEM_CUDA=ON` 可启用真卡测试。`PANAI_COLMAP_TEST_IMAGES` 接受有重叠的真实照片目录，测试稀疏与稠密输出、文件重开及已知项目变换恢复。`PANAI_PLAYWRIGHT_MODULE` 与 `PANAI_CHROMIUM_EXECUTABLE` 启用实际浏览器 GLB 加载测试。工程现场应用分别验收控制点精度、分析工况、设备配置和执行成果。
