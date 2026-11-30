@@ -18,6 +18,19 @@ Linux 下，`commands` 列出该配置实际生成并可执行的工具。`panai
 
 `cmake --install build --component EngineSDK --prefix /path/to/prefix` 安装 C++ 静态库、头文件和 CMake 包。应用通过 `find_package(PanAIPhysicalWorldEngine CONFIG REQUIRED)` 导入并链接 `PanAI::PhysicalWorldEngine`。如果该库启用了 Manifold 或 CUDA，应用的 CMake 环境须能找到对应开发包。按需指定 `COMPONENTS ExactCAD IfcDocument UsdAssembly UsdBrep`，即可链接同名的 `PanAI::` 目标。相应上游开发包也须可发现。[独立 C++ 调用示例](examples/cpp-sdk)
 
+### 自动提交完整场景
+
+本地工作台提供 `POST /api/v1/scenarios`。请求体可直接使用仓库中的 `{world, workflow}` 场景，例如[船舶到港与潮浪准入](physical-ai/marine-coastal-berth-example.json)或[菌房与屋面光伏](physical-ai/mushroom-room-solar-grid-example.json)。提交时指定 `Idempotency-Key`。服务为这次运行创建独立项目，先检查世界和工作流，再发布世界版本并排队执行。响应给出 `projectId`、`worldRevision` 和作业 `id`。
+
+AI 客户端应为每次预期运行保存一个请求键。连接中断后用原键重新提交相同场景，即可取回已有作业；同一键对应不同内容时服务返回 HTTP 409。运行记录已进入终态时，重复提交仍返回原结果。服务在运行中重启时，现有恢复机制将中断作业标为失败，原作业记录可供后续诊断。
+
+```ts
+const job = await client.submitScenario(scenario, runKey)
+const result = await client.waitForJob(job.id, { timeoutMs: 3_600_000 })
+```
+
+客户端可以按作业 ID 随时重新读取状态。等待超时或取消等待只结束当前观察，取消作业使用现有的 `cancel` 接口。
+
 ## 全平台发布包
 
 全量构建安装 `EngineRuntime` 和 `EngineSDK` 后，分别把当前提交 SHA 写入安装根下的 `share/panai/SOURCE-COMMIT`。从同一提交构建浏览器 SDK，并在包内 `package.json` 记录 `gitHead`。用 `scripts/package-platform.py REPO RUNTIME CPP_SDK BROWSER_TGZ OUTPUT --label VERSION` 生成全平台 Linux x86_64 程序包、两个 SDK、源码和校验清单。可用 `--casting-runtime` 携带独立铸造运行包。打包器要求全量 CLI、CUDA 铸造插件和 XR 查看器均已安装。

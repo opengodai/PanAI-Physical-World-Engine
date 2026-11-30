@@ -1168,6 +1168,11 @@ export interface HarvestResultTransfer {
 export type WorkflowNodeSpec = WorkflowNode |
   (Omit<WorkflowNode, 'command' | 'solver'> & { readonly solver: SolverId; readonly command?: never })
 
+export interface WorldScenario {
+  readonly world: ProjectWorld
+  readonly workflow: { readonly name?: string; readonly nodes: readonly WorkflowNodeSpec[] }
+}
+
 export interface ResultBindingReceipt {
   readonly fromNode: string
   readonly sha256: string
@@ -1188,6 +1193,7 @@ export interface WorkflowJob {
   readonly createdAt: number
   readonly retryOf?: string | null
   readonly worldRevision?: string | null
+  readonly scenario?: { readonly keySha256: string; readonly requestSha256: string }
   readonly nodes: readonly (WorkflowNode & {
     readonly state: JobState
     readonly exitCode: number | null
@@ -1395,6 +1401,43 @@ export class PanAIPlatformClient {
   }
   jobs(options: { signal?: AbortSignal } = {}): Promise<{ jobs: readonly WorkflowJob[] }> {
     return this.request('/jobs', { signal: options.signal })
+  }
+  job(jobId: string, options: { signal?: AbortSignal } = {}): Promise<WorkflowJob> {
+    return this.request('/jobs/' + encodeURIComponent(jobId), { signal: options.signal })
+  }
+  /** Reuse the same key and scenario to recover the original job after a lost response. */
+  submitScenario(scenario: WorldScenario, idempotencyKey: string, options: { signal?: AbortSignal } = {}): Promise<WorkflowJob> {
+    return this.request('/scenarios', {
+      method: 'POST', signal: options.signal, headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(scenario),
+    })
+  }
+  /** Return the first terminal state, including failed, blocked, and cancelled jobs. */
+  async waitForJob(jobId: string, options: { timeoutMs?: number; pollMs?: number; signal?: AbortSignal } = {}): Promise<WorkflowJob> {
+    const { timeoutMs = 900_000, pollMs = 2_000 } = options
+    for (const value of [timeoutMs, pollMs]) {
+      if (!Number.isSafeInteger(value) || value < 1 || value > 2_147_483_647) {
+        throw new RangeError('Expected a positive timer duration in milliseconds')
+      }
+    }
+    const deadline = AbortSignal.timeout(timeoutMs)
+    const signal = options.signal ? AbortSignal.any([deadline, options.signal]) : deadline
+    while (true) {
+      const job = await this.job(jobId, { signal })
+      if (['succeeded', 'failed', 'blocked', 'cancelled'].includes(job.state)) return job
+      await new Promise<void>((resolve, reject) => {
+        signal.throwIfAborted()
+        const stop = () => {
+          clearTimeout(timer)
+          reject(signal.reason)
+        }
+        const timer = setTimeout(() => {
+          signal.removeEventListener('abort', stop)
+          resolve()
+        }, pollMs)
+        signal.addEventListener('abort', stop, { once: true })
+      })
+    }
   }
   world(projectId: string, options: { revision?: string; signal?: AbortSignal } = {}): Promise<WorldRevision> {
     const suffix = options.revision ? '/' + encodeURIComponent(options.revision) : ''

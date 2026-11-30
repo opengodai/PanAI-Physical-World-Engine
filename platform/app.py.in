@@ -2,7 +2,7 @@
 """PanAI project, workflow and asynchronous command service."""
 from __future__ import annotations
 import argparse, base64, hashlib, json, math, mimetypes, os, queue, re, signal
-import subprocess, sys, threading, time, uuid
+import subprocess, sys, tempfile, threading, time, uuid
 from copy import deepcopy
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1160,6 +1160,53 @@ class Store:
         project = {"id":project_id, "name":str(body.get("name") or project_id), "createdAt":time.time()}
         path.mkdir(); (path / "artifacts").mkdir(); atomic_json(path / "project.json", project)
         return project
+
+    def submit_scenario(self, body, key):
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
+            raise ValueError("Provide an Idempotency-Key of 1 to 128 letters, digits, dots, underscores or hyphens")
+        checked(body, ("world", "workflow"))
+        workflow = checked(body["workflow"], ("nodes",), ("name",))
+        name = workflow.get("name", "Scenario")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 256:
+            raise ValueError("Scenario name must contain 1 to 256 characters")
+        request_bytes = json.dumps(body, ensure_ascii=False, allow_nan=False, sort_keys=True,
+                                   separators=(",", ":")).encode("utf-8")
+        request_sha = hashlib.sha256(request_bytes).hexdigest()
+        key_sha = hashlib.sha256(key.encode("ascii")).hexdigest()
+        project_id = "scenario-" + key_sha[:32]
+        job_id = uuid.uuid5(uuid.NAMESPACE_URL, "panai:scenario:" + key_sha).hex
+        path = self.project_path(project_id)
+        identity = {"keySha256": key_sha, "requestSha256": request_sha}
+
+        with self.lock:
+            if self.path(job_id).exists():
+                job = self.get(job_id)
+                if job["projectId"] != project_id or job.get("scenario") != identity:
+                    raise WorldConflict("This scenario key belongs to a different submission")
+                return job
+            if path.is_symlink():
+                raise WorldConflict("Scenario project path is already in use")
+            if path.exists():
+                # A crash between publishing the project and saving the queued job is recoverable.
+                metadata = json.loads((path / "project.json").read_bytes())
+                if metadata.get("scenario") != identity:
+                    raise WorldConflict("This scenario key belongs to a different project or submission")
+                world_revision = metadata["initialWorldRevision"]
+                job = self.prepare_job({**workflow, "projectId": project_id, "worldRevision": world_revision})
+            else:
+                with tempfile.TemporaryDirectory(dir=self.root, prefix=".scenario-") as stage:
+                    project = Path(stage) / project_id
+                    (project / "artifacts").mkdir(parents=True)
+                    metadata = {"id": project_id, "name": name, "createdAt": time.time(), "scenario": identity}
+                    atomic_json(project / "project.json", metadata)
+                    worlds = WorldStore(project)
+                    world_revision = worlds.update({"baseRevision": None, "world": body["world"]})["revision"]
+                    job = self.prepare_job({**workflow, "projectId": project_id, "worldRevision": world_revision},
+                                           worlds=worlds)
+                    atomic_json(project / "project.json", {**metadata, "initialWorldRevision": world_revision})
+                    project.rename(path)
+            job.update(id=job_id, scenario=identity)
+            return self.start_job(job)
     def model_tree(self, project_id):
         root = self.project_path(project_id) / "artifacts"
         if not root.is_dir(): raise FileNotFoundError(project_id)
@@ -1190,7 +1237,12 @@ class Store:
         return checkpoint, {**artifact, "fromJob": job_id}
 
     def submit(self, body, retry_of=None):
-        project_id = safe_id(body["projectId"]); self.project_path(project_id).resolve(strict=True)
+        return self.start_job(self.prepare_job(body, retry_of))
+
+    def prepare_job(self, body, retry_of=None, *, worlds=None):
+        project_id = safe_id(body["projectId"])
+        if worlds is None:
+            self.project_path(project_id).resolve(strict=True)
         nodes = body.get("nodes")
         if not isinstance(nodes, list) or not nodes: raise ValueError("nodes must be a non-empty array")
         if any(not isinstance(n, dict) or not isinstance(n.get("id"), str) for n in nodes):
@@ -1320,7 +1372,7 @@ class Store:
         asset_nodes = [node for node in nodes if any(key in node for key in
                        ("assetId", "observationsFrom", "assetBindings", "fieldProbe"))]
         if asset_nodes or selected_revision is not None:
-            state = self.world_for(project_id).read(selected_revision)
+            state = (worlds if worlds is not None else self.world_for(project_id)).read(selected_revision)
             if state["world"] is None:
                 raise ValueError("Create a project world before binding assets to jobs")
             selected_revision = state["revision"]
@@ -1366,7 +1418,16 @@ class Store:
                "finishedAt":None, "retryOf":retry_of, "worldRevision":selected_revision,
                "nodes":[dict(n, state="queued", exitCode=None,
                startedAt=None, finishedAt=None, stdout="", stderr="") for n in nodes]}
-        self.save(job); threading.Thread(target=self._run, args=(job_id,), daemon=True).start(); return job
+        return job
+
+    def start_job(self, job):
+        self.save(job)
+        try:
+            threading.Thread(target=self._run, args=(job["id"],), daemon=True).start()
+        except RuntimeError as error:
+            job.update(state="failed", finishedAt=time.time(), error=f"Worker could not start: {error}")
+            self.save(job)
+        return job
     def _topological(self, nodes):
         deps = {n["id"]:set(n.get("dependsOn", [])) for n in nodes}; done=set()
         while len(done)<len(nodes):
@@ -1686,11 +1747,15 @@ class Handler(BaseHTTPRequestHandler):
             path=urlparse(self.path).path; parts=path.strip("/").split("/")
             if path=="/api/v1/projects": return self.json(201,self.store.create_project(self.body()))
             if path=="/api/v1/jobs": return self.json(202,self.store.submit(self.body()))
+            if path=="/api/v1/scenarios":
+                job = self.store.submit_scenario(self.body(), self.headers.get("Idempotency-Key"))
+                return self.json(200 if job["state"] in TERMINAL else 202, job)
             if len(parts)==5 and parts[:3]==["api","v1","jobs"] and parts[4]=="cancel": return self.json(202,self.store.cancel(parts[3]))
             if len(parts)==5 and parts[:3]==["api","v1","jobs"] and parts[4]=="retry": return self.json(202,self.store.retry(parts[3]))
             self.json(404,{"error":"not found"})
+        except WorldConflict as e: self.json(409,{"error":str(e)})
         except FileNotFoundError as e: self.json(404,{"error":f"not found: {e}"})
-        except (KeyError,ValueError,FileExistsError) as e: self.json(400,{"error":str(e)})
+        except (KeyError,TypeError,ValueError,FileExistsError) as e: self.json(400,{"error":str(e)})
     def do_PUT(self):
         parts = unquote(urlparse(self.path).path).strip("/").split("/")
         if len(parts) != 5 or parts[:3] != ["api", "v1", "projects"] or parts[4] != "world":
