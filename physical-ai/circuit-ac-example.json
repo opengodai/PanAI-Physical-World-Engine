@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "circuitId": "rc-filter",
+  "groundNet": "0",
+  "acSweep": {"scale": "dec", "points": 20, "startHz": 1, "stopHz": 100000},
+  "probes": ["input", "output"],
+  "elements": [
+    {"id": "V1", "kind": "V", "positive": "input", "negative": "0", "valueSI": 0, "acMagnitude": 1},
+    {"id": "R1", "kind": "R", "positive": "input", "negative": "output", "valueSI": 1000},
+    {"id": "C1", "kind": "C", "positive": "output", "negative": "0", "valueSI": 0.000001}
+  ]
+}

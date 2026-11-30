@@ -1,23 +1,42 @@
 #!@Python3_EXECUTABLE@
 """PanAI project, workflow and asynchronous command service."""
 from __future__ import annotations
-import argparse, base64, hashlib, json, mimetypes, os, queue, signal
-import subprocess, threading, time, uuid
+import argparse, base64, hashlib, json, math, mimetypes, os, queue, re, signal
+import subprocess, sys, threading, time, uuid
+from copy import deepcopy
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
+from panai_world_store import WorldConflict, WorldStore, bind_asset, checked, identifier, revision_id
+from panai_result_transfer import RESULT_ADAPTERS, resolve_spacecraft_shared_bus
 
 VERSION = "@PROJECT_VERSION@"
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 TERMINAL = {"succeeded", "failed", "cancelled", "blocked"}
-CONTINUUM_MODES = {"nonlinear", "contact", "structural-dynamics", "fatigue", "fracture", "multiphysics"}
+CONTINUUM_MODES = {"nonlinear", "contact", "structural-dynamics", "fatigue", "fracture", "multiphysics", "thermal-load"}
+PHYSICAL_AI = json.loads(Path(__file__).with_name("physical_ai_backends.json").read_bytes())
+SPECIES = json.loads(Path(__file__).with_name("physical_ai_species.json").read_bytes())
+PHYSICAL_AI_MODES = set(PHYSICAL_AI)
+FIELD_SAMPLES = {"samples": {"schema": "panai.field-samples.v1", "file": "field-samples.json"}}
+CASTING_CURVE_SCHEMA = "panai.casting-liquid-mass-curve.v1"
+CASTING_TEMPERATURE_SCHEMA = "panai.casting-temperature-field.v1"
+NATIVE_RESULT_PORTS = {"field-probe": FIELD_SAMPLES, "casting-thermal": {
+    "temperature": {"schema": CASTING_TEMPERATURE_SCHEMA, "file": "temperature.gf"}}}
+NATIVE_RESULT_ADAPTERS = {
+    "casting-thermal": {"calphad-liquid-curve": CASTING_CURVE_SCHEMA},
+    "thermal-load": {"casting-temperature-to-structure": CASTING_TEMPERATURE_SCHEMA},
+}
+NATIVE_CASTING_ASSETS = {"casting-thermal", "thermal-load"}
+CASTING_ASSET_KINDS = ("casting", "manufactured-part", "part")
 SOLVERS = {
     "linear-elasticity": ("elasticity", "production"),
     "casting-thermal": ("casting-thermal", "production"),
     "rigid-body-dynamics": ("simulate", "production"),
     **{mode: ("advanced-cae", "experimental") for mode in sorted(CONTINUUM_MODES)},
+    "field-probe": ("advanced-cae", "experimental"),
     "fluid-structure": ("fluid-structure", "experimental"), "casting-optimization": ("casting-optimize", "experimental"),
+    **{backend: ("physical-ai", "experimental") for backend in sorted(PHYSICAL_AI_MODES)},
 }
 
 def atomic_json(path: Path, value):
@@ -30,6 +49,1006 @@ def safe_id(value: str) -> str:
     if not value or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in value):
         raise ValueError("identifier must contain only letters, digits, '-' or '_'")
     return value
+
+
+def validate_field_probe(node, nodes):
+    if node.get("solver") != "field-probe" or node.get("args", []) != [] or any(
+            key in node for key in ("inputFrom", "assetId", "observationsFrom", "assetBindings", "resultFrom", "resultsFrom")):
+        raise ValueError("Use the field-probe solver with a fieldProbe binding and no other inputs")
+    binding = checked(node.get("fieldProbe"), ("fromNode", "field", "meshOrigin", "assetIds"), ("frameWindow",))
+    from_node = identifier(binding["fromNode"])
+    if from_node not in node.get("dependsOn", []):
+        raise ValueError("Field probe requires a continuum solver dependency")
+    source = nodes[from_node]
+    soft = source.get("solver") == "soft-indentation"
+    if soft:
+        identifier(source.get("assetId"))
+        if binding["field"] != "displacement":
+            raise ValueError("Soft indentation probes read the archived displacement field")
+        if "frameWindow" in binding:
+            window = checked(binding["frameWindow"], ("firstFrame", "frameCount"))
+            first, count = window["firstFrame"], window["frameCount"]
+            if (type(first) is not int or type(count) is not int or not 0 <= first <= 10000 or
+                    not 1 <= count <= 10001 or first + count > 10001):
+                raise ValueError("Specify a valid zero-based soft field frame window")
+    else:
+        if source.get("solver") not in CONTINUUM_MODES or "frameWindow" in binding:
+            raise ValueError("Field probe requires a continuum solver dependency; frame windows apply to soft indentation")
+        source_args = source.get("args")
+        if (not isinstance(source_args, list) or len(source_args) != 2 or
+                any(not isinstance(arg, str) for arg in source_args)):
+            raise ValueError("Field probe needs a continuum result directory")
+        path = Path(source_args[1])
+        if len(path.parts) < 2 or path.parts[0] != "artifacts" or ".." in path.parts or "\x00" in source_args[1]:
+            raise ValueError("Continuum results must be published below project artifacts")
+    field = binding["field"]
+    if not isinstance(field, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", field):
+        raise ValueError("Invalid continuum field name")
+    assets = binding["assetIds"]
+    maximum = 64 if soft else 1024
+    if not isinstance(assets, list) or not 1 <= len(assets) <= maximum or len(set(map(identifier, assets))) != len(assets):
+        raise ValueError(f"Select 1 to {maximum} distinct world asset IDs")
+    return soft
+
+
+def world_probe_points(binding, world):
+    frame = world["referenceFrame"]
+    if frame["type"] != "local-cartesian" or frame["origin"] != binding["meshOrigin"]:
+        raise ValueError("Field probe requires the same local metre origin as the mesh")
+    assets = {asset["id"]: asset for asset in world["assets"]}
+    points = []
+    for asset_id in binding["assetIds"]:
+        asset = assets.get(asset_id)
+        if asset is None or "position" not in asset:
+            raise ValueError(f"Field probe asset {asset_id} needs a saved world position")
+        points.append({"assetId": asset_id, "positionM": asset["position"]})
+    return points
+
+
+def artifact_digests(directory, filenames):
+    result = {}
+    for name in filenames:
+        path = (directory / name).resolve(strict=True)
+        if path.parent != directory or not path.is_file():
+            raise ValueError("Field artifacts must remain in their result directory")
+        with path.open("rb") as stream:
+            result[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return result
+
+
+def soft_field_source(work, source):
+    receipt = receipt_path(work, source["resultArtifact"])
+    directory = receipt.parent
+    limits = {"result.json": 65536, "indentation-mesh.json": 262144, "indentation-field.jsonl": 128 * 1024 * 1024}
+    for name, limit in limits.items():
+        path = (directory / name).resolve(strict=True)
+        if path.parent != directory or not path.is_file() or path.stat().st_size > limit:
+            raise ValueError("Invalid or oversized soft indentation source files")
+    digests = artifact_digests(directory, limits)
+    report = json.loads(receipt.read_bytes())
+    if (not isinstance(report, dict) or report.get("backend") != "soft-indentation" or
+            not isinstance(report.get("metrics"), dict) or report["metrics"].get("sampleId") != source["assetId"] or
+            not isinstance(report.get("sha256"), dict) or
+            any(report["sha256"].get(name) != digests[name] for name in limits if name != "result.json")):
+        raise ValueError("Soft indentation source hashes or world sample do not match the native receipt")
+    return directory, list(limits), digests
+
+
+def native_casting_asset(node, world):
+    identity = identifier(node["assetId"])
+    if any(key in node for key in ("assetBindings", "observationsFrom", "inputFrom")):
+        raise ValueError("Use an explicit casting asset without observation or input overrides")
+    for item in world["assets"]:
+        if item["id"] == identity and item["kind"] in CASTING_ASSET_KINDS:
+            return {"id": identity, "kind": item["kind"], "observations": []}
+    raise ValueError("Casting asset is absent from the world revision or has an incompatible kind")
+
+
+def native_output_path(node):
+    args = node.get("args", [])
+    if (not isinstance(args, list) or len(args) < 2 or not isinstance(args[1], str) or "\x00" in args[1]):
+        raise ValueError("Expected a native result directory")
+    path = Path(args[1])
+    if len(path.parts) < 2 or path.parts[0] != "artifacts" or ".." in path.parts:
+        raise ValueError("The native result directory must be under project artifacts")
+    return path
+
+
+def published_native_dir(work, node):
+    relative = native_output_path(node)
+    path = (work / relative).resolve(strict=True)
+    if path != work.resolve() / relative or not path.is_dir():
+        raise ValueError("The native result directory escaped its published location")
+    return path
+
+
+def validate_physical_ai_args(solver, args, binding=False):
+    if not isinstance(args, list) or len(args) % 2 or len(args) > 4:
+        raise ValueError("physical AI arguments must be option-value pairs")
+    spec = PHYSICAL_AI[solver]
+    payload = spec.get("input", {})
+    options = {}
+    for key, value in zip(args[::2], args[1::2]):
+        if not isinstance(key, str) or not isinstance(value, str) or key in options:
+            raise ValueError("physical AI options must be distinct strings")
+        if key == "--device" and value in spec["devices"]:
+            options[key] = value
+        elif not binding and key == payload.get("option") and "\x00" not in value and len(value.encode("utf-8")) <= 65536:
+            options[key] = value
+        else:
+            raise ValueError("unsupported physical AI option or value")
+    if not binding and payload.get("required") and payload["option"] not in options:
+        raise ValueError(f"{solver} requires {payload['option']}")
+
+
+def physical_ai_metadata(solver):
+    spec = PHYSICAL_AI[solver]
+    payload = spec.get("input", {})
+    return {"label": spec["label"], "devices": spec["devices"],
+            "worldScene": payload.get("option") == "--scene-json",
+            "jsonOption": payload.get("option"), "jsonLabel": payload.get("label"), "inputSchema": payload.get("schema"),
+            "jsonRequired": payload.get("required", False), "assetKinds": spec.get("asset", {}).get("kinds", []),
+            "assetInputField": spec.get("asset", {}).get("idField"),
+            "assetSpeciesField": spec.get("asset", {}).get("speciesField"),
+            "observationInputs": spec.get("asset", {}).get("observations", {}),
+            "worldAssetRoles": spec.get("worldAssets", {}),
+            "worldAssetGroup": spec.get("worldAssetGroup"),
+            "resultInputFields": spec.get("resultInputFields", {}),
+            "resultAppendFields": spec.get("resultAppendFields", []),
+            "resultPorts": spec.get("resultPorts", {}), "resultAdapters": spec.get("resultAdapters", {})}
+
+
+def native_solver_metadata(solver):
+    return {**({"resultPorts": NATIVE_RESULT_PORTS[solver]} if solver in NATIVE_RESULT_PORTS else {}),
+            **({"resultAdapters": NATIVE_RESULT_ADAPTERS[solver]} if solver in NATIVE_RESULT_ADAPTERS else {}),
+            **({"assetKinds": CASTING_ASSET_KINDS} if solver in NATIVE_CASTING_ASSETS else {})}
+
+
+def job_payload_index(node, args):
+    solver = PHYSICAL_AI[node["solver"]]
+    option = solver["input"]["option"]
+    if option not in args[::2]:
+        raise ValueError("Job requires a typed JSON input")
+    return args[::2].index(option) * 2 + 1
+
+
+def require_world_reference(solver, world):
+    frame = solver.get("worldReferenceFrame")
+    if frame and world["referenceFrame"]["type"] != frame:
+        raise ValueError(f"The selected backend requires a {frame} world reference frame")
+
+
+def args_for_asset(node, args, world, *, defer_species=False):
+    solver = PHYSICAL_AI[node["solver"]]
+    require_world_reference(solver, world)
+    index = job_payload_index(node, args)
+    payload = json.loads(args[index])
+    definition = solver["asset"]
+    if defer_species:
+        definition = {**definition, "speciesField": None}
+    evidence = bind_asset(node, definition, world, payload)
+    if evidence["observations"]:
+        args = list(args)
+        args[index] = json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+        validate_physical_ai_args(node["solver"], args)
+    return args, evidence
+
+
+def declared_asset_group(node, args):
+    group = PHYSICAL_AI.get(node.get("solver"), {}).get("worldAssetGroup")
+    if not group or "inputFrom" in node:
+        return {}
+    payload = json.loads(args[job_payload_index(node, args)])
+    entries = payload.get(group) if isinstance(payload, dict) else None
+    if not isinstance(entries, dict):
+        return {}
+    bindings = {name: spec["assetId"] for name, spec in entries.items()
+                if isinstance(spec, dict) and "assetId" in spec}
+    if bindings and (bindings.keys() != entries.keys() or
+                     any(not isinstance(value, str) or not value for value in bindings.values())):
+        raise ValueError("Every instance in a bound model group needs an assetId")
+    return bindings
+
+
+def world_asset_evidence(node, args, world):
+    roles = PHYSICAL_AI.get(node.get("solver"), {}).get("worldAssets")
+    bindings = node.get("assetBindings")
+    if "assetId" in node or "observationsFrom" in node or "inputFrom" in node:
+        raise ValueError("Multi-asset jobs use an inline model and explicit role bindings")
+    assets = {entry["id"]: entry for entry in world["assets"]}
+    solver_spec = PHYSICAL_AI.get(node.get("solver"), {})
+    if solver_spec.get("worldAssetGroup"):
+        declared = declared_asset_group(node, args)
+        if not declared or bindings != declared:
+            raise ValueError("Asset bindings must match the model instance asset IDs")
+        if any(asset_id not in assets for asset_id in declared.values()):
+            raise ValueError("A model instance references an unknown world asset")
+        kinds = solver_spec.get("worldAssetGroupKinds")
+        if kinds and any(assets[asset_id]["kind"] not in kinds for asset_id in declared.values()):
+            raise ValueError("A model instance references an incompatible world asset")
+        require_world_reference(solver_spec, world)
+        evidence = {name: {"id": asset_id, "kind": assets[asset_id]["kind"]} for name, asset_id in declared.items()}
+        if node.get("solver") == "rail-fleet":
+            payload = json.loads(args[job_payload_index(node, args)])
+            supply = payload.get("tractionSupply")
+            if "tractionSupply" in payload:
+                feeder_id = supply.get("feederId") if isinstance(supply, dict) else None
+                feeder = assets.get(feeder_id) if isinstance(feeder_id, str) else None
+                if not feeder or feeder["kind"] not in {"rail-substation", "power-grid", "electrical-network"}:
+                    raise ValueError("Rail fleet traction requires a feeder asset in the same world")
+                if "tractionFeeder" in evidence:
+                    raise ValueError("Use a train instance ID distinct from tractionFeeder")
+                evidence["tractionFeeder"] = {"id": feeder_id, "kind": feeder["kind"]}
+        return evidence
+    if not roles or not isinstance(bindings, dict) or bindings.keys() != roles.keys():
+        raise ValueError("Provide the declared multi-asset roles")
+    if not all(isinstance(value, str) for value in bindings.values()) or len(set(bindings.values())) != len(roles):
+        raise ValueError("Each world role needs a distinct asset ID")
+    payload = json.loads(args[job_payload_index(node, args)])
+    evidence = {}
+    for role, role_spec in roles.items():
+        asset_id = bindings[role]
+        asset = assets.get(asset_id)
+        if not asset or asset["kind"] not in role_spec["kinds"]:
+            raise ValueError(f"World asset for role {role} is missing or incompatible")
+        value = payload
+        for key in role_spec["path"]:
+            value = value.get(key) if isinstance(value, dict) else None
+        if value != asset_id:
+            raise ValueError(f"World asset for role {role} does not match the model input")
+        evidence[role] = {"id": asset_id, "kind": asset["kind"]}
+    return evidence
+
+
+def receipt_path(work, relative):
+    path = Path(relative)
+    if (path.is_absolute() or len(path.parts) != 4 or path.parts[:2] != ("artifacts", "physical-ai") or
+            path.name != "result.json" or ".." in path.parts):
+        raise ValueError("Invalid native result artifact reference")
+    root = (work / "artifacts" / "physical-ai").resolve(strict=True)
+    resolved = (work / path).resolve(strict=True)
+    if work.resolve() not in root.parents or root not in resolved.parents or not resolved.is_file():
+        raise ValueError("Native result artifact must stay in the project")
+    return resolved
+
+
+def artifact_json(work, source, name, limit=65536):
+    if source["solver"] == "field-probe":
+        relative = Path(source["resultArtifact"])
+        if (len(relative.parts) != 3 or relative.parts[0] != "artifacts" or
+                not re.fullmatch(r"field-probe-[0-9a-f]{32}", relative.parts[1]) or relative.name != "result.json"):
+            raise ValueError("Invalid field result artifact reference")
+        receipt_file = (work / relative).resolve(strict=True)
+        if receipt_file != work.resolve() / relative or not receipt_file.is_file():
+            raise ValueError("Field result artifact must stay in its project directory")
+        expected = source["fieldProbeEvidence"]["outputSha256"].get(name)
+        limit = 262144
+    else:
+        receipt_file = receipt_path(work, source["resultArtifact"])
+        receipt = json.loads(receipt_file.read_bytes())
+        if receipt.get("backend") != source["solver"]:
+            raise ValueError("Source backend does not match its receipt")
+        expected = receipt.get("sha256", {}).get(name)
+    if expected is None:
+        raise ValueError(f"The source run did not publish {name}")
+    path = (receipt_file.parent / name).resolve(strict=True)
+    if path.parent != receipt_file.parent:
+        raise ValueError("Input artifact must stay in its source run")
+    with path.open("rb") as stream:
+        contents = stream.read(limit + 1)
+    if (len(contents) > limit or b"\x00" in contents or
+            hashlib.sha256(contents).hexdigest() != expected):
+        raise ValueError("Input artifact is too large, invalid or has changed")
+    return contents.decode("utf-8"), {"fromNode": source["id"], "sha256": expected,
+                                    "path": path.relative_to(work.resolve()).as_posix()}
+
+
+def artifact_input(work, source):
+    return artifact_json(work, source, PHYSICAL_AI[source["solver"]]["input"]["file"])
+
+
+def result_port(node, nodes):
+    binding = node["resultFrom"]
+    if not isinstance(binding, dict) or binding.keys() != {"node", "port", "adapter", "parameters"}:
+        raise ValueError("resultFrom requires node, port, adapter and parameters")
+    upstream, name, adapter = (binding[key] for key in ("node", "port", "adapter"))
+    if not all(isinstance(value, str) for value in (upstream, name, adapter)) or upstream not in node.get("dependsOn", []):
+        raise ValueError("Result transfer must name a declared dependency, port and adapter")
+    source = nodes[upstream]
+    ports = NATIVE_RESULT_PORTS.get(source.get("solver"),
+                                   PHYSICAL_AI.get(source.get("solver"), {}).get("resultPorts", {}))
+    port = ports.get(name)
+    native_schema = NATIVE_RESULT_ADAPTERS.get(node.get("solver"), {}).get(adapter)
+    schema = native_schema or PHYSICAL_AI.get(node.get("solver"), {}).get("resultAdapters", {}).get(adapter)
+    if port and port["schema"] == "panai.shared-grid-supply.v1" and schema in ELECTRICAL_REPLAYS:
+        port = {**port, "schema": schema, "sharedGridSupply": True}
+    if not port or port["schema"] != schema or (not native_schema and adapter not in RESULT_ADAPTERS):
+        raise ValueError("Result port and adapter schemas are incompatible")
+    if schema == "panai.field-samples.v1" and source["fieldProbe"]["field"] != "temperature":
+        raise ValueError("The freshwater saturation adapter requires a temperature probe")
+    if "inputFrom" in node:
+        raise ValueError("Use either inputFrom or resultFrom")
+    return source, port
+
+
+def validate_json_binding(node, upstream, port, binding, target):
+    validate, _ = RESULT_ADAPTERS[binding["adapter"]]
+    config = validate(binding["parameters"], target)
+    schema = port["schema"]
+    if schema == "panai.stormwater-ponding.v1" and upstream.get("assetId") != config[0]:
+        raise ValueError("Temporary ponding limits must bind the drainage or terrain asset")
+    if schema == "panai.stormwater-overflow.v1" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != config[1]):
+        raise ValueError("Overflow must bind the drainage network and receiving terrain")
+    if schema == "panai.dem-grid.v1" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != config[1]):
+        raise ValueError("DEM transfer must bind elevation raster and receiving surface")
+    if schema == "panai.mineral-return-buffer.v1" and (
+            node.get("assetId") != config[0] or upstream.get("assetId") != config[0]):
+        raise ValueError("Mineral buffer continuation must bind the same processing plant")
+    if binding["adapter"] == "dewatering-to-mineral" and (
+            node.get("assetId") != config[0] or upstream.get("assetId") != config[1]):
+        raise ValueError("Mine-water transfer must bind the source aquifer and receiving processing plant")
+    if binding["adapter"] == "cohort-to-barn" and (
+            node.get("assetId") != config[0] or upstream.get("assetId") != config[1]):
+        raise ValueError("Barn occupancy must bind the source group and receiving barn")
+    if binding["adapter"] == "fish-cohort-to-oxygen" and (
+            node.get("assetId") != config[0] or upstream.get("assetId") != config[1]):
+        raise ValueError("Fish oxygen demand must bind the modeled cohort and water body")
+    adapter = binding["adapter"]
+    if adapter == "elbow-forward-to-inverse" and (
+            upstream.get("solver") != "myohub-elbow" or upstream.get("assetId") != config or node.get("assetId") != config):
+        raise ValueError("Elbow inverse replay must use forward results of the same world asset")
+    if adapter == "garment-to-inspection" and (
+            upstream.get("solver") != "mujoco-garment" or upstream.get("assetId") != config or node.get("assetId") != config):
+        raise ValueError("Garment inspection requires a simulation of the same world garment asset")
+    if adapter == "garment-inspection-to-production" and (
+            upstream.get("solver") != "garment-inspection" or upstream.get("assetId") != config[0] or
+            node.get("assetId") != config[1]):
+        raise ValueError("Garment routing must bind the inspected asset and receiving production facility")
+    if adapter == "garment-revision-to-production" and (
+            upstream.get("solver") != "garment-revision" or upstream.get("assetId") != config[0] or
+            node.get("assetId") != config[1]):
+        raise ValueError("Versioned garment orders must bind the compared garment and receiving facility")
+    if adapter in {"garment-baseline-inspection", "garment-candidate-inspection"} and (
+            upstream.get("solver") != "garment-inspection" or upstream.get("assetId") != config or node.get("assetId") != config):
+        raise ValueError("Garment revisions must compare native inspections of the same asset")
+    if adapter == "circuit-heat-to-board" and (upstream.get("assetId") != config or node.get("assetId") != config):
+        raise ValueError("Resistor heat and temperature must bind the same board asset")
+    if adapter == "board-temperature-to-circuit" and (upstream.get("assetId") != config or node.get("assetId") != config):
+        raise ValueError("Temperature correction must bind the same board as its thermal snapshot")
+    if adapter == "thermal-interlock-to-circuit" and (upstream.get("assetId") != config or node.get("assetId") != config):
+        raise ValueError("Thermal switching must bind the original board asset")
+    if adapter in {"forest-opening-stock", "forest-closing-stock"} and (
+            node.get("assetId") != config or upstream.get("assetId") != config):
+        raise ValueError("Both forest inventories must bind the original stand asset")
+    if adapter == "forest-stock-to-timber-loading" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != config[1]):
+        raise ValueError("Timber loading must bind the source stand and loading site")
+    if adapter == "station-service-to-road-freight" and upstream.get("assetId") != config[0]:
+        raise ValueError("Road freight must bind the original loading site")
+    if adapter == "station-service-to-sawmill" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != config[0]):
+        raise ValueError("Mill sawing must bind the same sawmill as receiving")
+    if adapter == "sawmill-recovery-to-kiln" and (upstream.get("assetId") != config[0] or node.get("assetId") != config[0]):
+        raise ValueError("Drying must bind the same sawmill as its source boards")
+    if adapter in {"site-weather-to-orchard", "orchard-state-resume"} and node.get("assetId") != config:
+        raise ValueError("Orchard results must bind the selected orchard asset")
+    if adapter == "orchard-state-resume" and upstream.get("assetId") != config:
+        raise ValueError("Orchard continuation must bind the original orchard asset")
+    if adapter == "daily-weather-to-orchard-root-zone" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != config[0]):
+        raise ValueError("Daily root-zone weather must bind the same orchard")
+    if adapter == "phenology-to-orchard-root-zone" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != config[0]):
+        raise ValueError("Root-zone phenology must bind the same orchard")
+    if adapter == "outlet-to-orchard-root-zone" and (
+            upstream.get("assetId") != config[1] or node.get("assetId") != config[0]):
+        raise ValueError("Root-zone irrigation must bind the declared network and orchard")
+    if adapter == "orchard-plan-to-outlet-demand" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != config[1]):
+        raise ValueError("Orchard demand must bind the original orchard and hydraulic network")
+    if binding["adapter"] == "food-thermal-to-cold-storage" and (
+            node.get("assetId") != config[0] or not upstream.get("assetId")):
+        raise ValueError("Food receiving must bind the source batch and destination cold-store assets")
+    if binding["adapter"] == "cold-cargo-to-storage" and (
+            node.get("assetId") != config[0] or upstream.get("assetId") != binding["parameters"]["originStoreId"]):
+        raise ValueError("Cold-chain handoff must bind the declared container and destination assets")
+    if schema == "panai.barn-state.v1" and (node.get("assetId") != config[0] or upstream.get("assetId") != config[0]):
+        raise ValueError("Barn climate continuation must bind the same housing asset")
+    if schema == "panai.mushroom-room-state.v1" and (
+            upstream.get("solver") != "mushroom-room" or node.get("assetId") != config[0] or upstream.get("assetId") != config[0]):
+        raise ValueError("Mushroom room continuation must bind the same facility asset")
+    if binding["adapter"] == "site-weather-to-mushroom-room" and (
+            upstream.get("solver") != "weather-grid" or node.get("assetId") != config[0]):
+        raise ValueError("Room weather must bind the named mushroom facility asset")
+    if binding["adapter"] == "mushroom-condensate-to-tank" and (
+            upstream.get("solver") != "mushroom-room" or node.get("assetId") != config[0] or upstream.get("assetId") != config[1]):
+        raise ValueError("Condensate recovery must bind the original mushroom facility and receiving tank")
+    if (schema in {"panai.traffic-arrivals.v1", "panai.rail-station-events.v1", "panai.rail-fleet-events.v1",
+                    "panai.marine-arrivals.v1", "panai.rescue-arrivals.v1"}
+            and node.get("assetId") != config[0]):
+        raise ValueError("The downstream job must bind the destination facility")
+    if binding["adapter"] == "tide-to-coastal-wave" and (
+            upstream.get("solver") != "port-tide" or node.get("assetId") != config[0] or upstream.get("assetId") != config[1]):
+        raise ValueError("Tidal waves must bind the declared tide facility and coastal transect")
+    if binding["adapter"] == "tide-to-berth" and (
+            node.get("assetId") != config[0] or upstream.get("assetId") != config[0]):
+        raise ValueError("Tide and berth must bind the same port asset")
+    if schema == "panai.flight-airport-arrival.v1" and (
+            node.get("assetId") != config[0] or not upstream.get("assetId")):
+        raise ValueError("Airport handoff requires bound aircraft and airport assets")
+    if schema == "panai.crowd-clearance.v1" and upstream.get("assetId") != config[0]:
+        raise ValueError("Dwell replay must bind the original crowd study station")
+    if schema == "panai.pump-energy.v1" and node.get("assetId") != target.get("batteryId"):
+        raise ValueError("Pump power must bind the destination battery asset")
+    if binding["adapter"] == "drive-cycle-to-vehicle" and node.get("assetId") != config:
+        raise ValueError("Drive-cycle transfer must bind the corresponding vehicle asset")
+    if binding["adapter"] == "route-to-cold-storage" and node.get("assetId") != config[0]:
+        raise ValueError("Road exposure must bind the corresponding cold-chain container")
+    if binding["adapter"] == "road-weather-to-cold-storage" and node.get("assetId") != config:
+        raise ValueError("Road weather must bind the corresponding cold-chain container")
+    if schema == "panai.vehicle-energy.v1" and (
+            node.get("assetId") != config[0] or not upstream.get("assetId") or
+            upstream.get("resultFrom", {}).get("adapter") != "drive-cycle-to-vehicle"):
+        raise ValueError("Charging needs a bound station and vehicle replay from a native SUMO drive cycle")
+    if schema in ELECTRICAL_REPLAYS and (node.get("assetId") != config or not upstream.get("assetId")):
+        raise ValueError("Electrical replay must bind the load and grid assets")
+    if schema == "panai.heat-exchanger-result.v1" and adapter != "exchanger-outlet-to-manifold" and (
+            not upstream.get("assetId") or node.get("assetId") != target.get("exchangerId") or
+            node.get("assetId") == upstream["assetId"]):
+        raise ValueError("Thermal stream transfer must bind two distinct exchanger assets")
+    if (schema in {"panai.fluid-manifold.v1", "panai.pump-profile.v1"} or adapter == "exchanger-outlet-to-manifold") and (
+            node.get("assetId") != config or not upstream.get("assetId") or upstream["assetId"] == config):
+        raise ValueError("Manifold stream transfer must bind distinct source and receiving assets")
+    if adapter == "hydraulic-process-to-heat" and (
+            node.get("assetId") != config[0] or upstream.get("assetId") != config[1]):
+        raise ValueError("Hydraulic heat must bind the selected outlet network and exchanger")
+    if schema == "panai.hydraulic-heat-result.v1" and (
+            node.get("assetId") != config or not upstream.get("assetId") or upstream["assetId"] == config):
+        raise ValueError("Staged hydraulic heat must bind distinct source and receiving assets")
+    if adapter == "thermal-buffer-resume" and (upstream.get("assetId") != config or node.get("assetId") != config):
+        raise ValueError("Thermal buffer continuation must bind the original buffer asset")
+    if adapter == "buffer-shortfall-to-auxiliary-heat" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != config[1]):
+        raise ValueError("Auxiliary heat must bind the specified buffer and heater assets")
+    if schema == "panai.geology-grid.v1" and (not upstream.get("assetId") or not node.get("assetId") or
+                                               node["assetId"] != target.get("domainId")):
+        raise ValueError("Geology transfer must bind the geological and groundwater assets")
+    if schema == "panai.soil-chloride.v1" and (node.get("assetId") != config[0] or upstream.get("assetId") != config[1]):
+        raise ValueError("Groundwater recharge must bind the original field and receiving aquifer")
+    if schema == "panai.circuit-thresholds.v1" and (not upstream.get("assetId") or not node.get("assetId") or
+                                                     node["assetId"] != config):
+        raise ValueError("Threshold stimulus must bind the circuit and digital logic assets")
+    if schema == "panai.textile-batch.v1" and (not upstream.get("assetId") or node.get("assetId") != config[0]):
+        raise ValueError("Textile finishing must bind its dryer and destination facility")
+    if binding["adapter"] == "station-service-to-cold-storage" and (upstream.get("assetId") != config[0] or not node.get("assetId") or
+                                                 node["assetId"] != target.get("storeId")):
+        raise ValueError("Cold receiving must bind the receiving facility and cold-storage assets")
+    if binding["adapter"] == "station-service-to-shore-power" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != config[0]):
+        raise ValueError("Shore power and berth service must bind the same facility")
+    if binding["adapter"] == "station-service-to-quay-crane" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != config[1]):
+        raise ValueError("Crane and berth service must bind the declared crane and port")
+    if binding["adapter"] == "station-service-to-rail-loading" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != config[1]):
+        raise ValueError("Rail loading must bind the selected yard and train")
+    if schema == "panai.rail-freight-delivery.v1" and (
+            not upstream.get("assetId") or node.get("assetId") != config[0]):
+        raise ValueError("Rail freight must bind the source train and receiving facility")
+    if binding["adapter"] == "crane-cargo-to-yard" and (
+            not upstream.get("assetId") or node.get("assetId") != config[0]):
+        raise ValueError("Crane cargo must bind its source crane and destination yard facility")
+    if binding["adapter"] == "electrical-load-to-battery" and (
+            not upstream.get("assetId") or node.get("assetId") != target.get("batteryId")):
+        raise ValueError("Electrical transfer must bind its source asset and destination battery")
+    if binding["adapter"] == "orbit-array-to-battery" and (
+            upstream.get("solver") != "satellite-orbit" or upstream.get("assetId") != config[1] or
+            node.get("assetId") != config[0]):
+        raise ValueError("Array power must bind the selected satellite and destination battery")
+    if binding["adapter"] == "battery-selection-to-battery" and (
+            upstream.get("solver") != "battery-sizing" or upstream.get("assetId") != config or node.get("assetId") != config):
+        raise ValueError("Selected pack replay must bind the original sized battery asset")
+    if binding["adapter"] == "orbit-irradiance-to-thermal" and (
+            upstream.get("solver") != "satellite-orbit" or upstream.get("assetId") != config[0] or
+            node.get("assetId") != config[0]):
+        raise ValueError("Orbital irradiance must bind the same world spacecraft asset")
+    if binding["adapter"] == "spacecraft-heater-to-battery" and (
+            upstream.get("solver") != "spacecraft-thermal" or upstream.get("assetId") != config[1] or
+            node.get("assetId") != config[0]):
+        raise ValueError("Heater supply must bind the original spacecraft and destination battery")
+    if binding["adapter"] in ("orbit-array-to-shared-bus", "spacecraft-heater-to-shared-bus"):
+        solver = "satellite-orbit" if binding["adapter"] == "orbit-array-to-shared-bus" else "spacecraft-thermal"
+        if ("resultsFrom" not in node or upstream.get("solver") != solver or
+                upstream.get("assetId") != config[1] or node.get("assetId") != config[0]):
+            raise ValueError("Shared bus requires both native sources for the selected spacecraft and battery")
+    if binding["adapter"] == "spacecraft-cutoff-to-thermal" and node.get("assetId") != config:
+        raise ValueError("Power cutoff replay must bind the original spacecraft")
+    if binding["adapter"] in {"electrical-load-to-grid", "electrical-load-to-shared-grid"}:
+        source_asset = electrical_source_asset(upstream)
+        if not source_asset or node.get("assetId") != target.get("gridId"):
+            raise ValueError("Electrical demand must bind its source asset and destination grid")
+    if binding["adapter"] == "airport-stand-to-grid" and (
+            upstream.get("assetId") != config[0] or node.get("assetId") != target.get("gridId")):
+        raise ValueError("Airport stand demand must bind its airport and destination grid assets")
+    if binding["adapter"] in {"weather-to-solar-pv", "weather-to-wind-power"} and node.get("assetId") != config:
+        raise ValueError("Renewable weather must bind the destination plant")
+    if binding["adapter"] in {"pv-generation-to-grid", "wind-generation-to-grid"} and (
+            node.get("assetId") != config[0] or upstream.get("assetId") != config[1]):
+        raise ValueError("Renewable dispatch must bind the declared plant and grid assets")
+    if binding["adapter"] == "cold-load-to-battery" and (
+            not upstream.get("assetId") or node.get("assetId") != target.get("batteryId")):
+        raise ValueError("Cold-storage battery dispatch must bind the container and battery assets")
+    if binding["adapter"] == "battery-supply-to-cold-storage" and node.get("assetId") != config:
+        raise ValueError("Cold-storage battery replay must bind the original cold-storage asset")
+    if binding["adapter"] == "battery-cutoff-to-network" and (
+            not node.get("assetId") or node["assetId"] != target.get("networkId")):
+        raise ValueError("Battery replay must bind the original network asset")
+    if (schema == "panai.field-weather.v1" and adapter != "daily-weather-to-orchard-root-zone" and
+            (node.get("assetId") != config or upstream.get("assetId") != config)):
+        raise ValueError("Weather and crop jobs must bind the same world field")
+    if (schema in {"panai.hydraulic-delivery.v1", "panai.hydraulic-chloride.v1"} and
+            adapter != "outlet-to-orchard-root-zone" and
+            (not upstream.get("assetId") or identifier(target.get("fieldId")) != node.get("assetId"))):
+        raise ValueError("Hydraulic delivery must bind its network and destination field assets")
+    if schema == "panai.field-samples.v1":
+        asset_id, _ = config
+        bindings = node.get("assetBindings")
+        bound_id = bindings.get("pond") if isinstance(bindings, dict) else node.get("assetId")
+        if bound_id != asset_id or asset_id not in upstream["fieldProbe"]["assetIds"]:
+            raise ValueError("Temperature source and destination must bind the same water asset")
+
+
+def replay_baseline(battery, replay, nodes):
+    binding = battery.get("resultFrom")
+    if not isinstance(binding, dict) or binding.get("adapter") != "electrical-load-to-battery":
+        raise ValueError("Battery replay needs a battery evaluated from a native hydraulic load")
+    baseline = nodes.get(binding.get("node"))
+    if not baseline or baseline.get("solver") != "hydraulic-network" or baseline.get("assetId") != replay.get("assetId"):
+        raise ValueError("Battery load and replay must come from the same hydraulic network")
+    return baseline
+
+
+def validate_replay_snapshot(work, battery, replay, nodes, template):
+    baseline = replay_baseline(battery, replay, nodes)
+    contents, initial = artifact_input(work, baseline)
+    if json.dumps(json.loads(contents), sort_keys=True) != json.dumps(template, sort_keys=True):
+        raise ValueError("Hydraulic replay must use the exact baseline water input")
+    _, load = artifact_json(work, baseline, "hydraulic-electrical-load.json", 2097152)
+    applied = battery.get("resultBinding", {})
+    if applied.get("fromNode") != baseline["id"] or applied.get("sha256") != load["sha256"]:
+        raise ValueError("Battery result does not identify the checked hydraulic load")
+    return {"baselineNode": baseline["id"], "baselineInputSha256": initial["sha256"],
+            "electricalLoadSha256": load["sha256"]}
+
+
+def battery_selection_snapshot(work, sizing, selected):
+    report_text, report_ref = artifact_json(work, sizing, "battery-sizing.json")
+    request_text, request_ref = artifact_input(work, sizing)
+    report, original = json.loads(report_text), json.loads(request_text)
+    winner = report.get("selected")
+    if (report.get("schema") != "panai.battery-sizing.v1" or report.get("status") != "selected" or
+            not isinstance(winner, dict) or winner.get("status") != "feasible" or
+            winner.get("termination") != "final time" or winner.get("parallelCells") not in original["parallelCandidates"]):
+        raise ValueError("Pack replay requires a completed feasible sizing selection")
+    compare = {key: value for key, value in original.items() if key != "parallelCandidates"}
+    compare["parallelCells"] = winner["parallelCells"]
+    if (compare != selected or report.get("batteryId") != selected["batteryId"] or
+            report.get("minimumPackVoltageV") != selected["minimumPackVoltageV"] or
+            report.get("seriesCells") != selected["seriesCells"]):
+        raise ValueError("Selected pack does not preserve the sizing input, schedule and voltage limit")
+    return winner, {"sizingReportSha256": report_ref["sha256"], "sizingInputSha256": request_ref["sha256"]}
+
+
+def verify_battery_selection_replay(actual, expected):
+    if actual.get("termination") != expected["termination"] or any(
+            not math.isclose(actual[key], expected[key], rel_tol=1e-9, abs_tol=1e-7)
+            for key in ("minimumVoltageV", "stopSeconds", "servedDischargeWh", "unservedDischargeWh", "unacceptedChargeWh")):
+        raise ValueError("Battery replay did not reproduce the selected sizing results")
+
+
+def spacecraft_battery_baseline(battery, replay, nodes):
+    binding = battery.get("resultFrom")
+    if not isinstance(binding, dict) or battery.get("solver") != "battery":
+        raise ValueError("Spacecraft power cutoff replay requires a transferred battery load")
+    baseline = nodes.get(binding.get("node"))
+    if (binding.get("adapter") != "spacecraft-heater-to-battery" or binding.get("port") != "heaterLoad" or
+            not baseline or baseline.get("solver") != "spacecraft-thermal" or baseline.get("assetId") != replay.get("assetId")):
+        raise ValueError("Power cutoff replay requires the original spacecraft heater load")
+    return baseline
+
+
+def spacecraft_battery_snapshot(work, battery, replay, nodes, supply):
+    baseline = spacecraft_battery_baseline(battery, replay, nodes)
+    contents, original = artifact_input(work, baseline)
+    load_text, load_reference = artifact_json(work, baseline, "spacecraft-heater-load.json", 262144)
+    battery_text, battery_reference = artifact_input(work, battery)
+    target, load, battery_input = json.loads(contents), json.loads(load_text), json.loads(battery_text)
+    applied = battery.get("resultBinding", {})
+    if (applied.get("fromNode") != baseline["id"] or applied.get("sha256") != load_reference["sha256"] or
+            target.get("satelliteId") != baseline.get("assetId") or "powerCutoff" in target or
+            supply.get("batteryId") != battery.get("assetId")):
+        raise ValueError("Supply must identify the archived spacecraft heater plan")
+    _, transform = RESULT_ADAPTERS["spacecraft-heater-to-battery"]
+    reconstructed, _ = transform(load, {key: value for key, value in battery_input.items() if key != "periods"},
+                                 battery["resultFrom"]["parameters"])
+    if reconstructed != battery_input:
+        raise ValueError("Archived battery periods do not match the original heater and bus plan")
+    duration, stop = supply["requestedSeconds"], supply["suppliedUntilSeconds"]
+    served, unserved = supply["servedDischargeWh"], supply["unservedDischargeWh"]
+    termination = supply["termination"]
+    if (not all(math.isfinite(value) for value in (duration, stop, served, unserved)) or
+            not 0 <= stop <= duration + 1e-7 or min(served, unserved) < 0 or
+            not math.isclose(duration, load["durationSeconds"], rel_tol=0, abs_tol=1e-7)):
+        raise ValueError("Spacecraft supply has inconsistent clock or energy totals")
+    if termination == "final time":
+        if not math.isclose(stop, duration, rel_tol=0, abs_tol=1e-7):
+            raise ValueError("Completed spacecraft supply must cover the full clock")
+        stop = duration
+    elif termination not in ("event: Minimum voltage [V]", "event: PanAI bus undervoltage",
+                             "event: undervoltage at step start"):
+        raise ValueError("Spacecraft replay requires a native undervoltage event or completed supply")
+    planned, supplied, heater = [], [], []
+    for (start, length, watts), period in zip(load["intervals"], battery_input["periods"], strict=True):
+        covered = max(0., min(length, stop - start))
+        planned.append(period["powerW"] * length / 3600)
+        supplied.append(period["powerW"] * covered / 3600)
+        heater.append(watts * covered / 3600)
+    if (not math.isclose(math.fsum(planned), served + unserved, rel_tol=1e-8, abs_tol=1e-6) or
+            not math.isclose(math.fsum(supplied), served, rel_tol=1e-8, abs_tol=1e-6)):
+        raise ValueError("Battery delivery disagrees with the archived load before and after cutoff")
+    return target, {**supply, "suppliedUntilSeconds": stop, "expectedHeaterWh": math.fsum(heater)}, {
+        "baselineNode": baseline["id"], "baselineInputSha256": original["sha256"],
+        "heaterLoadSha256": load_reference["sha256"], "batteryInputSha256": battery_reference["sha256"]}
+
+
+def cold_battery_baseline(battery, replay, nodes):
+    binding = battery.get("resultFrom")
+    if not isinstance(binding, dict):
+        raise ValueError("Cold-storage battery replay requires a transferred load")
+    baseline = nodes.get(binding.get("node"))
+    if (binding.get("adapter") != "cold-load-to-battery" or binding.get("port") != "batteryLoad" or
+            not baseline or baseline.get("solver") != "cold-storage" or baseline.get("assetId") != replay.get("assetId")):
+        raise ValueError("Cold-storage battery replay needs the original cold-storage load and asset")
+    return baseline
+
+
+def cold_battery_snapshot(work, battery, replay, nodes, supply):
+    baseline = cold_battery_baseline(battery, replay, nodes)
+    contents, original = artifact_input(work, baseline)
+    load_text, reference = artifact_json(work, baseline, "cold-storage-battery-load.json")
+    target, load = json.loads(contents), json.loads(load_text)
+    applied = battery.get("resultBinding", {})
+    transfer = applied.get("transfer", {})
+    if (applied.get("fromNode") != baseline["id"] or applied.get("sha256") != reference["sha256"] or
+            load["storeId"] != replay.get("assetId") or supply.get("batteryId") != battery.get("assetId") or
+            not target.get("exportBatteryLoad") or "batterySupply" in target or "gridSupply" in target):
+        raise ValueError("Battery result does not identify the original cold-storage load")
+    duration, stop = supply["requestedSeconds"], supply["suppliedUntilSeconds"]
+    served, unserved = supply["servedDischargeWh"], supply["unservedDischargeWh"]
+    efficiency = transfer["busEfficiency"]
+    termination = supply["termination"]
+    if (not all(math.isfinite(value) for value in (duration, stop, served, unserved, efficiency)) or
+            not 0 < efficiency <= 1 or not 0 <= stop <= duration + 1e-7 or min(served, unserved) < 0 or
+            not math.isclose(duration, load["durationSeconds"], rel_tol=0, abs_tol=1e-7) or
+            not math.isclose((served + unserved) * efficiency, load["energyWh"], rel_tol=1e-7, abs_tol=1e-6)):
+        raise ValueError("Battery result time and energy must match the archived refrigeration load")
+    if termination == "final time":
+        if not math.isclose(duration, stop, rel_tol=0, abs_tol=1e-7):
+            raise ValueError("Completed battery supply must cover the schedule")
+        stop = duration
+    elif termination not in ("event: Minimum voltage [V]", "event: PanAI bus undervoltage",
+                             "event: undervoltage at step start"):
+        raise ValueError("Cold-storage battery replay requires a native undervoltage event or completed supply")
+    supply = {**supply, "suppliedUntilSeconds": stop, "deliveredColdLoadWh": served * efficiency}
+    return target, supply, {"baselineNode": baseline["id"], "baselineInputSha256": original["sha256"],
+                            "batteryLoadSha256": reference["sha256"]}
+
+
+ELECTRICAL_REPLAYS = {
+    "panai.charging-grid-supply.v1": ("ev-charging", "charging-electrical-load.json", "availableGridW"),
+    "panai.cold-grid-supply.v1": ("cold-storage", "cold-storage-electrical-load.json", "gridSupply"),
+    "panai.milling-grid-supply.v1": ("milling-energy", "milling-power-reservation.json", "gridSupply"),
+    "panai.mineral-grid-supply.v1": ("mineral-processing", "mineral-electrical-load.json", "availableGridW"),
+    "panai.barn-grid-supply.v1": ("barn-climate", "barn-ventilation-load.json", "gridSupply"),
+    "panai.mushroom-room-grid-supply.v1": ("mushroom-room", "mushroom-room-ventilation-load.json", "availableFanW"),
+    "panai.pond-aerator-grid-supply.v1": ("water-oxygen", "pond-aerator-load.json", "availableAeratorW"),
+    "panai.wood-kiln-grid-supply.v1": ("wood-kiln", "wood-kiln-electrical-load.json", "availableHeaterW"),
+    "panai.auxiliary-heat-grid-supply.v1": ("auxiliary-heat", "auxiliary-heat-reservation.json", "availableAuxiliaryW"),
+    "panai.fluid-pump-grid-supply.v1": ("fluid-manifold", "fluid-pump-electrical-load.json", "availablePumpW"),
+    "panai.orchard-wind-grid-supply.v1": ("orchard-phenology", "orchard-wind-machine-reservation.json", "availableWindMachineW"),
+    "panai.surface-pump-grid-supply.v1": ("surface-flood", "surface-pump-reservation.json", "pumpGridW"),
+    "panai.stormwater-pump-grid-supply.v1": ("stormwater", "surface-pump-reservation.json", "pumpGridW"),
+    "panai.food-thermal-grid-supply.v1": ("food-thermal", "food-thermal-reservation.json", "availableGridW"),
+    "panai.hydraulic-grid-supply.v1": ("hydraulic-network", "hydraulic-pump-reservation.json", "pumpGridW"),
+    "panai.shore-grid-supply.v1": ("shore-power", "shore-power-reservation.json", "availableGridW"),
+    "panai.quay-crane-grid-supply.v1": ("quay-crane", "quay-crane-reservation.json", "availableGridW"),
+    "panai.rail-grid-supply.v1": ("rail", "rail-power-reservation.json", "tractionGridW"),
+    "panai.rail-fleet-grid-supply.v1": ("rail-fleet", "rail-power-reservation.json", "tractionGridW"),
+}
+
+
+def electrical_source_asset(node):
+    if node.get("solver") != "rail-fleet":
+        return node.get("assetId")
+    args = node.get("args", [])
+    plan = json.loads(args[job_payload_index(node, args)])
+    supply = plan.get("tractionSupply")
+    feeder = supply.get("feederId") if isinstance(supply, dict) else None
+    return feeder if isinstance(feeder, str) else None
+
+
+def electrical_replay_baseline(grid, replay, nodes, schema, shared=False):
+    declared = grid.get("resultsFrom") or [grid.get("resultFrom")]
+    adapter = "electrical-load-to-shared-grid" if shared else "electrical-load-to-grid"
+    load_bindings = []
+    for item in declared:
+        if not isinstance(item, dict) or item.get("adapter") != adapter:
+            continue
+        baseline = nodes.get(item.get("node"))
+        if baseline and baseline.get("solver") == ELECTRICAL_REPLAYS[schema][0] and electrical_source_asset(baseline) == replay.get("assetId"):
+            load_bindings.append(item)
+    binding = load_bindings[0] if len(load_bindings) == 1 else None
+    if binding is None:
+        raise ValueError("Electrical replay requires a unique original load plan for the same asset")
+    if schema == "panai.milling-grid-supply.v1" and binding.get("port") != "powerReservation":
+        raise ValueError("Milling motion replay requires a peak power reservation")
+    if schema in {"panai.surface-pump-grid-supply.v1", "panai.stormwater-pump-grid-supply.v1",
+                  "panai.food-thermal-grid-supply.v1", "panai.hydraulic-grid-supply.v1",
+                  "panai.shore-grid-supply.v1", "panai.quay-crane-grid-supply.v1",
+                  "panai.rail-grid-supply.v1", "panai.rail-fleet-grid-supply.v1",
+                  "panai.orchard-wind-grid-supply.v1", "panai.auxiliary-heat-grid-supply.v1"} and binding.get("port") != "powerReservation":
+        raise ValueError("Electrical replay requires a peak power reservation")
+    return nodes[binding["node"]]
+
+
+def electrical_replay_snapshot(work, grid, replay, nodes, supply, schema, shared=False):
+    baseline = electrical_replay_baseline(grid, replay, nodes, schema, shared)
+    _, filename, limit_field = ELECTRICAL_REPLAYS[schema]
+    contents, initial = artifact_input(work, baseline)
+    original = json.loads(contents)
+    load, reference = artifact_json(work, baseline, filename)
+    bindings = grid.get("resultBindings") or [grid.get("resultBinding") or {}]
+    adapter = "electrical-load-to-shared-grid" if shared else "electrical-load-to-grid"
+    applied = next((item for item in bindings if item.get("adapter") == adapter
+                    and item.get("fromNode") == baseline["id"]), {})
+    if shared:
+        bundle = checked(supply, ("schema", "gridId", "allocations"))
+        if (bundle["schema"] != "panai.shared-grid-supply.v1" or bundle["gridId"] != grid.get("assetId") or
+                not isinstance(bundle["allocations"], list)):
+            raise ValueError("Invalid shared grid supply envelope")
+        matches = [entry for entry in bundle["allocations"] if isinstance(entry, dict) and
+                   entry.get("sourceId") == replay.get("assetId")]
+        if (len(matches) != 1 or matches[0].get("sourceKind") != applied.get("transfer", {}).get("sourceKind") or
+                matches[0].get("priority") != applied.get("transfer", {}).get("priority") or
+                matches[0].get("priorityByInterval") != applied.get("transfer", {}).get("priorityByInterval")):
+            raise ValueError("Shared grid supply does not identify the checked load and priority")
+        supply = matches[0]["supply"]
+    if (applied.get("fromNode") != baseline["id"] or applied.get("sha256") != reference["sha256"] or
+            supply.get("gridId") != grid.get("assetId") or
+            supply.get("busId") != applied.get("transfer", {}).get("busId") or limit_field in original):
+        raise ValueError("Grid result does not identify the original load plan")
+    intervals = json.loads(load)["intervals"]
+    request = supply.get("requestedW", [])
+    step = supply["stepSeconds"]
+    if len(request) != len(intervals) or any(
+            start != index * step or length != step or
+            not math.isclose(power, ask, rel_tol=1e-9, abs_tol=1e-7)
+            for index, ((start, length, power), ask) in enumerate(zip(intervals, request))):
+        raise ValueError("Grid supply request does not match the archived load intervals")
+    evidence = {"baselineNode": baseline["id"], "baselineInputSha256": initial["sha256"],
+                "electricalLoadSha256": reference["sha256"]}
+    if schema == "panai.milling-grid-supply.v1":
+        summary, _ = artifact_json(work, baseline, "milling-energy-summary.json")
+        expected = json.loads(summary)["inputSha256"]
+        original["expectedTraceSha256"] = expected
+        evidence["millingTraceSha256"] = expected
+    return original, supply, evidence
+
+
+def crowd_dwell_baseline(crowd, replay, nodes):
+    binding = crowd.get("resultFrom")
+    if not isinstance(binding, dict) or binding.get("adapter") != "rail-fleet-to-crowd":
+        raise ValueError("Dwell replay requires passenger waves from the original rail fleet")
+    original = nodes.get(binding.get("node"))
+    if (not original or original.get("solver") != "rail-fleet" or
+            original.get("assetBindings") != replay.get("assetBindings")):
+        raise ValueError("Dwell replay requires the same original train assets")
+    return original
+
+
+def crowd_dwell_snapshot(work, crowd, replay, nodes, template, result):
+    original = crowd_dwell_baseline(crowd, replay, nodes)
+    stored, input_ref = artifact_input(work, original)
+    if json.loads(stored) != template:
+        raise ValueError("Dwell replay must reuse the exact archived fleet timetable")
+    station_text, event_ref = artifact_json(work, original, "rail-arrivals.json", 2097152)
+    _, wave_ref = artifact_input(work, crowd)
+    applied = crowd.get("resultBinding", {})
+    receipt = applied.get("transfer", {})
+    if (applied.get("fromNode") != original["id"] or applied.get("sha256") != event_ref["sha256"] or
+            receipt.get("stationId") != result.get("stationId") or receipt.get("unconfirmedPassengers") or
+            receipt.get("afterHorizonPassengers")):
+        raise ValueError("Dwell replay requires a complete crowd study of the archived train arrivals")
+    raw_arrivals = {train["trainId"]: stop["arrivalMs"] for train in json.loads(station_text)["trains"]
+                    for stop in train["stations"] if stop["stationId"] == result["stationId"]}
+    if any(row.get("arrivalMs") != raw_arrivals.get(row.get("trainId")) for row in result["trains"]):
+        raise ValueError("Clearance report does not match the native fleet arrival events")
+    return {"baselineNode": original["id"], "baselineInputSha256": input_ref["sha256"],
+            "railArrivalsSha256": event_ref["sha256"], "crowdInputSha256": wave_ref["sha256"]}
+
+
+def multiple_result_plan(node, nodes, target):
+    bindings = node["resultsFrom"]
+    spec = PHYSICAL_AI.get(node.get("solver"), {})
+    allowed = spec.get("resultInputFields", {})
+    append = spec.get("resultAppendFields", [])
+    if not allowed or not isinstance(bindings, list) or not 1 <= len(bindings) <= 8:
+        raise ValueError("Choose 1 to 8 result bindings supported by this backend")
+    if "resultFrom" in node or "inputFrom" in node:
+        raise ValueError("Use resultsFrom without resultFrom or inputFrom")
+    plan = []
+    used, source_keys, stream_inlets = set(), set(), set()
+    road_sources = set()
+    for binding in bindings:
+        source, port = result_port({**node, "resultFrom": binding}, nodes)
+        field = allowed.get(binding["adapter"])
+        if field is None or (field in used and field not in append):
+            raise ValueError("Each result binding must fill a different supported input field")
+        validate_json_binding(node, source, port, binding, target)
+        source_key = (binding["node"], field)
+        if port["schema"] == "panai.fluid-manifold.v1":
+            source_key = (binding["node"], "stream", binding["parameters"]["branch"])
+        elif port["schema"] == "panai.pump-profile.v1":
+            source_key = (binding["node"], "pump-window", binding["parameters"]["windowIndex"])
+        elif binding["adapter"] in {"hydraulic-heat-interval-to-hot-inlet", "hydraulic-heat-interval-to-cold-inlet"}:
+            source_key = (binding["node"], binding["parameters"]["intervalIndex"], binding["parameters"]["outlet"])
+        elif binding["adapter"] == "exchanger-outlet-to-manifold":
+            source_key = (binding["node"], "stream", binding["parameters"]["outlet"])
+        if source_key in source_keys:
+            raise ValueError("A result source may only fill a field once")
+        if field == "inlets":
+            destination = binding["parameters"]["inlet"]
+            if destination in stream_inlets:
+                raise ValueError("Each manifold inlet must consume one configured stream")
+            stream_inlets.add(destination)
+        source_keys.add(source_key)
+        used.add(field)
+        if binding["adapter"] == "vehicle-arrival-to-charging":
+            road_sources.add(source["resultFrom"]["node"])
+        plan.append((binding, source, port, field))
+    if len(road_sources) > 1:
+        raise ValueError("Charging transfers must share the same native SUMO road clock")
+    flight_bindings = [binding for binding, _, _, _ in plan if binding["adapter"] == "flight-arrival-to-airport"]
+    if flight_bindings and len(flight_bindings) != len(plan):
+        raise ValueError("An airport arrival queue accepts only flight arrival bindings")
+    if {"externalLoad", "externalLoads"} <= used:
+        raise ValueError("Choose either one external load binding or shared external loads")
+    if node.get("solver") == "forest-stock-change" and used != {"opening", "closing"}:
+        raise ValueError("Forest stock comparison needs both opening and closing inventories")
+    if node.get("solver") == "garment-revision" and (
+            used != {"baseline", "candidate"} or len({binding["node"] for binding in bindings}) != 2):
+        raise ValueError("Garment revisions need distinct baseline and candidate inspection nodes")
+    if "routeWeather" in used and "routeExposure" not in used:
+        raise ValueError("Road weather requires a native route binding in the same job")
+    if {"sharedArray", "sharedHeater"} & used:
+        if used != {"sharedArray", "sharedHeater"}:
+            raise ValueError("Shared bus requires both array power and heater load")
+        source_by_field = {field: source for _, source, _, field in plan}
+        orbit, thermal = source_by_field["sharedArray"], source_by_field["sharedHeater"]
+        forcing = thermal.get("resultFrom", {})
+        if (forcing.get("node") != orbit["id"] or forcing.get("port") != "irradiance" or
+                forcing.get("adapter") != "orbit-irradiance-to-thermal" or thermal.get("assetId") != orbit.get("assetId")):
+            raise ValueError("Heater load must use irradiance from the same shared bus orbit node")
+    return plan
+
+
+def garment_production_snapshot(work, source, nodes, comparison, reference):
+    bindings = source.get("resultBindings", [])
+    by_role = {row["inputField"]: row for row in bindings}
+    if len(bindings) != 2 or by_role.keys() != {"baseline", "candidate"}:
+        raise ValueError("The comparison must preserve two inspection bindings")
+    evidence = {"comparisonSha256": reference["sha256"]}
+    port = PHYSICAL_AI["garment-inspection"]["resultPorts"]["inspection"]
+    for role, saved in by_role.items():
+        inspection = nodes[saved["fromNode"]]
+        if (inspection.get("solver") != "garment-inspection" or inspection.get("state") != "succeeded" or
+                inspection.get("assetId") != source["assetId"] or saved["port"] != "inspection" or
+                saved["adapter"] != f"garment-{role}-inspection"):
+            raise ValueError("The comparison must reference completed inspections of its original garment")
+        text, actual = artifact_json(work, inspection, port["file"], port["maxBytes"])
+        if any(actual[key] != saved[key] for key in ("sha256", "path")):
+            raise ValueError("A garment comparison inspection has changed since binding")
+        report = json.loads(text)
+        if (report.get("schema") != port["schema"] or report.get("garmentId") != source["assetId"] or
+                report.get("policyId") != comparison.get("policyId") or
+                report.get("policySha256") != comparison.get("policySha256") or
+                report.get("design", {}).get("conditionsSha256") != comparison.get("conditionsSha256") or
+                report["verdict"] != comparison.get(role + "Verdict") or
+                report["nonconformanceCount"] != comparison.get(role + "NonconformanceCount") or
+                saved["transfer"]["revisionId"] != comparison.get(role + "Revision")):
+            raise ValueError("The garment comparison disagrees with its saved inspection evidence")
+        evidence[role + "InspectionSha256"] = actual["sha256"]
+    return {**comparison, "inspectionEvidence": evidence}
+
+
+def validate_operations_template(payload):
+    jobs = payload.get("jobs", []) if isinstance(payload, dict) else []
+    if isinstance(jobs, list) and any(isinstance(job, dict) and "garmentRevision" in job for job in jobs):
+        raise ValueError("Versioned garment order evidence requires a garment comparison result binding")
+
+
+def validate_elbow_inverse_template(payload):
+    if isinstance(payload, dict) and "forwardEvidence" in payload:
+        raise ValueError("Archived elbow motion requires a forward result binding")
+
+
+def validate_mushroom_room_template(payload):
+    if isinstance(payload, dict) and "availableFanW" in payload:
+        raise ValueError("Archived fan supply requires a power-grid result binding")
+
+
+def validate_spacecraft_thermal_template(payload):
+    if isinstance(payload, dict) and "powerCutoff" in payload:
+        raise ValueError("Spacecraft power cutoff requires a battery result binding")
+
+
+def merge_result_bindings(work, node, nodes, args):
+    index = job_payload_index(node, args)
+    template = json.loads(args[index])
+    effective, evidence = dict(template), []
+    textile_batches, airport_aircraft = set(), set()
+    for binding, source, port, field in multiple_result_plan(node, nodes, template):
+        validate_transfer_source(binding, source)
+        contents, reference = artifact_json(work, source, port["file"], port.get("maxBytes", 65536))
+        _, transform = RESULT_ADAPTERS[binding["adapter"]]
+        basis = effective if field in PHYSICAL_AI[node["solver"]].get("resultAppendFields", []) else template
+        result = json.loads(contents)
+        if binding["adapter"] == "garment-revision-to-production":
+            result = garment_production_snapshot(work, source, nodes, result, reference)
+        if binding["adapter"] == "flight-arrival-to-airport":
+            aircraft = source.get("assetId")
+            if result.get("aircraftId") != aircraft or aircraft in airport_aircraft:
+                raise ValueError("Airport queue requires unique bound aircraft")
+            airport_aircraft.add(aircraft)
+            derived, receipt = transform(result, deepcopy(template), binding["parameters"])
+            derived[field] = [*basis.get(field, []), *derived[field]]
+        else:
+            derived, receipt = transform(result, deepcopy(basis), binding["parameters"])
+        if binding["adapter"] == "textile-batch-to-finishing":
+            if receipt["batchId"] in textile_batches:
+                raise ValueError(f"Duplicate textile batch {receipt['batchId']}")
+            textile_batches.add(receipt["batchId"])
+        if field not in derived or ({key:value for key,value in derived.items() if key != field} !=
+                                     {key:value for key,value in basis.items() if key != field}):
+            raise ValueError(f"Result adapter tried to change inputs outside {field}")
+        effective[field] = derived[field]
+        evidence.append({**reference, "port": binding["port"], "adapter": binding["adapter"],
+                         "schema": port["schema"], "inputField": field, "transfer": receipt})
+    by_field = {item["inputField"]: item for item in evidence}
+    if ("weather" in by_field and {"irrigation", "irrigationAvailability"}.intersection(by_field)
+            and by_field["weather"]["transfer"].get("dayBoundary") != "UTC"):
+        raise ValueError("Combined weather and tank delivery require UTC weather days")
+    if "sharedArray" in by_field:
+        array, heater = by_field["sharedArray"], by_field["sharedHeater"]
+        forcing = nodes[heater["fromNode"]].get("resultBinding", {})
+        _, irradiance = artifact_json(work, nodes[array["fromNode"]], "orbit-irradiance.json", 1048576)
+        if (forcing.get("fromNode") != array["fromNode"] or forcing.get("sha256") != irradiance["sha256"] or
+                forcing.get("transfer", {}).get("ephemerisSha256") != array["transfer"]["ephemerisSha256"]):
+            raise ValueError("Shared bus heater forcing does not match the archived orbit and ephemeris")
+        effective, budget = resolve_spacecraft_shared_bus(effective)
+        array["transfer"].update(budget)
+        heater["transfer"]["irradianceSha256"] = irradiance["sha256"]
+    args = list(args)
+    args[index] = json.dumps(effective, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    validate_physical_ai_args(node["solver"], args)
+    return args, evidence
+
+
+def validate_transfer_source(binding, source):
+    if (binding["adapter"] == "airport-stand-to-grid" and source.get("asset", {}).get("kind") != "airport"):
+        raise ValueError("Stand demand requires an airport source asset")
 
 @dataclass
 class EventHub:
@@ -55,7 +1074,33 @@ class Store:
         self.projects = self.root / "projects"; self.jobs = self.root / "jobs"
         self.projects.mkdir(parents=True, exist_ok=True); self.jobs.mkdir(exist_ok=True)
         self.hub = EventHub([], threading.Lock()); self.processes = {}; self.cancelled = set(); self.lock = threading.RLock()
-        self.commands = self._commands(); self._recover()
+        self.commands = self._commands()
+        self.physical_ai = self._physical_ai()
+        self._recover()
+
+    def _physical_ai(self):
+        if "physical-ai" not in self.commands:
+            return {}
+        try:
+            result = subprocess.run([self.engine, "physical-ai", "capabilities"],
+                                    capture_output=True, check=True, text=True, timeout=55)
+            backends = json.loads(result.stdout)
+            for backend, spec in PHYSICAL_AI.items():
+                registry_key = spec.get("registryEnv") or spec.get("libraryEnv")
+                registry = os.environ.get(registry_key) if registry_key else None
+                if registry and Path(registry).resolve().is_relative_to(self.root):
+                    backends[backend] = {"available": False, "reason": f"{registry_key} must be outside workbench data"}
+            return backends
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return {}
+
+    def solver_available(self, key):
+        command = SOLVERS[key][0]
+        if key == "field-probe":
+            return command in self.commands or self.solver_available("soft-indentation")
+        if key in PHYSICAL_AI_MODES:
+            return command in self.commands and self.physical_ai.get(key, {}).get("available") is True
+        return bool(command and command in self.commands)
     def _commands(self):
         result = subprocess.run([self.engine, "commands"], capture_output=True, text=True, timeout=15)
         if result.returncode: raise RuntimeError(result.stderr.strip() or "could not query engine commands")
@@ -77,6 +1122,15 @@ class Store:
     def save(self, job):
         atomic_json(self.path(job["id"]), job); self.hub.publish({"type":"job", "job":job})
     def project_path(self, project_id): return self.projects / safe_id(project_id)
+    def world_for(self, project_id):
+        path = self.project_path(project_id)
+        if path.is_symlink() or path.resolve().parent != self.projects.resolve():
+            raise ValueError("World project must stay inside the workbench")
+        return WorldStore(path)
+
+    def update_world(self, project_id, body):
+        with self.lock:
+            return self.world_for(project_id).update(body)
     def list_projects(self):
         return [json.loads(p.read_text(encoding="utf-8")) for p in self.projects.glob("*/project.json")]
     def create_project(self, body):
@@ -90,30 +1144,206 @@ class Store:
         if not root.is_dir(): raise FileNotFoundError(project_id)
         return [{"name":p.name, "path":str(p.relative_to(root)), "size":p.stat().st_size,
                  "modifiedAt":p.stat().st_mtime} for p in sorted(root.rglob("*")) if p.is_file()]
+
+    def milling_checkpoint(self, project_id, world_revision, node, reference):
+        reference = checked(reference, ("jobId", "nodeId"))
+        job_id, node_id = reference["jobId"], identifier(reference["nodeId"])
+        if not isinstance(job_id, str) or not re.fullmatch(r"[0-9a-f]{32}", job_id):
+            raise ValueError("Milling continuation requires a previous job ID")
+        previous = self.get(job_id)
+        if (previous["projectId"] != project_id or not world_revision or previous["worldRevision"] != world_revision or
+                previous["state"] not in TERMINAL or not node.get("assetId")):
+            raise ValueError("Milling continuation requires a terminal job on the same project and world revision")
+        source = next((item for item in previous["nodes"] if item["id"] == node_id), None)
+        if (not source or source["state"] != "succeeded" or source.get("solver") != "milling-energy" or
+                source.get("assetId") != node["assetId"] or
+                source.get("resultBinding", {}).get("adapter") != "grid-supply-to-milling"):
+            raise ValueError("Milling continuation needs the same machine's prior supply replay node")
+        contents, artifact = artifact_json(self.project_path(project_id), source, "milling-dispatch.json")
+        dispatch = json.loads(contents)
+        checkpoint = dispatch.get("checkpoint")
+        if (dispatch.get("schema") != "panai.milling-dispatch.v1" or dispatch.get("state") != "incomplete" or
+                not isinstance(checkpoint, dict) or checkpoint.get("schema") != "panai.milling-checkpoint.v1" or
+                checkpoint.get("machineId") != node["assetId"]):
+            raise ValueError("Milling continuation needs an incomplete dispatch checkpoint")
+        return checkpoint, {**artifact, "fromJob": job_id}
+
     def submit(self, body, retry_of=None):
         project_id = safe_id(body["projectId"]); self.project_path(project_id).resolve(strict=True)
         nodes = body.get("nodes")
         if not isinstance(nodes, list) or not nodes: raise ValueError("nodes must be a non-empty array")
-        ids = {safe_id(str(n.get("id", ""))) for n in nodes}
+        if any(not isinstance(n, dict) or not isinstance(n.get("id"), str) for n in nodes):
+            raise ValueError("Each workflow node needs a string ID")
+        nodes = [{k: n[k] for k in ("id", "command", "solver", "args", "dependsOn", "inputFrom",
+                                    "assetId", "observationsFrom", "assetBindings", "resultFrom", "resultsFrom", "fieldProbe") if k in n}
+                 for n in nodes]
+        ids = {safe_id(n["id"]) for n in nodes}
         if len(ids) != len(nodes): raise ValueError("node ids must be unique")
+        node_map = {n["id"]: n for n in nodes}
         for node in nodes:
             deps = node.get("dependsOn", [])
-            if not isinstance(deps, list) or any(d not in ids for d in deps): raise ValueError("invalid dependency")
+            if not isinstance(deps, list) or any(not isinstance(d, str) or d not in ids for d in deps):
+                raise ValueError("invalid dependency")
             command = node.get("command")
             solver = node.get("solver")
+            if solver is not None and not isinstance(solver, str):
+                raise ValueError("solver must be a string")
             if solver:
                 if solver not in SOLVERS: raise ValueError("unknown solver")
                 if command is not None and command != SOLVERS[solver][0]:
                     raise ValueError("command does not match the selected solver")
                 command = SOLVERS[solver][0]
-                if not command: raise ValueError(f"solver adapter is not installed: {solver}")
+                if not self.solver_available(solver): raise ValueError(f"solver runtime is unavailable: {solver}")
                 node["command"] = command
-            if command not in self.commands: raise ValueError(f"command is not available: {command}")
+            if command == "physical-ai":
+                if solver not in PHYSICAL_AI_MODES:
+                    raise ValueError("choose a physical AI backend through the solver field")
+                validate_physical_ai_args(solver, node.get("args", []), binding="inputFrom" in node)
+                if solver == "operations" and "inputFrom" not in node:
+                    args = node["args"]
+                    validate_operations_template(json.loads(args[job_payload_index(node, args)]))
+                if solver == "myohub-elbow-inverse" and "inputFrom" not in node:
+                    args = node["args"]
+                    validate_elbow_inverse_template(json.loads(args[job_payload_index(node, args)]))
+                if solver == "mushroom-room" and "inputFrom" not in node:
+                    args = node["args"]
+                    validate_mushroom_room_template(json.loads(args[job_payload_index(node, args)]))
+                if solver == "spacecraft-thermal" and "inputFrom" not in node:
+                    args = node["args"]
+                    validate_spacecraft_thermal_template(json.loads(args[job_payload_index(node, args)]))
+                if PHYSICAL_AI[solver].get("worldAssets") and "assetBindings" not in node:
+                    raise ValueError("This backend requires multi-asset bindings")
+                if "assetBindings" not in node:
+                    declared = declared_asset_group(node, node.get("args", []))
+                    if declared:
+                        node["assetBindings"] = declared
+                if PHYSICAL_AI[solver].get("worldAssetGroupKinds") and "assetBindings" not in node:
+                    raise ValueError("This backend requires bound world assets for every instance")
+            soft_probe = False
+            if solver == "field-probe" or "fieldProbe" in node:
+                soft_probe = validate_field_probe(node, node_map)
+            if not isinstance(command, str) or (command not in self.commands and not soft_probe):
+                raise ValueError("command is not available")
+            if solver == "thermal-load" and "resultFrom" not in node:
+                raise ValueError("Thermal load requires a casting temperature dependency")
+            if solver == "garment-inspection" and "resultFrom" not in node:
+                raise ValueError("Garment inspection requires a garment simulation result binding")
+            if solver == "garment-revision" and "resultsFrom" not in node:
+                raise ValueError("Garment revisions require both inspection result bindings")
+        condensate_fractions = {}
+        for node in nodes:
+            if "resultsFrom" in node:
+                if not PHYSICAL_AI.get(node.get("solver"), {}).get("resultInputFields"):
+                    raise ValueError("This backend does not support multiple result bindings")
+                args = node.get("args", [])
+                template = json.loads(args[job_payload_index(node, args)])
+                multiple_result_plan(node, node_map, template)
+            if "resultFrom" in node:
+                upstream, port = result_port(node, node_map)
+                args = node.get("args", [])
+                if port["schema"] == CASTING_CURVE_SCHEMA:
+                    params = checked(node["resultFrom"]["parameters"], ("materialId",))
+                    if identifier(params["materialId"]) != upstream.get("assetId"):
+                        raise ValueError("The casting curve must identify the source alloy asset")
+                    if (not isinstance(args, list) or not all(isinstance(arg, str) for arg in args) or
+                            len(args) < 9 or any(arg in args[9:] for arg in ("--liquid-mass-curve", "--cuda-devices"))):
+                        raise ValueError("The CALPHAD curve requires CPU casting arguments without another phase curve")
+                    continue
+                if port["schema"] == CASTING_TEMPERATURE_SCHEMA:
+                    checked(node["resultFrom"]["parameters"], ())
+                    if identifier(node.get("assetId")) != upstream.get("assetId"):
+                        raise ValueError("Casting temperature and structural analysis must bind the same cast part")
+                    if not isinstance(args, list) or len(args) != 2 or not all(isinstance(arg, str) for arg in args):
+                        raise ValueError("Thermal load expects a case and a result directory")
+                    native_output_path(upstream)
+                    native_output_path(node)
+                    continue
+                target = json.loads(args[job_payload_index(node, args)])
+                validate_json_binding(node, upstream, port, node["resultFrom"], target)
+                if node["resultFrom"]["adapter"] == "mushroom-condensate-to-tank":
+                    allocations = condensate_fractions.setdefault(upstream["id"], {})
+                    if node["assetId"] in allocations:
+                        raise ValueError("One tank may receive each condensate source only once per workflow")
+                    allocations[node["assetId"]] = node["resultFrom"]["parameters"]["captureFraction"]
+                    if math.fsum(allocations.values()) > 1. + 1e-12:
+                        raise ValueError("Combined tanks cannot recover more than the source condensate")
+                if node["resultFrom"]["adapter"] == "battery-cutoff-to-network":
+                    replay_baseline(upstream, node, node_map)
+                if node["resultFrom"]["adapter"] == "battery-supply-to-cold-storage":
+                    cold_battery_baseline(upstream, node, node_map)
+                if node["resultFrom"]["adapter"] == "spacecraft-cutoff-to-thermal":
+                    spacecraft_battery_baseline(upstream, node, node_map)
+                if port["schema"] == "panai.crowd-clearance.v1":
+                    crowd_dwell_baseline(upstream, node, node_map)
+                if port["schema"] in ELECTRICAL_REPLAYS:
+                    electrical_replay_baseline(upstream, node, node_map, port["schema"], port.get("sharedGridSupply", False))
+            if "inputFrom" not in node:
+                continue
+            parent = node["inputFrom"]
+            if not isinstance(parent, str) or parent not in node.get("dependsOn", []):
+                raise ValueError("inputFrom must identify a declared dependency")
+            source = node_map[parent]
+            if PHYSICAL_AI.get(source.get("solver"), {}).get("worldAssetGroup") and "assetBindings" in source:
+                raise ValueError("Reuse of a world-bound model group requires inline JSON")
+            left = PHYSICAL_AI.get(source.get("solver"), {}).get("input", {}).get("schema")
+            right = PHYSICAL_AI.get(node.get("solver"), {}).get("input", {}).get("schema")
+            if not left or left != right:
+                raise ValueError("Source and destination must accept the same input schema")
+            option = PHYSICAL_AI[source["solver"]]["input"]["option"]
+            if "inputFrom" not in source and option not in source.get("args", [])[::2]:
+                raise ValueError("Source node needs an input snapshot")
         self._topological(nodes)
+        selected_revision = body.get("worldRevision")
+        if selected_revision is not None:
+            revision_id(selected_revision)
+        asset_nodes = [node for node in nodes if any(key in node for key in
+                       ("assetId", "observationsFrom", "assetBindings", "fieldProbe"))]
+        if asset_nodes or selected_revision is not None:
+            state = self.world_for(project_id).read(selected_revision)
+            if state["world"] is None:
+                raise ValueError("Create a project world before binding assets to jobs")
+            selected_revision = state["revision"]
+            for node in asset_nodes:
+                if "fieldProbe" in node:
+                    world_probe_points(node["fieldProbe"], state["world"])
+                    continue
+                if node.get("solver") in NATIVE_CASTING_ASSETS and "assetId" in node:
+                    native_casting_asset(node, state["world"])
+                    continue
+                if "assetBindings" in node:
+                    world_asset_evidence(node, node.get("args", []), state["world"])
+                    continue
+                spec = PHYSICAL_AI.get(node.get("solver"), {})
+                asset = spec.get("asset")
+                if not asset or "assetId" not in node:
+                    raise ValueError("Backend or node has no asset binding")
+                if "inputFrom" in node:
+                    require_world_reference(spec, state["world"])
+                    if node.get("observationsFrom"):
+                        raise ValueError("Observation overrides require inline JSON")
+                    if not any(item["id"] == node["assetId"] and item["kind"] in asset["kinds"]
+                               for item in state["world"]["assets"]):
+                        raise ValueError("Asset is absent from the world revision or incompatible with the backend")
+                else:
+                    # The electrical replay restores and checks the archived species before running.
+                    defer_species = node.get("resultFrom", {}).get("adapter") == "grid-supply-to-orchard-wind"
+                    args_for_asset(node, node.get("args", []), state["world"], defer_species=defer_species)
+        for node in nodes:
+            if node.get("solver") != "milling-energy" or "inputFrom" in node:
+                continue
+            args = node.get("args", [])
+            payload = json.loads(args[job_payload_index(node, args)])
+            if not isinstance(payload, dict) or "checkpoint" in payload:
+                raise ValueError("Use resumeFrom to reference a completed workbench dispatch report")
+            if "resumeFrom" in payload:
+                if "resultFrom" in node or "gridSupply" in payload:
+                    raise ValueError("Reference resumeFrom on the milling demand node before grid dispatch")
+                self.milling_checkpoint(project_id, selected_revision, node, payload["resumeFrom"])
         job_id = uuid.uuid4().hex
         job = {"id":job_id, "projectId":project_id, "name":str(body.get("name") or "Workflow"),
                "state":"queued", "progress":0, "createdAt":time.time(), "startedAt":None,
-               "finishedAt":None, "retryOf":retry_of, "nodes":[dict(n, state="queued", exitCode=None,
+               "finishedAt":None, "retryOf":retry_of, "worldRevision":selected_revision,
+               "nodes":[dict(n, state="queued", exitCode=None,
                startedAt=None, finishedAt=None, stdout="", stderr="") for n in nodes]}
         self.save(job); threading.Thread(target=self._run, args=(job_id,), daemon=True).start(); return job
     def _topological(self, nodes):
@@ -149,17 +1379,230 @@ class Store:
     def _run_node(self, job, node):
         node["state"]="running"; node["startedAt"]=time.time(); self.save(job)
         work=self.project_path(job["projectId"]); args=node.get("args", [])
+        probe = node.get("fieldProbe")
+        native_input = None
+        sizing_selection = None
+        soft_probe = False
+        thermal_source = None
+        if probe is not None:
+            try:
+                source = next(item for item in job["nodes"] if item["id"] == probe["fromNode"])
+                artifacts = (work / "artifacts").resolve(strict=True)
+                world = self.world_for(job["projectId"]).read(job["worldRevision"])["world"]
+                points = world_probe_points(probe, world)
+                target_path = artifacts / ("field-probe-" + uuid.uuid4().hex)
+                soft_probe = source.get("solver") == "soft-indentation"
+                if soft_probe:
+                    source_path, names, digests = soft_field_source(work, source)
+                    native_input = json.dumps({"sampleId": source["assetId"], "meshOrigin": probe["meshOrigin"],
+                                               "worldRevision": job["worldRevision"], "sourceSha256": digests,
+                                               "points": points, "frameWindow": probe.get("frameWindow")})
+                    args = [str(source_path / "indentation-mesh.json"),
+                            str(source_path / "indentation-field.jsonl"), str(target_path)]
+                else:
+                    source_path = (work / source["args"][1]).resolve(strict=True)
+                    if work.resolve() not in artifacts.parents or artifacts not in source_path.parents:
+                        raise ValueError("Continuum result escaped the project artifacts directory")
+                    names = ["result.json", "model.mesh", probe["field"] + ".gf"]
+                    digests = artifact_digests(source_path, names)
+                    metadata = json.loads((source_path / "result.json").read_bytes())
+                    if (not isinstance(metadata, dict) or metadata.get("solver") != source["solver"] or
+                            metadata.get("converged") is not True):
+                        raise ValueError("Continuum result did not report convergence")
+                    native_input = "".join(" ".join([item["assetId"], *map(str, item["positionM"])]) + "\n" for item in points)
+                    args = [str(source_path), probe["field"], "-", str(target_path)]
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                node.update(state="failed", exitCode=65, finishedAt=time.time(), stderr=f"Field probe: {error}")
+                return
         if not isinstance(args,list) or not all(isinstance(x,str) for x in args):
             node["state"]="failed"; node["stderr"]="args must be strings"; return
-        prefix = [node["solver"]] if node.get("solver") in CONTINUUM_MODES else []
-        process=subprocess.Popen([self.engine,node["command"],*prefix,*args], cwd=work, text=True,
-                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        if "inputFrom" in node:
+            try:
+                source = next(item for item in job["nodes"] if item["id"] == node["inputFrom"])
+                payload, node["inputArtifact"] = artifact_input(work, source)
+                if node["solver"] == "operations":
+                    validate_operations_template(json.loads(payload))
+                if node["solver"] == "myohub-elbow-inverse":
+                    validate_elbow_inverse_template(json.loads(payload))
+                if node["solver"] == "mushroom-room":
+                    validate_mushroom_room_template(json.loads(payload))
+                if node["solver"] == "spacecraft-thermal":
+                    validate_spacecraft_thermal_template(json.loads(payload))
+                option = PHYSICAL_AI[node["solver"]]["input"]["option"]
+                args = [*args, option, payload]
+                validate_physical_ai_args(node["solver"], args)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                node.update(state="failed", exitCode=65, finishedAt=time.time(), stderr=f"Input binding: {error}")
+                return
+        if "resultsFrom" in node:
+            try:
+                args, node["resultBindings"] = merge_result_bindings(
+                    work, node, {item["id"]: item for item in job["nodes"]}, args)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                node.update(state="failed", exitCode=65, finishedAt=time.time(), stderr=f"Result transfer: {error}")
+                return
+        if "resultFrom" in node:
+            try:
+                nodes = {item["id"]: item for item in job["nodes"]}
+                source, port = result_port(node, nodes)
+                binding = node["resultFrom"]
+                validate_transfer_source(binding, source)
+                if port["schema"] == CASTING_TEMPERATURE_SCHEMA:
+                    thermal_source = published_native_dir(work, source)
+                    thermal_names = ["model.mesh", "temperature.gf", "liquid-fraction.gf"]
+                    occupancy = thermal_source / "metal-occupancy.gf"
+                    if occupancy.exists() or occupancy.is_symlink():
+                        thermal_names.append(occupancy.name)
+                    thermal_digests = artifact_digests(thermal_source, thermal_names)
+                    reference = {"fromNode": source["id"], "sha256": thermal_digests["temperature.gf"],
+                                 "path": (thermal_source / "temperature.gf").relative_to(work.resolve()).as_posix(),
+                                 "sourceArtifacts": thermal_digests}
+                    args = [*args, str(thermal_source)]
+                    transfer = {"castingId": node["assetId"], "unit": "K", "meshMapping": "identical"}
+                else:
+                    contents, reference = artifact_json(work, source, port["file"], port.get("maxBytes", 65536))
+                if port["schema"] == CASTING_CURVE_SCHEMA:
+                    native_input = contents
+                    args = [*args, "--liquid-mass-curve", "-"]
+                    transfer = {"materialId": binding["parameters"]["materialId"], "basis": "mass"}
+                elif port["schema"] != CASTING_TEMPERATURE_SCHEMA:
+                    if (binding["adapter"] == "cold-cargo-to-storage" and
+                            source.get("asset", {}).get("kind") != "cold-chain-container"):
+                        raise ValueError("Cold-chain handoff requires a cold-chain-container source asset")
+                    _, transform = RESULT_ADAPTERS[binding["adapter"]]
+                    index = job_payload_index(node, args)
+                    template = json.loads(args[index])
+                    result = json.loads(contents)
+                    if binding["adapter"] == "garment-revision-to-production":
+                        result = garment_production_snapshot(work, source, nodes, result, reference)
+                    if (port["schema"] == "panai.flight-airport-arrival.v1" and
+                            result.get("aircraftId") != source.get("assetId")):
+                        raise ValueError("Airport handoff result must match the bound aircraft")
+                    replay_evidence = {}
+                    if binding["adapter"] == "battery-selection-to-battery":
+                        sizing_selection, replay_evidence = battery_selection_snapshot(work, source, result)
+                    if binding["adapter"] == "battery-cutoff-to-network":
+                        replay_evidence = validate_replay_snapshot(work, source, node, nodes, template)
+                    if binding["adapter"] == "battery-supply-to-cold-storage":
+                        template, result, replay_evidence = cold_battery_snapshot(work, source, node, nodes, result)
+                    if binding["adapter"] == "spacecraft-cutoff-to-thermal":
+                        template, result, replay_evidence = spacecraft_battery_snapshot(work, source, node, nodes, result)
+                    if port["schema"] == "panai.crowd-clearance.v1":
+                        replay_evidence = crowd_dwell_snapshot(work, source, node, nodes, template, result)
+                    if port["schema"] in ELECTRICAL_REPLAYS:
+                        template, result, replay_evidence = electrical_replay_snapshot(
+                            work, source, node, nodes, result, port["schema"], port.get("sharedGridSupply", False))
+                    effective, transfer = transform(result, template, binding["parameters"])
+                    if binding["adapter"] == "elbow-forward-to-inverse":
+                        effective["forwardEvidence"]["sourceArtifactSha256"] = reference["sha256"]
+                    transfer.update(replay_evidence)
+                    args = list(args)
+                    args[index] = json.dumps(effective, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+                    validate_physical_ai_args(node["solver"], args)
+                node["resultBinding"] = {**reference, "port": binding["port"], "adapter": binding["adapter"],
+                                         "schema": port["schema"], "transfer": transfer}
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                node.update(state="failed", exitCode=65, finishedAt=time.time(), stderr=f"Result transfer: {error}")
+                return
+        if node.get("solver") == "milling-energy":
+            try:
+                index = job_payload_index(node, args)
+                payload = json.loads(args[index])
+                if "resumeFrom" in payload:
+                    checkpoint, evidence = self.milling_checkpoint(job["projectId"], job["worldRevision"],
+                                                                   node, payload.pop("resumeFrom"))
+                    payload["checkpoint"] = checkpoint
+                    args = list(args)
+                    args[index] = json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+                    validate_physical_ai_args(node["solver"], args)
+                    node["millingCheckpoint"] = evidence
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                node.update(state="failed", exitCode=65, finishedAt=time.time(), stderr=f"Milling continuation: {error}")
+                return
+        if "assetId" in node or "assetBindings" in node:
+            try:
+                world = self.world_for(job["projectId"]).read(job["worldRevision"])["world"]
+                if "assetBindings" in node:
+                    node["worldAssets"] = world_asset_evidence(node, args, world)
+                elif node.get("solver") in NATIVE_CASTING_ASSETS:
+                    node["asset"] = native_casting_asset(node, world)
+                else:
+                    args, node["asset"] = args_for_asset(node, args, world)
+                    bindings = node.get("resultBindings") or [node.get("resultBinding") or {}]
+                    for item in bindings:
+                        if item.get("adapter") != "site-weather-to-mushroom-room":
+                            continue
+                        transfer, frame = item["transfer"], world["referenceFrame"]
+                        facility = next(asset for asset in world["assets"] if asset["id"] == node["assetId"])
+                        position = facility.get("position")
+                        if (frame["type"] != "local-cartesian" or frame["origin"] != transfer["frameId"] or
+                                position is None or any(not math.isclose(position[index], transfer[key], rel_tol=0, abs_tol=1e-7)
+                                                        for index, key in enumerate(("xM", "yM")))):
+                            raise ValueError("Weather sample coordinates must match the original world facility and origin")
+                    if (any(item.get("adapter") == "route-to-cold-storage" for item in bindings) and
+                            node["asset"].get("kind") != "cold-chain-container"):
+                        raise ValueError("Road exposure requires a cold-chain-container asset")
+                    if (any(item.get("adapter") == "flight-arrival-to-airport" for item in bindings) and
+                            node["asset"].get("kind") != "airport"):
+                        raise ValueError("Flight arrivals require a bound airport asset")
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                node.update(state="failed", exitCode=65, finishedAt=time.time(), stderr=f"World binding: {error}")
+                return
+        prefix = [node["solver"]] if probe or node.get("solver") in CONTINUUM_MODES | PHYSICAL_AI_MODES else []
+        command = ([sys.executable, "-I", "-B", str(Path(__file__).with_name("panai_soft_field_probe.py"))]
+                   if soft_probe else [self.engine, node["command"], *prefix])
+        try:
+            process = subprocess.Popen([*command, *args], cwd=work,
+                                       encoding="utf-8", errors="replace", stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, start_new_session=True,
+                                       stdin=subprocess.PIPE if native_input is not None else None)
+        except OSError as error:
+            node.update(state="failed", exitCode=127, finishedAt=time.time(), stderr=f"Launch: {error}")
+            return
         with self.lock: self.processes[job["id"]]=process
-        stdout,stderr=process.communicate();
+        stdout,stderr=process.communicate(input=native_input);
         with self.lock: self.processes.pop(job["id"],None)
         node["stdout"],node["stderr"]=stdout[-65536:],stderr[-65536:]
         node["exitCode"]=process.returncode; node["finishedAt"]=time.time()
         node["state"]="succeeded" if process.returncode==0 else ("cancelled" if job["id"] in self.cancelled else "failed")
+        if node["state"] == "succeeded" and thermal_source is not None:
+            try:
+                if artifact_digests(thermal_source, thermal_names) != thermal_digests:
+                    raise ValueError("Casting fields changed during thermal transfer")
+                target = published_native_dir(work, node) / "result.json"
+                if target.resolve(strict=True) != target or not target.is_file():
+                    raise ValueError("The structural result was not published")
+                node["resultArtifact"] = target.relative_to(work.resolve()).as_posix()
+            except (OSError, ValueError) as error:
+                node.update(state="failed", exitCode=65, stderr=f"Thermal load result: {error}")
+        if node["state"] == "succeeded" and probe is not None:
+            try:
+                current = soft_field_source(work, source)[2] if soft_probe else artifact_digests(source_path, names)
+                if current != digests:
+                    raise ValueError("Source field artifacts changed during the query")
+                output_files = ["result.json", "samples.csv", "field-samples.json"]
+                if soft_probe:
+                    output_files.append("sample-series.jsonl")
+                output = artifact_digests(target_path, output_files)
+                node["fieldProbeEvidence"] = {"source": source_path.relative_to(work.resolve()).as_posix(),
+                                              "sourceSha256": digests, "outputSha256": output, "points": points}
+                node["resultArtifact"] = (target_path / "result.json").relative_to(work.resolve()).as_posix()
+                node["samplesArtifact"] = (target_path / "samples.csv").relative_to(work.resolve()).as_posix()
+                if soft_probe:
+                    node["seriesArtifact"] = (target_path / "sample-series.jsonl").relative_to(work.resolve()).as_posix()
+            except (OSError, ValueError, TypeError) as error:
+                node.update(state="failed", exitCode=65, stderr=f"Field probe result: {error}")
+        if node["state"] == "succeeded" and node["command"] == "physical-ai":
+            try:
+                report = json.loads(stdout.splitlines()[-1])
+                if report["backend"] != node["solver"]:
+                    raise ValueError("Native backend mismatch")
+                native_receipt = receipt_path(work, report["artifact"])
+                if sizing_selection is not None:
+                    verify_battery_selection_replay(json.loads(native_receipt.read_bytes())["metrics"], sizing_selection)
+                node["resultArtifact"] = report["artifact"]
+            except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+                node.update(state="failed", exitCode=65, stderr=f"Native result: {error}")
     def cancel(self, job_id):
         job=self.get(job_id)
         if job["state"] in TERMINAL: return job
@@ -169,8 +1612,10 @@ class Store:
         return job
     def retry(self, job_id):
         old=self.get(job_id)
-        return self.submit({"projectId":old["projectId"],"name":old["name"],
-                            "nodes":[{k:v for k,v in n.items() if k in {"id","command","solver","args","dependsOn"}}
+        return self.submit({"projectId":old["projectId"],"name":old["name"],"worldRevision":old.get("worldRevision"),
+                            "nodes":[{k:v for k,v in n.items() if k in {"id","command","solver","args","dependsOn",
+                                                                       "inputFrom","assetId","observationsFrom","assetBindings",
+                                                                       "resultFrom","resultsFrom","fieldProbe"}}
                                      for n in old["nodes"]]}, old["id"])
 
 class Handler(BaseHTTPRequestHandler):
@@ -181,7 +1626,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control","no-store"); self.end_headers(); self.wfile.write(data)
     def body(self):
         size=int(self.headers.get("Content-Length","0"));
-        if size>1024*1024: raise ValueError("request body is too large")
+        if not 0 <= size <= 1024*1024: raise ValueError("invalid request body size")
         return json.loads(self.rfile.read(size) or b"{}")
     @property
     def store(self): return self.server.store
@@ -190,8 +1635,14 @@ class Handler(BaseHTTPRequestHandler):
             path=unquote(urlparse(self.path).path); parts=path.strip("/").split("/")
             if path=="/api/v1/capabilities": return self.json(200,{"version":VERSION,"commands":self.store.commands,
                 "transports":["rest","websocket"],"solvers":[{"id":k,"command":v[0],"maturity":v[1],
-                "available":bool(v[0] and v[0] in self.store.commands)} for k,v in SOLVERS.items()]})
+                "available":self.store.solver_available(k),
+                **({"reason":self.store.physical_ai.get(k, {}).get("reason"), **physical_ai_metadata(k)}
+                   if k in PHYSICAL_AI_MODES else native_solver_metadata(k))}
+                for k,v in SOLVERS.items()]})
             if path=="/api/v1/projects": return self.json(200,{"projects":self.store.list_projects()})
+            if path=="/api/v1/species": return self.json(200,{"species":SPECIES})
+            if len(parts) in (5, 6) and parts[:3] == ["api", "v1", "projects"] and parts[4] == "world":
+                return self.json(200, self.store.world_for(parts[3]).read(parts[5] if len(parts) == 6 else None))
             if len(parts)==5 and parts[:3]==["api","v1","projects"] and parts[4]=="tree":
                 return self.json(200,{"nodes":self.store.model_tree(parts[3])})
             if len(parts)>=6 and parts[:3]==["api","v1","projects"] and parts[4]=="artifacts":
@@ -219,6 +1670,18 @@ class Handler(BaseHTTPRequestHandler):
             self.json(404,{"error":"not found"})
         except FileNotFoundError as e: self.json(404,{"error":f"not found: {e}"})
         except (KeyError,ValueError,FileExistsError) as e: self.json(400,{"error":str(e)})
+    def do_PUT(self):
+        parts = unquote(urlparse(self.path).path).strip("/").split("/")
+        if len(parts) != 5 or parts[:3] != ["api", "v1", "projects"] or parts[4] != "world":
+            return self.json(404, {"error": "not found"})
+        try:
+            self.json(200, self.store.update_world(parts[3], self.body()))
+        except WorldConflict as error:
+            self.json(409, {"error": str(error)})
+        except FileNotFoundError:
+            self.json(404, {"error": "Project not found"})
+        except (ValueError, TypeError, KeyError) as error:
+            self.json(400, {"error": str(error)})
     def events(self):
         self.send_response(200); self.send_header("Content-Type","text/event-stream"); self.send_header("Cache-Control","no-store"); self.end_headers()
         q=self.store.hub.subscribe()

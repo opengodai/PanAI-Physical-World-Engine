@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "sampleId": "synthetic-elastic-a",
+  "sample": {
+    "sizeM": [0.04, 0.04, 0.03],
+    "grid": [5, 5, 4],
+    "youngPa": 10000,
+    "poisson": 0.35,
+    "densityKgM3": 1000,
+    "dampingSeconds": 0.02,
+    "contactRadiusM": 0.00025
+  },
+  "indenter": {"shape": "sphere", "radiusM": 0.0125, "initialClearanceM": 0.002, "friction": 0},
+  "stepSeconds": 0.0002,
+  "sampleEverySteps": 10,
+  "segments": [
+    {"steps": 750, "indentationM": 0.003},
+    {"steps": 350, "indentationM": 0.003},
+    {"steps": 500, "indentationM": -0.002},
+    {"steps": 50, "indentationM": -0.002}
+  ]
+}

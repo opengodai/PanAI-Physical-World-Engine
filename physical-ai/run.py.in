@@ -1,0 +1,120 @@
+#!@Python3_EXECUTABLE@
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import uuid
+
+BACKENDS = json.loads(Path(__file__).with_name("physical_ai_backends.json").read_bytes())
+PROBE = "import importlib.util, sys; sys.exit(any(importlib.util.find_spec(x) is None for x in sys.argv[1:]))"
+
+
+def runtime(backend):
+    runtime_name = "myohub-elbow" if backend == "myohub-elbow-inverse" else backend
+    key = "PANAI_" + runtime_name.upper().replace("-", "_") + "_PYTHON"
+    candidate = Path(os.environ.get(key) or sys.executable)
+    if not candidate.is_absolute() or not os.access(candidate, os.X_OK):
+        return None, f"Set {key} to an absolute executable Python path"
+    if backend == "isaac-sim" and os.environ.get("OMNI_KIT_ACCEPT_EULA", "").lower() not in {"yes", "y", "1"}:
+        return None, "Isaac Sim requires the operator to accept the NVIDIA Omniverse EULA"
+    spec = BACKENDS[backend]
+    modules = spec["modules"]
+    registry_key = spec.get("registryEnv")
+    if registry_key:
+        registry = Path(os.environ.get(registry_key, ""))
+        if not registry.is_absolute() or not registry.is_file():
+            return None, f"Set {registry_key} to a trusted registry file"
+    executable_key = spec.get("executableEnv")
+    if executable_key:
+        default = Path(__file__).resolve().with_name(spec["executableName"]) if "executableName" in spec else ""
+        executable = Path(os.environ.get(executable_key) or default)
+        if not executable.is_absolute() or not executable.is_file() or not os.access(executable, os.X_OK):
+            return None, f"Set {executable_key} to a trusted absolute executable path"
+    library_key = spec.get("libraryEnv")
+    if library_key:
+        library = Path(os.environ.get(library_key, ""))
+        if not library.is_absolute() or not library.is_file():
+            return None, f"Set {library_key} to a trusted absolute shared library path"
+    if backend == "cosmos":
+        model = Path(os.environ.get("PANAI_COSMOS_CHECKPOINT", ""))
+        if not model.is_absolute() or not (model / "model_index.json").is_file():
+            return None, "Set PANAI_COSMOS_CHECKPOINT to a local Diffusers checkpoint directory"
+    if runtime_name == "myohub-elbow":
+        root = Path(os.environ.get("PANAI_MYOHUB_ELBOW_MODEL_ROOT", ""))
+        manifest = json.loads(Path(__file__).with_name("myohub-elbow-assets.json").read_bytes())
+        if not root.is_absolute() or not (root / manifest["model"]).is_file():
+            return None, "Set PANAI_MYOHUB_ELBOW_MODEL_ROOT to the provisioned pinned MyoHub model directory"
+    try:
+        check = subprocess.run([candidate, "-I", "-B", "-c", PROBE, *modules],
+                               capture_output=True, timeout=8, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None, f"{key} interpreter check failed"
+    if check.returncode != 0:
+        return None, f"Required modules ({', '.join(modules)}) are unavailable in the {key} environment"
+    return candidate, None
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run native physical AI reference jobs")
+    parser.add_argument("backend", choices=[*BACKENDS, "capabilities"])
+    parser.add_argument("--device", choices=["cpu", "cuda:0"])
+    payload = parser.add_mutually_exclusive_group()
+    json_options = sorted({b["input"]["option"] for b in BACKENDS.values() if "input" in b})
+    for option in json_options:
+        payload.add_argument(option)
+    args = parser.parse_args()
+    option_values = [(option, getattr(args, option[2:].replace("-", "_"))) for option in json_options
+                     if getattr(args, option[2:].replace("-", "_")) is not None]
+    job_option, job = option_values[0] if option_values else (None, None)
+    if job is not None and len(job.encode("utf-8")) > 65536:
+        parser.error("Job JSON exceeds 64 KiB")
+    if args.backend == "capabilities":
+        if job_option or args.device:
+            parser.error("capabilities does not accept a job or device")
+        print(json.dumps({backend: {"available": executable is not None, "reason": reason}
+                          for backend in BACKENDS for executable, reason in [runtime(backend)]}))
+        return 0
+    spec = BACKENDS[args.backend]
+    input_spec = spec.get("input", {})
+    if job_option and job_option != input_spec.get("option"):
+        parser.error(f"{args.backend} does not accept {job_option}")
+    if not job_option and input_spec.get("required"):
+        parser.error(f"{args.backend} requires {input_spec['option']}")
+    device = args.device or spec["devices"][0]
+    if device not in spec["devices"]:
+        parser.error(f"{args.backend} supports {', '.join(spec['devices'])}")
+    executable, reason = runtime(args.backend)
+    if executable is None:
+        print(reason, file=sys.stderr)
+        return 69
+    artifacts = Path.cwd() / "artifacts"
+    parent = artifacts / "physical-ai"
+    if artifacts.is_symlink() or parent.is_symlink():
+        parser.error("The project artifact directory must not be a symlink")
+    parent.mkdir(parents=True, exist_ok=True)
+    output = parent / uuid.uuid4().hex
+    output.mkdir()
+    task = Path(__file__).with_name("physical_ai_tasks.py").resolve(strict=True)
+    worker_args = []
+    if job is not None:
+        name = input_spec["file"]
+        Path(output, name).write_bytes(job.encode("utf-8"))
+        worker_args.append(name)
+    try:
+        result = subprocess.run([executable, "-I", "-B", task, args.backend, device, *worker_args],
+                                cwd=output, timeout=900, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(error, file=sys.stderr)
+        return 70
+    receipt = output / "result.json"
+    if result.returncode != 0 or not receipt.is_file():
+        print(f"Native {args.backend} task failed ({result.returncode})", file=sys.stderr)
+        return 70
+    print(json.dumps({"backend": args.backend, "artifact": receipt.relative_to(Path.cwd()).as_posix()}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

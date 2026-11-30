@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "tank": {
+    "tankId": "tank-a",
+    "tank": {"areaM2": 1, "maxLevelM": 3},
+    "pump": {"flowM3PerHour": 60, "staticHeadM": 2, "efficiency": 0.8},
+    "controller": {"startAtOrBelowM": 1, "stopAtOrAboveM": 2},
+    "initial": {"levelM": 1.5, "pumpOn": false}
+  },
+  "pond": {"waterBodyId": "pond-a", "volumeM3": 10, "inletOxygenMgL": 8,
+           "reaerationPerHour": 0.1, "saturationOxygenMgL": 8, "initialOxygenMgL": 3.2},
+  "controller": {"boostBelowMgL": 3.6, "returnAboveMgL": 4, "normalDemandM3PerHour": 6,
+                 "boostDemandM3PerHour": 30},
+  "stepSeconds": 30,
+  "periods": [{"steps": 12, "tankInflowM3PerHour": 0, "pondDemandGPerHour": 0.22}]
+}

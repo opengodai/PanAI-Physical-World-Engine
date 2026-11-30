@@ -1,0 +1,22 @@
+{
+  "heater": {
+    "ratedPowerW": 30000,
+    "heaterEfficiency": 0.92,
+    "ambientTemperatureC": 20,
+    "envelopeHeatLossWPerK": 40,
+    "ventilationAirKgPerSecond": 0.02
+  },
+  "grid": {
+    "schemaVersion": 1,
+    "gridId": "mill-grid",
+    "startAt": "2026-07-01T09:00:00Z",
+    "stepSeconds": 3600,
+    "steps": 144,
+    "buses": [{"id": "mill-bus", "nominalKV": 0.4}],
+    "lines": [],
+    "generators": [{"id": "feeder", "busId": "mill-bus", "capacityKW": 3, "marginalCostPerMWh": 180}],
+    "loads": [],
+    "storage": [],
+    "unservedCostPerMWh": 12000
+  }
+}

@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <optional>
 #ifdef PANAI_CASTING_HAS_CUDA
 #include "casting-cuda.hpp"
@@ -14,6 +15,7 @@
 #include "fill-state.hpp"
 #include "porosity-curve.hpp"
 #include <stdexcept>
+#include <vector>
 
 namespace {
 double positive(const std::string& input) {
@@ -26,8 +28,19 @@ double positive(const std::string& input) {
 
 struct Alloy {
     double density, heat, conductivity, solidus, liquidus, latent;
+    struct Point { double kelvin, liquid, specificEnthalpy; };
+    std::vector<Point> phaseCurve;
 
     double fraction(double temperature) const {
+        if (!phaseCurve.empty()) {
+            const auto next = std::upper_bound(phaseCurve.begin(), phaseCurve.end(), temperature,
+                                               [](double value, const Point& p) { return value < p.kelvin; });
+            if (next == phaseCurve.begin()) return 0.;
+            if (next == phaseCurve.end()) return 1.;
+            const auto& lower = *(next-1);
+            return lower.liquid + (next->liquid-lower.liquid) *
+                                  (temperature-lower.kelvin)/(next->kelvin-lower.kelvin);
+        }
         return std::clamp((temperature - solidus) / (liquidus - solidus), 0., 1.);
     }
     double enthalpy(double temperature) const {
@@ -36,8 +49,49 @@ struct Alloy {
     double temperature(double energy) const {
         const double specific = energy / density;
         if (specific <= 0.) return solidus + specific / heat;
+        if (!phaseCurve.empty()) {
+            const auto next = std::upper_bound(phaseCurve.begin(), phaseCurve.end(), specific,
+                                               [](double value, const Point& p) { return value < p.specificEnthalpy; });
+            if (next == phaseCurve.end()) return solidus + (specific-latent)/heat;
+            const auto& lower = *(next-1);
+            return lower.kelvin + (next->kelvin-lower.kelvin) *
+                                  (specific-lower.specificEnthalpy)/(next->specificEnthalpy-lower.specificEnthalpy);
+        }
         if (energy >= enthalpy(liquidus)) return solidus + (specific - latent) / heat;
         return solidus + specific / (heat + latent / (liquidus - solidus));
+    }
+
+    void loadPhaseCurve(const char* path) {
+        std::ifstream file;
+        const bool standardInput = std::string_view(path) == "-";
+        if (!standardInput) file.open(path);
+        std::istream& stream = standardInput ? std::cin : file;
+        std::string header;
+        if (!std::getline(stream, header) || header != "PANAI_LIQUID_MASS_CURVE 1")
+            throw std::invalid_argument("Expected a PANAI_LIQUID_MASS_CURVE 1 file");
+        double kelvin = 0., liquid = 0.;
+        while (stream >> kelvin) {
+            if (!(stream >> liquid) || !std::isfinite(kelvin) || !std::isfinite(liquid) ||
+                kelvin <= 0. || liquid < 0. || liquid > 1. ||
+                (!phaseCurve.empty() && (kelvin <= phaseCurve.back().kelvin || liquid < phaseCurve.back().liquid)))
+                throw std::invalid_argument("Expected increasing kelvin and nondecreasing liquid mass fraction");
+            phaseCurve.push_back({kelvin,liquid,0.});
+            if (phaseCurve.size()>1024) throw std::invalid_argument("Phase curve exceeds 1024 points");
+        }
+        if (!stream.eof() || phaseCurve.size()<2 || phaseCurve.front().liquid!=0. || phaseCurve.back().liquid!=1.)
+            throw std::invalid_argument("The phase curve must bracket fully solid and fully liquid states");
+        const auto firstPartial = std::find_if(phaseCurve.begin(),phaseCurve.end(),[](const Point& p) { return p.liquid>0.; });
+        solidus = (firstPartial-1)->kelvin;
+        liquidus = std::find_if(firstPartial,phaseCurve.end(),[](const Point& p) { return p.liquid==1.; })->kelvin;
+        double last = -std::numeric_limits<double>::infinity();
+        for (auto& point : phaseCurve) {
+            point.specificEnthalpy = heat*(point.kelvin-solidus) + latent*point.liquid;
+            if (!std::isfinite(point.specificEnthalpy) || !(point.specificEnthalpy>last))
+                throw std::invalid_argument("The phase curve does not define increasing finite enthalpy");
+            last = point.specificEnthalpy;
+        }
+        if (!std::isfinite(density*phaseCurve.back().specificEnthalpy))
+            throw std::invalid_argument("Volumetric enthalpy overflows on the liquid mass curve");
     }
 };
 
@@ -108,7 +162,7 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: casting-thermal METAL.msh NEW_DIR WALL_ATTRIBUTE INITIAL_K AMBIENT_K "
                      "HTC_W_M2K DURATION_S MAX_STEP_S MATERIAL.txt "
                      "[--core-wall AMBIENT_K HTC_W_M2K] [--niyama EVALUATION_K THRESHOLD] "
-                     "[--fill-state FILE] [--porosity-curve CSV] [--cuda-devices 0,1]\n";
+                     "[--fill-state FILE] [--porosity-curve CSV] [--liquid-mass-curve FILE] [--cuda-devices 0,1]\n";
         return 64;
     }
     try {
@@ -119,7 +173,7 @@ int main(int argc, char** argv) {
             throw std::invalid_argument("Expected a positive boundary attribute");
         const double initial = positive(argv[4]), ambient = positive(argv[5]), h = positive(argv[6]);
         const double duration = positive(argv[7]), requested = positive(argv[8]);
-        const auto alloy = material(argv[9]);
+        auto alloy = material(argv[9]);
         std::optional<std::pair<double,double>> core, criterion;
         std::optional<std::string> fillPath;
 #ifdef PANAI_CASTING_HAS_CUDA
@@ -148,12 +202,21 @@ int main(int argc, char** argv) {
                 i += 2;
                 continue;
             }
+            if (flag == "--liquid-mass-curve" && alloy.phaseCurve.empty() && i+1 < argc) {
+                alloy.loadPhaseCurve(argv[i+1]);
+                i += 2;
+                continue;
+            }
             if (i + 2 >= argc) throw std::invalid_argument("Each thermal option requires two values");
             if (flag == "--core-wall" && !core) core.emplace(positive(argv[i+1]), positive(argv[i+2]));
             else if (flag == "--niyama" && !criterion) criterion.emplace(positive(argv[i+1]), positive(argv[i+2]));
             else throw std::invalid_argument("Unknown or duplicate thermal option");
             i += 3;
         }
+#ifdef PANAI_CASTING_HAS_CUDA
+        if (!alloy.phaseCurve.empty() && !cudaDevices.empty())
+            throw std::invalid_argument("The liquid mass curve currently requires CPU integration");
+#endif
         if (criterion && !(alloy.solidus < criterion->first && criterion->first < alloy.liquidus))
             throw std::invalid_argument("Niyama evaluation temperature must be inside the solidification interval");
         if (curve && !criterion) throw std::invalid_argument("Porosity estimation requires a Niyama evaluation temperature");
@@ -263,6 +326,13 @@ int main(int argc, char** argv) {
         }
 #endif
         panai::StagedDirectory output(argv[2]);
+        if (!alloy.phaseCurve.empty()) {
+            std::ofstream used(output.file("liquid-mass-curve.txt"));
+            used.exceptions(std::ios::failbit | std::ios::badbit);
+            used << "PANAI_LIQUID_MASS_CURVE 1\n" << std::setprecision(17);
+            for (const auto& point : alloy.phaseCurve) used << point.kelvin << ' ' << point.liquid << '\n';
+            used.close();
+        }
         if (fillPath) {
             saveField(nodalOccupancy, mesh, output.file("metal-occupancy.gf"));
             saveField(temperature, mesh, output.file("initial-temperature.gf"));
@@ -319,6 +389,13 @@ int main(int argc, char** argv) {
         }
         history.close();
         saveField(temperature, mesh, output.file("temperature.gf"));
+        {
+            std::ofstream modelMesh(output.file("model.mesh"));
+            modelMesh.exceptions(std::ios::failbit | std::ios::badbit);
+            modelMesh << std::setprecision(17);
+            mesh.Print(modelMesh);
+            modelMesh.close();
+        }
         saveField(liquid, mesh, output.file("liquid-fraction.gf"));
         saveField(solidTime, mesh, output.file("first-solidification-s.gf"));
         if (screening) {
@@ -344,6 +421,9 @@ int main(int argc, char** argv) {
         if (cuda) backend = "cuda";
 #endif
         std::cout << std::setprecision(17) << "{\"backend\":\"" << backend << "\"";
+        if (!alloy.phaseCurve.empty())
+            std::cout << ",\"liquidMassCurvePoints\":" << alloy.phaseCurve.size()
+                      << ",\"curveSolidK\":" << alloy.solidus << ",\"curveLiquidK\":" << alloy.liquidus;
 #ifdef PANAI_CASTING_HAS_CUDA
         if (cuda) {
             std::cout << ",\"degreesOfFreedom\":" << n << ",\"gpuPartitions\":" << cuda->evidence();

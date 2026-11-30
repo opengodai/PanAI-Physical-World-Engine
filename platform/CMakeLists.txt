@@ -1,8 +1,20 @@
 find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
 configure_file(app.py.in panai-platform @ONLY)
+configure_file(world_store.py panai_world_store.py COPYONLY)
+configure_file(result_transfer.py panai_result_transfer.py COPYONLY)
+configure_file(soft_field_probe.py panai_soft_field_probe.py COPYONLY)
+configure_file(../physical-ai/backends.json physical_ai_backends.json COPYONLY)
+configure_file(../physical-ai/species.json physical_ai_species.json COPYONLY)
+configure_file(../physical-ai/species_catalog.py physical_ai_species_catalog.py COPYONLY)
 foreach(asset index.html app.js app.css)
   configure_file("web/${asset}" "web/${asset}" COPYONLY)
 endforeach()
 file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-platform"
   PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 install(DIRECTORY web DESTINATION bin COMPONENT EngineRuntime)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_backends.json"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species.json"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species_catalog.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/panai_world_store.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/panai_result_transfer.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/panai_soft_field_probe.py" DESTINATION bin COMPONENT EngineRuntime)

@@ -50,7 +50,94 @@ def near(a,b,rel=1e-6,abs_tol=1e-10):
     assert math.isclose(a,b,rel_tol=rel,abs_tol=abs_tol),(a,b)
 
 
+def check_probes(engine, root):
+    points=root/"probes.txt"
+    points.write_text("interior .25 .25 .25\ninterface .5 .25 .25\noutside 2 .25 .25\n")
+    solids=root/"solids"
+    deck=root/"solid.case"
+    mesh(root/"unit.mesh", block())
+    deck.write_text("PANAI_CAE 1 SI\nmesh unit.mesh\nmaterial 1 1000 0 1\n"
+                    "displacement 1 x 0\ndisplacement 1 y 0\ndisplacement 1 z 0\n"
+                    "displacement 2 x 0.25\nsubsteps 4\n")
+    subprocess.run([engine,"advanced-cae","nonlinear",deck,solids],check=True,capture_output=True,timeout=20)
+
+    def sample(field):
+        output=root/field
+        proc=subprocess.run([engine,"advanced-cae","field-probe",solids,field,points,output],
+                            check=True,capture_output=True,timeout=10)
+        summary=json.loads(proc.stdout)
+        assert summary==json.loads((output/"result.json").read_bytes())
+        with (output/"samples.csv").open() as stream:
+            rows=list(csv.DictReader(stream))
+        assert summary["requested"]==3 and [row["probeId"] for row in rows]==["interior","interface","outside"]
+        assert rows[2]["status"]=="outside" and not rows[2]["value0"]
+        return summary,rows
+
+    displacement,rows=sample("displacement")
+    assert displacement["unit"]=="m" and displacement["samples"]==2
+    for row,exact in zip(rows[:2],(.0625,.125),strict=True):
+        assert row["status"]=="sampled"
+        near(float(row["value0"]),exact);near(float(row["value1"]),0.);near(float(row["value2"]),0.)
+    stress,rows=sample("stress-xx")
+    assert stress["unit"]=="Pa" and stress["samples"]==1
+    near(float(rows[0]["value0"]),225.)
+    assert rows[1]["status"]=="ambiguous" and not rows[1]["value0"]
+    points.write_text("duplicate .25 .25 .25\nduplicate .5 .25 .25\n")
+    rejected=root/"duplicate"
+    proc=subprocess.run([engine,"advanced-cae","field-probe",solids,"displacement",points,rejected],
+                        capture_output=True,timeout=10)
+    assert proc.returncode==65 and not rejected.exists()
+    print(json.dumps({"mode":"field-probe","displacement":displacement,"stress":stress}))
+
+
+def check_thermal_load(engine,root):
+    grid=root/"unit.mesh"
+    mesh(grid,block(1,1,1))
+    properties=root/"alloy.txt"
+    properties.write_text("1000 100 1 500 520 10000\n")
+    def cooled(name,kelvin):
+        out=root/name
+        proc=subprocess.run([engine,"casting-thermal",grid,out,"3",str(kelvin),str(kelvin),"1","0.01",
+                             "0.01",properties,"--core-wall",str(kelvin),"1"],
+                            capture_output=True,text=True,timeout=12)
+        assert proc.returncode==0,proc.stderr
+        return out
+    source=cooled("cast",400)
+    liquid=cooled("liquid",510)
+    deck=root/"thermal.case"
+    base=("PANAI_CAE 1 SI\nmesh unit.mesh\nmaterial 1 1000 0 1\n"
+          "displacement 1 x 0\ndisplacement 3 y 0\ndisplacement 5 z 0\n"
+          "reference-K 300\nthermal-expansion 1 .0001\n")
+    def load(name,source,records="",expected=0):
+        deck.write_text(base+records)
+        result=root/name
+        proc=subprocess.run([engine,"advanced-cae","thermal-load",deck,result,source],
+                            capture_output=True,text=True,timeout=12)
+        assert proc.returncode==expected,(proc.returncode,proc.stderr)
+        if expected:
+            assert not result.exists()
+            return proc.stderr
+        return json.loads((result/"result.json").read_bytes()),result
+    free,_=load("free",source)
+    near(free["maxAbsDisplacementM"],.01)
+    near(free["maximumCellVonMisesPa"],0.)
+    fixed,artifacts=load("fixed",source,"displacement 2 x 0\n")
+    near(fixed["maximumCellVonMisesPa"],10.)
+    near(fixed["elasticEnergyJ"],.05)
+    assert all((artifacts/name).is_file() for name in ("temperature.gf","reaction.gf","stress-xx.gf","von-mises.gf"))
+    assert "fully solid" in load("reject-liquid",liquid,expected=65)
+    assert "not identical" in load("reject-mesh",source,"metres-per-mesh-unit 0.9\n",expected=65)
+    print(json.dumps({"mode":"thermal-load","freeExpansionM":free["maxAbsDisplacementM"],
+                      "restrainedVonMisesPa":fixed["maximumCellVonMisesPa"]}))
+
+
 def run(engine, mode, root):
+    if mode=="thermal-load":
+        check_thermal_load(engine,root)
+        return
+    if mode=="field-probe":
+        check_probes(engine,root)
+        return
     mesh(root/"unit.mesh",block())
     base="PANAI_CAE 1 SI\nmesh unit.mesh\nmaterial 1 1000 0 1\n"
     clamp="".join(f"displacement 1 {axis} 0\n" for axis in "xyz")

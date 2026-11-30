@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "plantId": "concentrator-a",
+  "startAt": "2026-11-27T08:00:00Z",
+  "stepSeconds": 3600,
+  "steps": 4,
+  "sizeEdgesUm": [50, 150, 500, 2000],
+  "classifierReturnFractions": [0.04, 0.55, 0.96],
+  "components": [
+    {
+      "id": "ore-mineral",
+      "feedMassFractions": [0.05, 0.10, 0.25],
+      "millPassFractions": [[1], [0.45, 0.55], [0.12, 0.38, 0.50]]
+    },
+    {
+      "id": "gangue",
+      "feedMassFractions": [0.10, 0.20, 0.30],
+      "millPassFractions": [[1], [0.35, 0.65], [0.08, 0.27, 0.65]]
+    }
+  ],
+  "freshFeedTph": [60, 60, 60, 60],
+  "millCapacityTph": 120,
+  "classifierCapacityTph": 140,
+  "productP80LimitUm": 400,
+  "bondWorkIndexKWhPerTonne": 13,
+  "power": {
+    "millKWhPerThroughputTonne": 4.2,
+    "classifierKWhPerThroughputTonne": 0.3,
+    "auxiliaryKW": 25
+  },
+  "water": {
+    "millSolidsMassFraction": 0.55,
+    "waterDensityKgM3": 1000,
+    "classifierReturnWaterFraction": 0.60,
+    "productWaterRecoveryFraction": 0.50,
+    "makeupAvailableM3h": [20, 5, 8, 8],
+    "makeupPumpingKWhPerM3": 0.30,
+    "buffer": {
+      "capacityM3": 12,
+      "initialM3": 12,
+      "returnDelaySteps": 2
+    }
+  }
+}

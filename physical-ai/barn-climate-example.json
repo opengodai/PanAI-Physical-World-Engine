@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "barnId": "poultry-barn",
+  "stepSeconds": 3600,
+  "envelope": {"dryAirKg": 600, "heatCapacityJK": 3500000, "conductanceWK": 220, "pressurePa": 101325},
+  "initial": {"temperatureC": 24, "relativeHumidity": 0.55},
+  "weather": [
+    {"outdoorC": 28, "outdoorRH": 0.55, "airChangesPerHour": 2, "solarW": 500},
+    {"outdoorC": 30, "outdoorRH": 0.60, "airChangesPerHour": 4, "solarW": 800},
+    {"outdoorC": 31, "outdoorRH": 0.65, "airChangesPerHour": 6, "solarW": 1000},
+    {"outdoorC": 30, "outdoorRH": 0.60, "airChangesPerHour": 4, "solarW": 600}
+  ],
+  "animalLoad": {"groupId": "house-a", "sensibleWPerKg": 4, "moistureKgPerKgHour": 0.0015},
+  "limits": {"maximumTemperatureC": 30, "maximumRelativeHumidity": 0.75},
+  "ventilationPower": {"startAt": "2026-11-27T00:00:00Z", "dryAirDensityKgM3": 1.2, "pressureRisePa": 90, "efficiency": 0.6}
+}

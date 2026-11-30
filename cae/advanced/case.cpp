@@ -119,11 +119,17 @@ Case Case::read(const fs::path& file, const std::string& mode) {
             } else if (key == "thermal") {
                 only("multiphysics"); int id = l.integer();
                 insert(c.thermal,id,Thermal{l.positive(),l.positive(),l.number()});
+            } else if (key == "thermal-expansion") {
+                only("thermal-load"); int id = l.integer();
+                insert(c.expansion,id,l.number());
             } else if (key == "temperature" || key == "heat-source" || key == "heat-flux") {
                 only("multiphysics"); int id = l.integer();
                 auto& values = key == "temperature" ? c.temperatures : (key=="heat-source" ? c.heat : c.heatFlux);
                 insert(values,id,key=="temperature" ? l.positive() : l.number());
-            } else if (key == "reference-K") { only("multiphysics"); once(); c.referenceK = l.positive(); }
+            } else if (key == "reference-K") {
+                require(mode=="multiphysics" || mode=="thermal-load","reference-K requires a thermal solver");
+                once(); c.referenceK = l.positive();
+            }
             else if (key == "toughness") {
                 only("fracture"); int id = l.integer();
                 insert(c.fracture,id,Toughness{l.positive(),l.positive()});
@@ -170,6 +176,9 @@ Case Case::read(const fs::path& file, const std::string& mode) {
     require(!c.supports.empty() || (mode=="fatigue" && !c.history.empty()) || mode=="interface" || mode=="structural-dynamics",
             "At least one displacement boundary is required");
     if (mode=="contact") require(!c.contacts.empty(), "Contact needs a pair or a plane");
+    if (mode=="thermal-load")
+        require(c.initialState.empty() && single.count("reference-K") && c.expansion.size()==c.materials.size(),
+                "Thermal load needs explicit reference-K and thermal-expansion per material");
     require(c.initialState.empty() || (mode!="interface" && c.initialDamage.empty() && fs::is_directory(c.initialState)),
             "Incompatible restart or initial damage state");
     require(!single.count("spectral-radius") || c.integrator=="generalized-alpha",

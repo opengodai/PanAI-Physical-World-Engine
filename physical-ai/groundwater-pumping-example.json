@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "domainId": "mine-aquifer",
+  "grid": {"rows": 3, "columns": 11, "dxM": 10, "dyM": 10, "topM": 0},
+  "layers": [
+    {"id": "fractured-rock", "thicknessM": 6, "kxMS": 0.00002, "kyMS": 0.00002, "kzMS": 0.000005},
+    {"id": "underlying-rock", "thicknessM": 4, "kxMS": 0.00001, "kyMS": 0.00001, "kzMS": 0.000002}
+  ],
+  "fixedHeads": {"west": 15, "east": 10},
+  "fractures": [
+    {"id": "bedding-joint", "layer": 0, "rowStart": 0, "rowEnd": 2, "columnStart": 0, "columnEnd": 10, "apertureM": 0.0012}
+  ],
+  "wells": [
+    {"id": "west-extraction", "cell": [0, 1, 4], "flowM3S": -0.0008},
+    {"id": "east-extraction", "cell": [0, 1, 7], "flowM3S": -0.0002},
+    {"id": "reinjection", "cell": [0, 0, 8], "flowM3S": 0.0001}
+  ],
+  "dewateringPower": {
+    "startAt": "2025-07-21T17:00:00Z",
+    "durationSeconds": 2400,
+    "pumps": {
+      "west-extraction": {"dischargeHeadM": 90, "additionalHeadLossM": 5, "pumpEfficiency": 0.75, "motorEfficiency": 0.9},
+      "east-extraction": {"dischargeHeadM": 70, "additionalHeadLossM": 4, "pumpEfficiency": 0.7, "motorEfficiency": 0.88}
+    }
+  }
+}

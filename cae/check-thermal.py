@@ -43,6 +43,38 @@ with tempfile.TemporaryDirectory(dir=".") as temporary:
     snapshot = (job / "cooling.csv").read_bytes()
     assert subprocess.run(command, capture_output=True, timeout=25).returncode == 65
     assert (job / "cooling.csv").read_bytes() == snapshot
+    tabulated = folder / "tabulated"
+    phase = folder / "phase.txt"
+    phase.write_text("PANAI_LIQUID_MASS_CURVE 1\n800 0\n847 0\n852 0.5\n890 0.99\n905 1\n")
+    curve_command = [tool, sample, tabulated, "3", "930", "800", "100", "9", "0.005", alloy,
+                     "--liquid-mass-curve", phase]
+    curve_receipt = json.loads(subprocess.check_output(curve_command, text=True, timeout=25))
+    with (tabulated / "cooling.csv").open() as file:
+        curve_trace = [{key: float(value) for key, value in row.items()} for row in csv.DictReader(file)]
+    assert curve_receipt["liquidMassCurvePoints"] == 5
+    assert curve_receipt["curveSolidK"] == 847 and curve_receipt["curveLiquidK"] == 905
+    assert (tabulated / "liquid-mass-curve.txt").is_file()
+    remaining = 9.
+    curve_exact = 930.
+    for lower, cp in ((905, 100), (890, 100+10000*.01/15), (852, 100+10000*.49/38),
+                      (847, 100+10000*.5/5)):
+        rate = 100 * ratio / (1000 * cp)
+        crossing = math.log((curve_exact-800)/(lower-800)) / rate
+        if remaining <= crossing:
+            curve_exact = 800 + (curve_exact-800)*math.exp(-remaining*rate)
+            break
+        remaining -= crossing
+        curve_exact = lower
+    else:
+        curve_exact = 800 + (curve_exact-800)*math.exp(-remaining*liquid_rate)
+    assert abs(curve_trace[-1]["mean_K"] - curve_exact) < .08
+    initial, final = curve_trace[0], curve_trace[-1]
+    assert math.isclose(initial["energy_J"], final["energy_J"] + final["heat_lost_J"], rel_tol=1e-9)
+    bad_phase = folder / "bad-phase"
+    phase.write_text("PANAI_LIQUID_MASS_CURVE 1\n800 0\n850 0.7\n890 0.4\n905 1\n")
+    curve_command[2] = bad_phase
+    assert subprocess.run(curve_command, capture_output=True, timeout=25).returncode == 65
+    assert not bad_phase.exists()
     complete = folder / "solid"
     result = subprocess.run([tool, sample, complete, "3", "340", "280", "100", "13", "0.005", alloy],
                             check=True, capture_output=True, text=True, timeout=25)

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "facilityId": "warehouse-a",
+  "horizonSeconds": 25,
+  "stations": [{"id": "dock", "capacity": 1}],
+  "jobs": [],
+  "publishStation": "dock"
+}

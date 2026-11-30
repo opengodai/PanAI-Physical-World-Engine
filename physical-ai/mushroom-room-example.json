@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "facilityId": "edible-room-a",
+  "startAt": "2026-01-01T00:00:00Z",
+  "stepSeconds": 3600,
+  "envelope": {"dryAirKg": 120, "heatCapacityJK": 200000, "conductanceWK": 90, "pressurePa": 101325},
+  "initial": {"temperatureC": 20, "relativeHumidity": 0.82, "co2Ppm": 1200},
+  "fan": {"dryAirDensityKgM3": 1.2, "pressureRisePa": 200, "efficiency": 0.65},
+  "batches": [
+    {"id": "oyster-synthetic", "speciesId": "oyster-mushroom", "firstInterval": 0, "endInterval": 1,
+     "sensibleHeatW": 120, "waterVaporKgHour": 0.12, "co2KgHour": 0.018},
+    {"id": "wood-ear-synthetic", "speciesId": "wood-ear", "firstInterval": 0, "endInterval": 1,
+     "sensibleHeatW": 80, "waterVaporKgHour": 0.08, "co2KgHour": 0.012}
+  ],
+  "intervals": [
+    {"outdoorTemperatureC": 18, "outdoorRelativeHumidity": 0.70, "outdoorCO2Ppm": 430, "fanDryAirKgS": 0.12}
+  ]
+}

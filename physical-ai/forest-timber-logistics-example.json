@@ -1,0 +1,53 @@
+{
+  "loading": {
+    "schemaVersion": 1,
+    "facilityId": "landing-a",
+    "startAt": "2026-07-01T08:00:00Z",
+    "horizonSeconds": 60,
+    "stations": [{"id": "prepare", "capacity": 1}, {"id": "load", "capacity": 1}],
+    "publishStation": "load"
+  },
+  "selection": {
+    "standId": "stand-a",
+    "selection": [
+      {"treeId": "tree-01", "stemCount": 4, "dryDensityKgPerGreenM3": 460, "moistureDryBasis": 0.6}
+    ],
+    "maxPayloadKg": 2000,
+    "arrivalSeconds": 0,
+    "recipe": [{"station": "prepare", "durationSeconds": 2}, {"station": "load", "durationSeconds": 4}]
+  },
+  "traffic": {
+    "schemaVersion": 1,
+    "startAt": "2026-07-01T08:00:00Z",
+    "stepSeconds": 0.5,
+    "steps": 240,
+    "nodes": [
+      {"id": "origin", "xM": 0, "yM": 0, "facilityId": "landing-a"},
+      {"id": "junction", "xM": 130, "yM": 0},
+      {"id": "terminal", "xM": 260, "yM": 20, "facilityId": "mill-a"}
+    ],
+    "roads": [
+      {"id": "forest-road", "from": "origin", "to": "junction", "speedMps": 12},
+      {"id": "mill-road", "from": "junction", "to": "terminal", "speedMps": 15}
+    ],
+    "vehicles": []
+  },
+  "dispatch": {
+    "sourceFacilityId": "landing-a",
+    "stationId": "load",
+    "destinationFacilityId": "mill-a",
+    "route": ["forest-road", "mill-road"],
+    "maxPayloadKg": 2000
+  },
+  "receiving": {
+    "schemaVersion": 1,
+    "facilityId": "mill-a",
+    "startAt": "2026-07-01T08:00:00Z",
+    "horizonSeconds": 180,
+    "stations": [{"id": "scale", "capacity": 1}, {"id": "unload", "capacity": 1}],
+    "publishStation": "unload"
+  },
+  "unload": {
+    "recipe": [{"station": "scale", "durationSeconds": 3}, {"station": "unload", "durationSeconds": 8}]
+  }
+}

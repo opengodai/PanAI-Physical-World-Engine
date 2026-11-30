@@ -37,7 +37,49 @@ build/panai-physical-world-engine advanced-cae nonlinear cae/advanced/tension.ca
 
 应力寿命方程使用应力幅 `σa = σf' (2Nf)^b`。应变寿命方程使用总应变幅 `εa = (σf'/E)(2Nf)^b + εf'(2Nf)^c`。输入外部历程时，每个单元一列，信号分别为 Pa 或无量纲应变。断裂分析宜以材料标定的长度尺度选网格，并检查加密收敛。
 
+## 世界资产场量查询
+
+从已完成的连续体作业读取 `model.mesh` 和相应的 MFEM 场。点文件每行填写一个探针 ID 和三个参考构形的米制坐标，支持用 `-` 从标准输入提供点。
+
+```sh
+printf 'midpoint 0.05 0.005 0.005\n' |
+  build/panai-physical-world-engine advanced-cae field-probe stretch-result displacement - sample-result
+```
+
+工作台可在同一工作流中添加「世界资产场量查询」节点，配置如下。网格和选定世界版本须使用同一个本地米制原点、轴向和参考构形。平台从对象台账读取坐标，保存世界版本、坐标及上游网格和场文件的 SHA-256。
+
+```json
+{"id":"probes","solver":"field-probe","dependsOn":["stretch"],"fieldProbe":{"fromNode":"stretch","field":"displacement","meshOrigin":"plant-local","assetIds":["midpoint"]}}
+```
+
+`samples.csv` 返回单元号、各分量和每点状态。支持一阶四面体和六面体上的位移、速度、加速度、温度、裂纹相场，以及单元平均应力和疲劳损伤。网格外、定位未收敛和不连续场的共享单元边界均保留独立状态，数值留空。「结果对比」可下载查询 CSV。 [MFEM 原生逆映射](https://docs.mfem.org/4.8/classmfem_1_1InverseElementTransformation.html)
+
+`field-samples.json` 提供带场名、单位、分量数和状态的结构化 `samples` 端口。溶氧平衡、水箱与池体联算和约束方案搜索可从该端口取同一水体资产的温度。
+
+```json
+{"node":"pond-temperature","port":"samples","adapter":"freshwater-temperature-to-saturation","parameters":{}}
+```
+
+在下游节点的 `resultFrom` 填入上述绑定，并从计算工况省略 `saturationOxygenMgL`。适配器校验温度单位、资产 ID、读数状态和结果摘要，按 0–40 °C、零盐度和 101.325 kPa 的条件计算饱和溶氧。上游最终温度作为下游工况的恒定边界条件。作业回执记录实际温度、计算结果和来源。 [USGS Benson–Krause 方程](https://water.usgs.gov/water-resources/memos/documents/WQ.2011.03.pdf)
+
+## 铸造温度载荷与热应力
+
+CPU 或 CUDA 铸造热作业会归档计算网格和最终结点温度。用 `thermal-load` 在完全凝固、完全充满的铸件上计算静态小应变热弹性。结构工况须使用相同的米制网格与编号，逐材料提供 `thermal-expansion ID ALPHA_PER_K`，显式输入无应力的 `reference-K T0` 和结构约束。求解器以铸造最终温度作为已知场，输出位移、反力、单元平均应力及 von Mises 场。
+
+```sh
+build/panai-physical-world-engine advanced-cae thermal-load structure.case stress-result casting-result
+```
+
+在工作台为铸造热节点和「铸件温度载荷与热应力」节点选择同一个 `casting`、`manufactured-part` 或 `part` 资产。下游填写结构工况和输出目录，再绑定以下结果。工作流记录网格、温度及凝固场文件的摘要。结构输出仍可作为「世界资产场量查询」的上游。
+
+```json
+{"node":"cooling","port":"temperature","adapter":"casting-temperature-to-structure","parameters":{}}
+```
+
+该模式描述给定温度和参考状态下的瞬时弹性平衡。产生塑性、蠕变或相变本征应变的冷却历史需由相应材料模型计算。
+
 ## 双向流固耦合
+
 
 配置 `PANAI_OPENFOAM_BIN` 指向 OpenFOAM Foundation 13 的可执行目录后，统一入口为 `fluid-structure CASE.json NEW_DIR`。流体用不可压层流 OpenFOAM PIMPLE 和 ALE 移动网格，固体用 MFEM 小应变动力学。两侧在同一物理步反复交换压力、黏性牵引力和位移，以 Aitken 松弛迭代至位移及界面载荷均收敛。流体界面节点可与固体表面不匹配。
 

@@ -50,6 +50,7 @@ struct Case {
     fs::path mesh, history, initialDamage, initialState, nodalLoad, constantLoad;
     std::map<int, Material> materials;
     std::map<int, Thermal> thermal;
+    std::map<int, double> expansion;
     std::map<int, Toughness> fracture;
     std::map<int, Plasticity> plastic;
     std::map<int, double> temperatures, heat, heatFlux;
@@ -120,5 +121,6 @@ Report solid(const std::string& mode, Domain&, const Case&, panai::StagedDirecto
 Report dynamics(Domain&, const Case&, panai::StagedDirectory&);
 Report fracture(Domain&, const Case&, panai::StagedDirectory&);
 Report thermoelastic(Domain&, const Case&, panai::StagedDirectory&);
+Report thermalLoad(Domain&, const Case&, const fs::path& casting, panai::StagedDirectory&);
 Report fatigue(Domain&, const Case&, panai::StagedDirectory&);
 }

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "facilityId": "sample-production",
+  "horizonSeconds": 600,
+  "stations": [
+    {"id": "finish", "capacity": 1},
+    {"id": "pack", "capacity": 1},
+    {"id": "repair", "capacity": 1},
+    {"id": "reinspect", "capacity": 1}
+  ],
+  "jobs": []
+}

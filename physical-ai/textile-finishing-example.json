@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "facilityId": "textile-finishing",
+  "horizonSeconds": 1800,
+  "stations": [
+    {"id": "inspection", "capacity": 1},
+    {"id": "packaging", "capacity": 1}
+  ],
+  "jobs": []
+}

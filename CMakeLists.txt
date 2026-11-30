@@ -28,6 +28,10 @@ option(PANAI_BUILD_PLATFORM "Build the workflow service and product workbench" O
 if(PANAI_BUILD_PLATFORM)
   add_subdirectory(platform)
 endif()
+option(PANAI_BUILD_PHYSICAL_AI "Build the native physical AI job adapter" ON)
+if(PANAI_BUILD_PHYSICAL_AI AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_subdirectory(physical-ai)
+endif()
 option(PANAI_BUILD_PROJECT_STORE "Enable the local revision, BOM and release catalog" OFF)
 if(PANAI_BUILD_PROJECT_STORE)
   add_subdirectory(project)
@@ -104,6 +108,9 @@ target_link_libraries(panai-physical-world-engine PRIVATE PanAI::PhysicalWorldEn
 if(TARGET panai-casting-foam)
   add_dependencies(panai-physical-world-engine panai-casting-foam)
 endif()
+if(TARGET panai-physical-ai-files)
+  add_dependencies(panai-physical-world-engine panai-physical-ai-files)
+endif()
 if(PANAI_BUILD_CASTING_FILL AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_subdirectory(casting)
 endif()
@@ -116,10 +123,12 @@ function(panai_register_command name directory program)
   elseif((program STREQUAL "panai-reconstruct" AND PANAI_BUILD_COLMAP) OR
          (program STREQUAL "panai-casting-fill" AND PANAI_BUILD_CASTING_FILL) OR
          (program STREQUAL "panai-casting-feedback" AND PANAI_BUILD_CASTING_FILL) OR
+         (program STREQUAL "panai-mill-optimize" AND TARGET panai-mill-stock) OR
          ((program STREQUAL "panai-casting-study" OR program STREQUAL "panai-casting-optimize") AND PANAI_BUILD_CASTING_FILL AND
           TARGET panai-casting-mesh AND TARGET panai-casting-thermal) OR
          (program STREQUAL "panai-project" AND PANAI_BUILD_PROJECT_STORE) OR
          (program STREQUAL "panai-platform" AND PANAI_BUILD_PLATFORM) OR
+         (program STREQUAL "panai-physical-ai" AND TARGET panai-physical-ai-files) OR
          (program STREQUAL "panai-fluid-structure" AND PANAI_HAS_FSI))
     file(READ "${CMAKE_CURRENT_BINARY_DIR}/${directory}/${program}" contents)
     string(REGEX REPLACE "^#![^\n]*" "#!/usr/bin/env python3" contents "${contents}")
@@ -148,6 +157,11 @@ panai_register_command(eda eda panai-eda)
 panai_register_command(vcs vcs panai-vcs)
 panai_register_command(hdl hdl panai-hdl)
 panai_register_command(drop-cutter cam panai-drop-cutter)
+panai_register_command(mill-motion cam panai-mill-motion)
+panai_register_command(mill-stock cam panai-mill-stock)
+panai_register_command(mill-clearance cam panai-mill-clearance)
+panai_register_command(mill-inspect cam panai-mill-inspect)
+panai_register_command(mill-optimize cam panai-mill-optimize)
 panai_register_command(elasticity cae panai-elasticity)
 panai_register_command(advanced-cae cae panai-advanced-cae)
 panai_register_command(fluid-structure cae panai-fluid-structure)
@@ -165,6 +179,7 @@ panai_register_command(usd-brep cad panai-usd-brep)
 panai_register_command(simulate physics panai-physx-simulate)
 panai_register_command(reconstruct reconstruction panai-reconstruct)
 panai_register_command(serve platform panai-platform)
+panai_register_command(physical-ai physical-ai panai-physical-ai)
 configure_file(commands.hpp.in generated/commands.hpp @ONLY)
 target_include_directories(panai-physical-world-engine PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 install(TARGETS panai-physical-world-engine RUNTIME DESTINATION bin COMPONENT EngineRuntime)
@@ -174,6 +189,12 @@ elseif(UNIX)
   set_property(TARGET panai-physical-world-engine APPEND PROPERTY INSTALL_RPATH "$ORIGIN/../lib")
 endif()
 add_test(NAME panai-engine-capabilities COMMAND panai-physical-world-engine capabilities)
+if(BUILD_TESTING AND TARGET panai-physical-ai-files AND PANAI_BUILD_PLATFORM)
+  find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
+  add_test(NAME panai-physical-ai-workbench COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/physical-ai/check.py" "$<TARGET_FILE:panai-physical-world-engine>")
+  set_tests_properties(panai-physical-ai-workbench PROPERTIES TIMEOUT 65)
+endif()
 if(BUILD_TESTING AND PANAI_BUILD_CASTING_FILL AND PANAI_OPENFOAM_BIN AND TARGET panai-casting-mesh
    AND TARGET panai-casting-thermal AND PANAI_BUILD_PROJECT_STORE AND TARGET panai-eda AND TARGET panai-vcs AND TARGET panai-hdl)
   find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)

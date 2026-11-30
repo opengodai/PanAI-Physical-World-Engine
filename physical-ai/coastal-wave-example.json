@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "transectId": "coast-a",
+  "offshoreWave": {
+    "periodSeconds": 8,
+    "heightM": 1.8,
+    "angleFromShoreNormalDeg": 30
+  },
+  "depthProfile": [
+    {
+      "distanceM": 0,
+      "depthM": 45
+    },
+    {
+      "distanceM": 400,
+      "depthM": 20
+    },
+    {
+      "distanceM": 800,
+      "depthM": 8
+    },
+    {
+      "distanceM": 1000,
+      "depthM": 3
+    },
+    {
+      "distanceM": 1100,
+      "depthM": 1.5
+    },
+    {
+      "distanceM": 1150,
+      "depthM": 1
+    }
+  ]
+}

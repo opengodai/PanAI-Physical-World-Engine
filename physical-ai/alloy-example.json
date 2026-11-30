@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "materialId": "al-si-batch-a",
+  "databaseId": "matcalc-al-2032",
+  "compositionMoleFractions": {"AL": 0.9325, "SI": 0.0675},
+  "pressurePa": 101325,
+  "temperaturesK": [800, 835, 847, 852, 860, 875, 890, 905, 920, 950]
+}

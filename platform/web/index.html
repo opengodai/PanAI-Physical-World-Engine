@@ -5,10 +5,12 @@
 <main>
   <aside><h2>项目</h2><div id="projects"></div><h2>模型树</h2><div id="tree" class="tree empty">请选择项目</div></aside>
   <section class="workspace">
-    <nav><button data-tab="workflow" class="active">工作流</button><button data-tab="queue">任务队列</button><button data-tab="compare">结果对比</button><button data-tab="timeline">时间轴</button></nav>
+    <nav><button data-tab="workflow" class="active">工作流</button><button data-tab="world">世界</button><button data-tab="species">物种</button><button data-tab="queue">任务队列</button><button data-tab="compare">结果对比</button><button data-tab="timeline">时间轴</button></nav>
     <div id="workflow" class="tab active"><div class="toolbar"><input id="workflowName" value="工程工作流"><button id="addNode">添加节点</button><button id="run" class="primary">运行</button></div><div id="canvas"></div></div>
+    <div id="world" class="tab"><div class="toolbar"><button id="reloadWorld">加载当前版本</button><button id="saveWorld" class="primary">保存世界版本</button></div><p id="worldStatus" role="status">请选择项目</p><textarea id="worldDocument" aria-label="世界资产与观测 JSON" rows="26" cols="75"></textarea></div>
+    <div id="species" class="tab"><div class="toolbar"><input id="speciesQuery" aria-label="物种名称或 ID" placeholder="搜索物种名称或 ID"></div><div id="speciesList" class="tree"></div></div>
     <div id="queue" class="tab"><div id="jobs"></div></div>
-    <div id="compare" class="tab"><div class="compare"><select id="leftResult"></select><select id="rightResult"></select></div><pre id="comparison">选择两个任务进行结构化对比</pre></div>
+    <div id="compare" class="tab"><div class="compare"><select id="leftResult"></select><select id="rightResult"></select></div><div id="studies" aria-live="polite"></div><pre id="comparison">选择两个任务进行结构化对比</pre></div>
     <div id="timeline" class="tab"><div id="events"></div></div>
   </section>
   <aside class="inspector"><h2>参数</h2><div id="params" class="empty">选择工作流节点</div><h2>求解能力</h2><div id="solvers"></div></aside>

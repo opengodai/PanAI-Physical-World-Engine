@@ -1,0 +1,165 @@
+find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
+configure_file(run.py.in panai-physical-ai @ONLY)
+configure_file(tasks.py physical_ai_tasks.py COPYONLY)
+configure_file(world.py physical_ai_world.py COPYONLY)
+configure_file(fmi.py physical_ai_fmi.py COPYONLY)
+configure_file(traffic.py physical_ai_sumo.py COPYONLY)
+configure_file(stormwater.py physical_ai_stormwater.py COPYONLY)
+configure_file(surface_flood.py physical_ai_surface_flood.py COPYONLY)
+configure_file(dem_terrain.py physical_ai_dem_terrain.py COPYONLY)
+configure_file(vehicle_energy.py physical_ai_vehicle_energy.py COPYONLY)
+configure_file(ev_charging.py physical_ai_ev_charging.py COPYONLY)
+configure_file(rail.py physical_ai_rail.py COPYONLY)
+configure_file(marine_voyage.py physical_ai_marine_voyage.py COPYONLY)
+configure_file(port_tide.py physical_ai_port_tide.py COPYONLY)
+configure_file(coastal_wave.py physical_ai_coastal_wave.py COPYONLY)
+configure_file(shore_power.py physical_ai_shore_power.py COPYONLY)
+configure_file(quay_crane.py physical_ai_quay_crane.py COPYONLY)
+configure_file(flight.py physical_ai_flight.py COPYONLY)
+configure_file(orbit.py physical_ai_orbit.py COPYONLY)
+configure_file(spacecraft_thermal.py physical_ai_spacecraft_thermal.py COPYONLY)
+configure_file(building_thermal.py physical_ai_building_thermal.py COPYONLY)
+configure_file(building_heat_pump.py physical_ai_building_heat_pump.py COPYONLY)
+configure_file(power_grid.py physical_ai_power_grid.py COPYONLY)
+configure_file(solar_pv.py physical_ai_solar_pv.py COPYONLY)
+configure_file(wind_power.py physical_ai_wind_power.py COPYONLY)
+configure_file(power_grid_ac.py physical_ai_power_grid_ac.py COPYONLY)
+configure_file(heat_exchanger.py physical_ai_heat_exchanger.py COPYONLY)
+configure_file(hydraulic_heat.py physical_ai_hydraulic_heat.py COPYONLY)
+configure_file(thermal_buffer.py physical_ai_thermal_buffer.py COPYONLY)
+configure_file(auxiliary_heat.py physical_ai_auxiliary_heat.py COPYONLY)
+configure_file(fluid_manifold.py physical_ai_fluid_manifold.py COPYONLY)
+configure_file(textile_drying.py physical_ai_textile_drying.py COPYONLY)
+configure_file(cloth.py physical_ai_cloth.py COPYONLY)
+configure_file(garment.py physical_ai_garment.py COPYONLY)
+configure_file(garment_inspection.py physical_ai_garment_inspection.py COPYONLY)
+configure_file(garment_revision.py physical_ai_garment_revision.py COPYONLY)
+configure_file(garment_pattern.py physical_ai_garment_pattern.py COPYONLY)
+configure_file(myohub_elbow.py physical_ai_myohub_elbow.py COPYONLY)
+configure_file(soft_indentation.py physical_ai_soft_indentation.py COPYONLY)
+configure_file(myohub-elbow-assets.json myohub-elbow-assets.json COPYONLY)
+configure_file(cold_storage.py physical_ai_cold_storage.py COPYONLY)
+configure_file(food_thermal.py physical_ai_food_thermal.py COPYONLY)
+configure_file(milling_energy.py physical_ai_milling_energy.py COPYONLY)
+configure_file(mineral_processing.py physical_ai_mineral_processing.py COPYONLY)
+configure_file(groundwater.py physical_ai_groundwater.py COPYONLY)
+configure_file(borehole_geology.py physical_ai_borehole_geology.py COPYONLY)
+configure_file(circuit.py physical_ai_circuit.py COPYONLY)
+configure_file(board_thermal.py physical_ai_board_thermal.py COPYONLY)
+configure_file(digital_input.py physical_ai_digital_input.py COPYONLY)
+configure_file(digital_input.sv physical_ai_digital_input.sv COPYONLY)
+configure_file(station_crowd.py physical_ai_station_crowd.py COPYONLY)
+configure_file(crop.py physical_ai_crop.py COPYONLY)
+configure_file(irrigation_search.py physical_ai_irrigation_search.py COPYONLY)
+configure_file(weather.py physical_ai_weather.py COPYONLY)
+configure_file(operations.py physical_ai_operations.py COPYONLY)
+configure_file(water.py physical_ai_water.py COPYONLY)
+configure_file(cohort.py physical_ai_cohort.py COPYONLY)
+configure_file(forest_stock.py physical_ai_forest_stock.py COPYONLY)
+configure_file(sawmill.py physical_ai_sawmill.py COPYONLY)
+configure_file(wood_kiln.py physical_ai_wood_kiln.py COPYONLY)
+configure_file(orchard.py physical_ai_orchard.py COPYONLY)
+configure_file(orchard_water.py physical_ai_orchard_water.py COPYONLY)
+configure_file(barn_climate.py physical_ai_barn_climate.py COPYONLY)
+configure_file(mushroom_room.py physical_ai_mushroom_room.py COPYONLY)
+configure_file(tank_loop.py physical_ai_tank_loop.py COPYONLY)
+configure_file(hydraulic_network.py physical_ai_hydraulic_network.py COPYONLY)
+configure_file(water_world.py physical_ai_water_world.py COPYONLY)
+configure_file(water_world_search.py physical_ai_water_world_search.py COPYONLY)
+configure_file(battery.py physical_ai_battery.py COPYONLY)
+configure_file(battery_sizing.py physical_ai_battery_sizing.py COPYONLY)
+configure_file(powered_water.py physical_ai_powered_water.py COPYONLY)
+configure_file(alloy.py physical_ai_alloy.py COPYONLY)
+configure_file(species.json physical_ai_species.json COPYONLY)
+configure_file(species_catalog.py physical_ai_species_catalog.py COPYONLY)
+configure_file(backends.json physical_ai_backends.json COPYONLY)
+file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-physical-ai"
+  PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+add_custom_target(panai-physical-ai-files)
+set(PANAI_FSVOLLIB_INCLUDE_DIR "" CACHE PATH "Directory containing the pinned FSvolLib public headers")
+set(PANAI_FSVOLLIB_LIBRARY "" CACHE FILEPATH "Pinned FSvolLib static library")
+if(PANAI_FSVOLLIB_INCLUDE_DIR OR PANAI_FSVOLLIB_LIBRARY)
+  if(NOT EXISTS "${PANAI_FSVOLLIB_INCLUDE_DIR}/VolumeLibrary.h" OR NOT EXISTS "${PANAI_FSVOLLIB_LIBRARY}")
+    message(FATAL_ERROR "FSvolLib requires both its public headers and static library")
+  endif()
+  add_executable(panai-forest-stock-native forest-stock-native.cpp)
+  target_include_directories(panai-forest-stock-native PRIVATE "${PANAI_FSVOLLIB_INCLUDE_DIR}")
+  target_link_libraries(panai-forest-stock-native PRIVATE "${PANAI_FSVOLLIB_LIBRARY}")
+  add_dependencies(panai-physical-ai-files panai-forest-stock-native)
+  install(TARGETS panai-forest-stock-native RUNTIME DESTINATION bin COMPONENT EngineRuntime)
+endif()
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_world.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_fmi.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_sumo.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_stormwater.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_surface_flood.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_dem_terrain.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_vehicle_energy.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_ev_charging.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_rail.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_marine_voyage.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_port_tide.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_coastal_wave.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_shore_power.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_quay_crane.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_flight.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_orbit.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_spacecraft_thermal.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_building_thermal.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_building_heat_pump.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_power_grid.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_solar_pv.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_wind_power.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_power_grid_ac.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_heat_exchanger.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_hydraulic_heat.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_thermal_buffer.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_auxiliary_heat.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_fluid_manifold.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_textile_drying.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_cloth.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_garment.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_garment_inspection.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_garment_revision.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_garment_pattern.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_myohub_elbow.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_soft_indentation.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/myohub-elbow-assets.json"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_cold_storage.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_food_thermal.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_milling_energy.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_mineral_processing.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_groundwater.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_borehole_geology.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_circuit.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_board_thermal.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_digital_input.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_digital_input.sv"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_station_crowd.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_crop.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_irrigation_search.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_weather.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_operations.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_water.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_cohort.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_forest_stock.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_sawmill.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_wood_kiln.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_orchard.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_orchard_water.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_barn_climate.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_mushroom_room.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tank_loop.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_hydraulic_network.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_water_world.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_water_world_search.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_battery.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_battery_sizing.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_powered_water.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_alloy.py" DESTINATION bin COMPONENT EngineRuntime)
+if(NOT PANAI_BUILD_PLATFORM)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_backends.json"
+    "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species.json"
+    "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species_catalog.py" DESTINATION bin COMPONENT EngineRuntime)
+endif()

@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "logicId": "digital-filter",
+  "samplePeriodNs": 100000,
+  "stableCycles": 3
+}

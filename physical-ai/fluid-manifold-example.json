@@ -1,0 +1,42 @@
+{
+  "split": {
+    "schemaVersion": 1,
+    "manifoldId": "split-a",
+    "mode": "split",
+    "splitFractions": {"process": 0.65, "bypass": 0.35}
+  },
+  "processExchanger": {
+    "schemaVersion": 1,
+    "exchangerId": "process-exchanger",
+    "arrangement": "counterflow",
+    "uaWPerK": 1600,
+    "cold": {"fluid": "water", "inletK": 290.15, "pressurePa": 180000, "massFlowKgS": 0.45}
+  },
+  "mix": {
+    "schemaVersion": 1,
+    "manifoldId": "mix-a",
+    "mode": "mix",
+    "mixPressurePa": 180000
+  },
+  "pump": {
+    "schemaVersion": 1,
+    "manifoldId": "pump-a",
+    "mode": "pump",
+    "outletPressurePa": 350000,
+    "isentropicEfficiency": 0.8,
+    "motorEfficiency": 0.9
+  },
+  "throttle": {
+    "schemaVersion": 1,
+    "manifoldId": "throttle-a",
+    "mode": "throttle",
+    "outletPressurePa": 270000
+  },
+  "finalExchanger": {
+    "schemaVersion": 1,
+    "exchangerId": "final-exchanger",
+    "arrangement": "counterflow",
+    "uaWPerK": 1100,
+    "cold": {"fluid": "water", "inletK": 287.15, "pressurePa": 160000, "massFlowKgS": 0.5}
+  }
+}

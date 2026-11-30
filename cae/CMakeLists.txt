@@ -5,7 +5,7 @@ target_include_directories(panai-elasticity PRIVATE "${PROJECT_SOURCE_DIR}/inclu
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_executable(panai-advanced-cae advanced/main.cpp advanced/case.cpp advanced/fem.cpp
     advanced/solid.cpp advanced/contact.cpp advanced/dynamics.cpp advanced/fatigue.cpp
-    advanced/fracture.cpp advanced/thermal.cpp advanced/checkpoint.cpp)
+    advanced/fracture.cpp advanced/thermal.cpp advanced/checkpoint.cpp advanced/probe.cpp advanced/thermal-load.cpp)
   target_link_libraries(panai-advanced-cae PRIVATE mfem)
   install(FILES advanced/README.md advanced/tension.case advanced/check_fsi.py advanced/check.py
     DESTINATION share/panai/cae/advanced COMPONENT EngineRuntime)
@@ -47,7 +47,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_link_libraries(panai-casting-calibrate PRIVATE mfem)
   if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    foreach(mode nonlinear contact structural-dynamics fatigue fracture multiphysics)
+    foreach(mode nonlinear contact structural-dynamics fatigue fracture multiphysics field-probe thermal-load)
       add_test(NAME panai-advanced-${mode} COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/advanced/check.py" "$<TARGET_FILE:panai-physical-world-engine>" "${mode}")
       set_tests_properties(panai-advanced-${mode} PROPERTIES TIMEOUT 180)

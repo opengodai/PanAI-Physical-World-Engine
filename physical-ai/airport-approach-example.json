@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "aircraftId": "aircraft-a",
+  "aircraftModel": "c172p",
+  "startAt": "2026-07-01T12:00:00Z",
+  "durationSeconds": 120,
+  "sampleHz": 5,
+  "initial": {
+    "latitudeDeg": 47,
+    "longitudeDeg": -122,
+    "altitudeM": 100,
+    "calibratedAirspeedMps": 38,
+    "headingDeg": 90,
+    "flightPathDeg": -3
+  },
+  "wind": [{"atSeconds": 0, "northMps": 0, "eastMps": 0, "downMps": 0}],
+  "runway": {
+    "airportId": "airport-a",
+    "thresholdLatitudeDeg": 47,
+    "thresholdLongitudeDeg": -121.98,
+    "headingDeg": 90,
+    "elevationM": 0,
+    "lengthM": 1200,
+    "widthM": 30
+  }
+}

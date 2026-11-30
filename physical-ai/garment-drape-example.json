@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "garmentId": "garment-pattern-demo",
+  "stepSeconds": 0.001,
+  "steps": 520,
+  "sampleEvery": 10,
+  "interPanelContact": false,
+  "friction": 0.4,
+  "garmentCode": {
+    "specification": {
+      "pattern": {
+        "panels": {
+          "front": {
+            "translation": [0, 100, 0],
+            "rotation": [-90, 0, 0],
+            "vertices": [
+              [-20, 0],
+              [0, 0],
+              [0, 20],
+              [-20, 20]
+            ],
+            "edges": [
+              {
+                "endpoints": [0, 1],
+                "curvature": {
+                  "type": "circle",
+                  "params": [18, 0, 1]
+                }
+              },
+              {
+                "endpoints": [1, 2]
+              },
+              {
+                "endpoints": [2, 3],
+                "curvature": {
+                  "type": "quadratic",
+                  "params": [
+                    [0.5, -0.15]
+                  ]
+                }
+              },
+              {
+                "endpoints": [3, 0]
+              }
+            ]
+          },
+          "back": {
+            "translation": [0.4, 100, 0],
+            "rotation": [-90, 0, 0],
+            "vertices": [
+              [0, 0],
+              [20, 0],
+              [20, 20],
+              [0, 20]
+            ],
+            "edges": [
+              {
+                "endpoints": [0, 1],
+                "curvature": {
+                  "type": "cubic",
+                  "params": [
+                    [0.25, -0.09],
+                    [0.75, -0.09]
+                  ]
+                }
+              },
+              {
+                "endpoints": [1, 2]
+              },
+              {
+                "endpoints": [2, 3]
+              },
+              {
+                "endpoints": [3, 0]
+              }
+            ]
+          }
+        },
+        "stitches": [
+          [
+            {
+              "panel": "front",
+              "edge": 1
+            },
+            {
+              "panel": "back",
+              "edge": 3
+            }
+          ]
+        ]
+      },
+      "properties": {
+        "units_in_meter": 100,
+        "curvature_coords": "relative",
+        "normalized_edge_loops": true,
+        "normalize_panel_translation": false
+      }
+    },
+    "meshSpacingM": 0.04,
+    "materials": {
+      "front": {
+        "arealDensityKgM2": 0.2,
+        "youngPa": 35000,
+        "poisson": 0.3,
+        "thicknessM": 0.001,
+        "dampingSeconds": 0.01,
+        "contactRadiusM": 0.001,
+        "selfCollision": false
+      },
+      "back": {
+        "arealDensityKgM2": 0.2,
+        "youngPa": 35000,
+        "poisson": 0.3,
+        "thicknessM": 0.001,
+        "dampingSeconds": 0.01,
+        "contactRadiusM": 0.001,
+        "selfCollision": false
+      }
+    },
+    "pinnedVertices": {},
+    "maximumInitialGapM": 0.03
+  },
+  "fixtures": [
+    {
+      "id": "torso",
+      "shape": "ellipsoid",
+      "centerM": [0.002, 0.092, 0.855],
+      "halfSizeM": [0.09, 0.069, 0.095]
+    },
+    {
+      "id": "left-shoulder",
+      "shape": "capsule",
+      "fromM": [-0.16, 0.092, 0.9],
+      "toM": [-0.08, 0.092, 0.9],
+      "radiusM": 0.037
+    },
+    {
+      "id": "right-shoulder",
+      "shape": "capsule",
+      "fromM": [0.084, 0.092, 0.9],
+      "toM": [0.164, 0.092, 0.9],
+      "radiusM": 0.037
+    }
+  ]
+}

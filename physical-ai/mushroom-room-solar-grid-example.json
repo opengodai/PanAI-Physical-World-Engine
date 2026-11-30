@@ -1,0 +1,159 @@
+{
+  "world": {
+    "schemaVersion": 1,
+    "referenceFrame": {
+      "type": "local-cartesian",
+      "origin": "edible-campus"
+    },
+    "assets": [
+      {
+        "id": "edible-room-a",
+        "kind": "mushroom-room",
+        "label": "食用菌房",
+        "position": [
+          25,
+          75,
+          0
+        ]
+      },
+      {
+        "id": "room-rooftop-pv",
+        "kind": "solar-pv",
+        "label": "屋面光伏",
+        "position": [
+          25,
+          75,
+          5
+        ]
+      },
+      {
+        "id": "room-grid",
+        "kind": "power-grid",
+        "label": "场站馈线"
+      }
+    ],
+    "observations": []
+  },
+  "workflow": {
+    "name": "区域气象、光伏与菌房风机联算",
+    "nodes": [
+      {
+        "id": "warmup",
+        "solver": "mushroom-room",
+        "args": [
+          "--mushroom-room-json",
+          "{\"schemaVersion\":1,\"facilityId\":\"edible-room-a\",\"stepSeconds\":1800,\"envelope\":{\"dryAirKg\":120,\"heatCapacityJK\":200000,\"conductanceWK\":90,\"pressurePa\":101325},\"fan\":{\"dryAirDensityKgM3\":1.2,\"pressureRisePa\":200,\"efficiency\":0.65},\"startAt\":\"2026-01-01T00:00:00Z\",\"initial\":{\"temperatureC\":20,\"relativeHumidity\":0.82,\"co2Ppm\":1200},\"batches\":[{\"id\":\"oyster-test-batch\",\"speciesId\":\"oyster-mushroom\",\"firstInterval\":0,\"endInterval\":1,\"sensibleHeatW\":120,\"waterVaporKgHour\":0.12,\"co2KgHour\":0.018},{\"id\":\"wood-ear-test-batch\",\"speciesId\":\"wood-ear\",\"firstInterval\":0,\"endInterval\":1,\"sensibleHeatW\":80,\"waterVaporKgHour\":0.08,\"co2KgHour\":0.012}],\"intervals\":[{\"outdoorCO2Ppm\":430,\"fanDryAirKgS\":0.12,\"outdoorTemperatureC\":17,\"outdoorRelativeHumidity\":0.7}]}"
+        ],
+        "assetId": "edible-room-a"
+      },
+      {
+        "id": "weather",
+        "solver": "weather-grid",
+        "args": [
+          "--weather-grid-json",
+          "{\"schemaVersion\":1,\"frameId\":\"edible-campus\",\"source\":\"synthetic-campus-weather\",\"startAt\":\"2026-01-01T00:00:00Z\",\"grid\":{\"offsetMs\":[0,1800000,3600000,5400000,7200000,9000000],\"xM\":[0,100],\"yM\":[0,100],\"values\":[[290.15,0.7,0],[290.15,0.7,0],[290.15,0.7,0],[290.15,0.7,0],[291.15,0.7,0],[291.15,0.7,0],[291.15,0.7,0],[291.15,0.7,0],[291.65,0.72,0],[291.65,0.72,0],[291.65,0.72,0],[291.65,0.72,0],[292.15,0.7,500],[292.15,0.7,500],[292.15,0.7,500],[292.15,0.7,500],[293.15,0.68,500],[293.15,0.68,500],[293.15,0.68,500],[293.15,0.68,500],[292.15,0.68,0],[292.15,0.68,0],[292.15,0.68,0],[292.15,0.68,0]]},\"sampleClock\":{\"firstOffsetMs\":0,\"stepMs\":1800000,\"count\":6},\"sites\":[{\"id\":\"edible-room-a\",\"xM\":25,\"yM\":75}]}"
+        ]
+      },
+      {
+        "id": "room-demand",
+        "solver": "mushroom-room",
+        "args": [
+          "--mushroom-room-json",
+          "{\"schemaVersion\":1,\"facilityId\":\"edible-room-a\",\"stepSeconds\":1800,\"envelope\":{\"dryAirKg\":120,\"heatCapacityJK\":200000,\"conductanceWK\":90,\"pressurePa\":101325},\"fan\":{\"dryAirDensityKgM3\":1.2,\"pressureRisePa\":200,\"efficiency\":0.65},\"startAt\":\"2026-01-01T00:30:00Z\",\"batches\":[{\"id\":\"oyster-test-batch\",\"speciesId\":\"oyster-mushroom\",\"firstInterval\":0,\"endInterval\":4,\"sensibleHeatW\":120,\"waterVaporKgHour\":0.12,\"co2KgHour\":0.018},{\"id\":\"wood-ear-test-batch\",\"speciesId\":\"wood-ear\",\"firstInterval\":0,\"endInterval\":4,\"sensibleHeatW\":80,\"waterVaporKgHour\":0.08,\"co2KgHour\":0.012}],\"intervals\":[{\"outdoorCO2Ppm\":430,\"fanDryAirKgS\":0.12},{\"outdoorCO2Ppm\":430,\"fanDryAirKgS\":0.12},{\"outdoorCO2Ppm\":430,\"fanDryAirKgS\":0.12},{\"outdoorCO2Ppm\":430,\"fanDryAirKgS\":0.12}]}"
+        ],
+        "assetId": "edible-room-a",
+        "dependsOn": [
+          "warmup",
+          "weather"
+        ],
+        "resultsFrom": [
+          {
+            "node": "warmup",
+            "port": "state",
+            "adapter": "mushroom-room-state-resume",
+            "parameters": {}
+          },
+          {
+            "node": "weather",
+            "port": "siteWeather",
+            "adapter": "site-weather-to-mushroom-room",
+            "parameters": {
+              "solarGainAreaM2": 0.18
+            }
+          }
+        ]
+      },
+      {
+        "id": "solar",
+        "solver": "solar-pv",
+        "args": [
+          "--solar-pv-json",
+          "{\"schemaVersion\":1,\"pvId\":\"room-rooftop-pv\",\"startAt\":\"2026-01-01T00:30:00Z\",\"stepSeconds\":1800,\"steps\":4,\"array\":{\"dcNameplateKW\":0.1,\"inverterCapacityKW\":0.08,\"dcTemperatureCoefficientPerK\":-0.0035,\"cellHeatingKPerKWm2\":24,\"inverterEfficiency\":0.95}}"
+        ],
+        "assetId": "room-rooftop-pv",
+        "dependsOn": [
+          "weather"
+        ],
+        "resultFrom": {
+          "node": "weather",
+          "port": "siteWeather",
+          "adapter": "weather-to-solar-pv",
+          "parameters": {
+            "frameId": "edible-campus",
+            "siteId": "edible-room-a"
+          }
+        }
+      },
+      {
+        "id": "grid",
+        "solver": "power-grid",
+        "args": [
+          "--grid-json",
+          "{\"schemaVersion\":1,\"gridId\":\"room-grid\",\"startAt\":\"2026-01-01T00:30:00Z\",\"stepSeconds\":1800,\"steps\":4,\"buses\":[{\"id\":\"utility\",\"nominalKV\":0.4},{\"id\":\"room-bus\",\"nominalKV\":0.4}],\"lines\":[{\"id\":\"feeder\",\"fromBus\":\"utility\",\"toBus\":\"room-bus\",\"reactanceOhm\":0.08,\"resistanceOhm\":0.05,\"capacityKW\":0.01}],\"generators\":[{\"id\":\"import\",\"busId\":\"utility\",\"capacityKW\":1,\"marginalCostPerMWh\":180},{\"id\":\"rooftop\",\"busId\":\"room-bus\",\"capacityKW\":0.08,\"marginalCostPerMWh\":0}],\"loads\":[],\"storage\":[],\"unservedCostPerMWh\":12000}"
+        ],
+        "assetId": "room-grid",
+        "dependsOn": [
+          "room-demand",
+          "solar"
+        ],
+        "resultsFrom": [
+          {
+            "node": "room-demand",
+            "port": "electricalLoad",
+            "adapter": "electrical-load-to-grid",
+            "parameters": {
+              "busId": "room-bus"
+            }
+          },
+          {
+            "node": "solar",
+            "port": "generation",
+            "adapter": "pv-generation-to-grid",
+            "parameters": {
+              "pvId": "room-rooftop-pv",
+              "generatorId": "rooftop"
+            }
+          }
+        ]
+      },
+      {
+        "id": "room-replay",
+        "solver": "mushroom-room",
+        "args": [
+          "--mushroom-room-json",
+          "{\"schemaVersion\":1,\"facilityId\":\"edible-room-a\"}"
+        ],
+        "assetId": "edible-room-a",
+        "dependsOn": [
+          "grid"
+        ],
+        "resultFrom": {
+          "node": "grid",
+          "port": "mushroomRoomSupply",
+          "adapter": "grid-supply-to-mushroom-room",
+          "parameters": {}
+        }
+      }
+    ]
+  }
+}

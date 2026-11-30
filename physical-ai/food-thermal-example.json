@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "batchId": "packed-food-a",
+  "containers": 200,
+  "container": {"radiusM": 0.035, "heightM": 0.08, "sideWallResistanceM2KPerW": 0.0001, "endWallResistanceM2KPerW": 0.0001},
+  "product": {"densityKgM3": 1020, "capacityJKgK": 3650, "conductivityWMK": 0.48, "initialTemperatureC": 20},
+  "mesh": {"radialCells": 16, "axialCells": 25},
+  "stepSeconds": 10,
+  "phases": [
+    {"id": "warming", "durationSeconds": 1800, "bathTemperatureC": 72, "sideHWM2K": 250, "endHWM2K": 180},
+    {"id": "cooling", "durationSeconds": 1200, "bathTemperatureC": 12, "sideHWM2K": 300, "endHWM2K": 250}
+  ],
+  "powerClock": {"startAt": "2026-11-27T08:00:00Z", "stepSeconds": 60,
+                 "heaterEfficiency": 0.9, "coolingCOP": 3.0, "auxiliaryW": 300}
+}

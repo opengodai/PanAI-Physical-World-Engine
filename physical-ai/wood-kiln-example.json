@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "facilityId": "mill-a",
+  "startAt": "2026-07-01T09:00:00Z",
+  "stepSeconds": 3600,
+  "halfThicknessCells": 24,
+  "targetMoistureDryBasis": 0.13,
+  "maxGradientDryBasis": 0.07,
+  "evaporationKJPerKg": 2350,
+  "phases": [
+    {"steps": 48, "airTemperatureC": 50, "relativeHumidity": 0.7,
+     "effectiveDiffusivityM2S": 0.0000000007, "surfaceExchangeMPerSecond": 0.000001},
+    {"steps": 96, "airTemperatureC": 60, "relativeHumidity": 0.4,
+     "effectiveDiffusivityM2S": 0.0000000009, "surfaceExchangeMPerSecond": 0.000002}
+  ]
+}

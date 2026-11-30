@@ -4,6 +4,9 @@
 #include <iostream>
 #include <set>
 
+void probeField(const std::filesystem::path& source,const std::string& field,
+                const std::filesystem::path& points,const std::filesystem::path& output);
+
 namespace {
 cae::Report interfaceMesh(cae::Domain& d,panai::StagedDirectory& out) {
     std::vector<std::vector<double>> nodes,faces;
@@ -20,11 +23,20 @@ cae::Report interfaceMesh(cae::Domain& d,panai::StagedDirectory& out) {
 }
 int main(int argc,char** argv) {
     const std::set<std::string> modes{"nonlinear","contact","structural-dynamics","fatigue","fracture","multiphysics","interface"};
-    if(argc!=4 || !modes.count(argv[1])) {
+    const bool probe=argc==6 && std::string(argv[1])=="field-probe";
+    const bool thermal=argc==5 && std::string(argv[1])=="thermal-load";
+    if(!probe && !thermal && (argc!=4 || !modes.count(argv[1]))) {
         std::cerr<<"Usage: advanced-cae {nonlinear|contact|structural-dynamics|fatigue|fracture|multiphysics|interface} CASE NEW_DIR\n";
+        std::cerr<<"       advanced-cae field-probe RESULT_DIR FIELD POINTS NEW_DIR\n";
+        std::cerr<<"       advanced-cae thermal-load CASE NEW_DIR CASTING_RESULT_DIR\n";
         return argc==2 && std::string(argv[1])=="--help" ? 0 : 64;
     }
     try {
+        if(probe) {
+            mfem::Device cpu("cpu");
+            probeField(argv[2],argv[3],argv[4],argv[5]);
+            return 0;
+        }
         const std::string mode=argv[1];
         auto c=cae::Case::read(argv[2],mode);
         cae::require(!std::filesystem::exists(argv[3]),"Result directory already exists");
@@ -34,13 +46,14 @@ int main(int argc,char** argv) {
         if(mode!="structural-dynamics" && mode!="interface" && !(mode=="fatigue" && !c.history.empty()))
             d.checkStaticSupports(c);
         panai::StagedDirectory out(argv[3]);
-        if(mode!="interface") cae::checkpointModel(d,c,mode,out);
+        if(mode!="interface" && !thermal) cae::checkpointModel(d,c,mode,out);
         cae::Report report;
         if(mode=="nonlinear" || mode=="contact") report=cae::solid(mode,d,c,out);
         else if(mode=="structural-dynamics") report=cae::dynamics(d,c,out);
         else if(mode=="fatigue") report=cae::fatigue(d,c,out);
         else if(mode=="fracture") report=cae::fracture(d,c,out);
         else if(mode=="multiphysics") report=cae::thermoelastic(d,c,out);
+        else if(thermal) report=cae::thermalLoad(d,c,argv[4],out);
         else report=interfaceMesh(d,out);
         report["elements"]=d.mesh.GetNE(); report["nodes"]=d.nodes();
         report["sparseProductThreads"]=cae::measuredThreads();

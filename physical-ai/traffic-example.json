@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "stepSeconds": 0.5,
+  "steps": 160,
+  "seed": 42,
+  "nodes": [
+    {"id":"west","xM":-100,"yM":0},
+    {"id":"centre","xM":0,"yM":0,"junction":"traffic_light"},
+    {"id":"east","xM":100,"yM":0},
+    {"id":"south","xM":0,"yM":-100},
+    {"id":"north","xM":0,"yM":100}
+  ],
+  "roads": [
+    {"id":"west-in","from":"west","to":"centre","speedMps":13},
+    {"id":"east-out","from":"centre","to":"east","speedMps":13},
+    {"id":"south-in","from":"south","to":"centre","speedMps":13},
+    {"id":"north-out","from":"centre","to":"north","speedMps":13}
+  ],
+  "vehicles": [
+    {"id":"car-west","departSeconds":0,"route":["west-in","east-out"]},
+    {"id":"car-south","departSeconds":2,"route":["south-in","north-out"]}
+  ]
+}

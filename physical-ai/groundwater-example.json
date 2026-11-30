@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "domainId": "mine-aquifer",
+  "grid": {"rows": 3, "columns": 11, "dxM": 10, "dyM": 10, "topM": 0},
+  "layers": [
+    {"id": "fractured-rock", "thicknessM": 6, "kxMS": 0.00002, "kyMS": 0.00002, "kzMS": 0.000005},
+    {"id": "underlying-rock", "thicknessM": 4, "kxMS": 0.00001, "kyMS": 0.00001, "kzMS": 0.000002}
+  ],
+  "fixedHeads": {"west": 15, "east": 10},
+  "fractures": [
+    {"id": "bedding-joint", "layer": 0, "rowStart": 0, "rowEnd": 2, "columnStart": 0, "columnEnd": 10, "apertureM": 0.0012}
+  ]
+}

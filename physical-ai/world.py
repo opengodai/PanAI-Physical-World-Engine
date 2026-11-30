@@ -1,0 +1,160 @@
+"""Bounded rigid-body scene and state interchange for the native simulators."""
+import json
+import math
+from pathlib import Path
+import re
+
+
+def record(value, required, optional=()):
+    if not isinstance(value, dict) or not set(required) <= value.keys() <= set(required) | set(optional):
+        raise ValueError(f"Expected fields {', '.join(required)} with optional fields {', '.join(optional)}")
+    return value
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate field: {key}")
+        result[key] = value
+    return result
+
+
+def scalar(value, low, high):
+    if type(value) not in (int, float) or not low <= value <= high:
+        raise ValueError(f"Expected a number in [{low}, {high}]")
+    return float(value)
+
+
+def vector(values, low, high):
+    if not isinstance(values, list) or len(values) != 3:
+        raise ValueError("Expected an XYZ array containing three numbers")
+    return tuple(scalar(value, low, high) for value in values)
+
+
+def load_scene(path):
+    world = record(json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object),
+                   ("schemaVersion", "dtSeconds", "steps", "bodies"),
+                   ("gravityMps2", "ground", "actions"))
+    if type(world["schemaVersion"]) is not int or world["schemaVersion"] != 1:
+        raise ValueError("Expected world schemaVersion 1")
+    steps = world["steps"]
+    if type(steps) is not int or not 1 <= steps <= 600:
+        raise ValueError("Expected steps in [1, 600]")
+    dt = scalar(world["dtSeconds"], 0.001, 0.025)
+    gravity = scalar(world.get("gravityMps2", -9.81), -100, 0)
+    ground = world.get("ground", True)
+    if type(ground) is not bool:
+        raise ValueError("ground must be a boolean")
+    bodies = {}
+    if not isinstance(world["bodies"], list) or not 1 <= len(world["bodies"]) <= 16:
+        raise ValueError("Expected 1 to 16 dynamic boxes")
+    for body in world["bodies"]:
+        record(body, ("id", "shape", "sizeM", "positionM"), ("densityKgM3",))
+        name = body["id"]
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", name) or name in bodies:
+            raise ValueError("Expected unique alphanumeric body IDs")
+        if body["shape"] != "box":
+            raise ValueError("Only the box shape is supported")
+        size = vector(body["sizeM"], 0.01, 10)
+        position = vector(body["positionM"], -100, 100)
+        if ground and position[2] < size[2] / 2:
+            raise ValueError(f"{name} starts below the ground")
+        density = scalar(body.get("densityKgM3", 1000), 1, 20000)
+        bodies[name] = (size, position, density)
+    actions = {}
+    raw_actions = world.get("actions", [])
+    if not isinstance(raw_actions, list) or len(raw_actions) > 1024:
+        raise ValueError("Expected at most 1024 actions")
+    for action in raw_actions:
+        record(action, ("step", "body", "setVelocityMps"))
+        step, name = action["step"], action["body"]
+        if type(step) is not int or not 0 <= step < steps:
+            raise ValueError("Action step is outside the simulation")
+        if not isinstance(name, str) or name not in bodies:
+            raise ValueError("Action references an unknown body")
+        commands = actions.setdefault(step, {})
+        if name in commands:
+            raise ValueError("Only one velocity command per body and step is allowed")
+        commands[name] = vector(action["setVelocityMps"], -25, 25)
+    return dt, steps, gravity, ground, bodies, actions
+
+
+def body_state(position, orientation, linear, angular):
+    values = [list(map(float, segment)) for segment in (position, orientation, linear, angular)]
+    if not all(math.isfinite(number) for segment in values for number in segment):
+        raise RuntimeError("Native backend returned a nonfinite body state")
+    return dict(zip(("positionM", "orientationXyzw", "linearVelocityMps", "angularVelocityRadS"), values))
+
+
+def newton_frames(device, dt, steps, gravity, ground, bodies, actions):
+    import newton
+    import warp as wp
+
+    builder = newton.ModelBuilder(gravity=(0, 0, gravity))
+    if ground:
+        builder.add_ground_plane()
+    indices = {}
+    for name, (size, position, density) in bodies.items():
+        index = builder.add_body(xform=wp.transform(wp.vec3(*position), wp.quat_identity()), label=name)
+        builder.add_shape_box(index, hx=size[0]/2, hy=size[1]/2, hz=size[2]/2,
+                              cfg=newton.ModelBuilder.ShapeConfig(density=density))
+        indices[name] = index
+    model = builder.finalize(device=device)
+    state, next_state = model.state(), model.state()
+    solver, control = newton.solvers.SolverXPBD(model), model.control()
+    collision = newton.CollisionPipeline(model)
+    contacts = collision.contacts()
+    for step in range(steps + 1):
+        poses, velocities = state.body_q.numpy(), state.body_qd.numpy()
+        yield {name: body_state(poses[index, :3], poses[index, 3:], velocities[index, :3], velocities[index, 3:])
+               for name, index in indices.items()}
+        if step == steps:
+            break
+        if step in actions:
+            for name, velocity in actions[step].items():
+                velocities[indices[name], :3] = velocity
+            state.body_qd.assign(velocities)
+        state.clear_forces()
+        collision.collide(state, contacts)
+        solver.step(state, next_state, control, contacts, dt)
+        state, next_state = next_state, state
+
+
+def genesis_frames(device, dt, steps, gravity, ground, bodies, actions):
+    import genesis as gs
+
+    gs.init(backend=gs.cpu if device == "cpu" else gs.cuda, logging_level="warning")
+    scene = gs.Scene(sim_options=gs.options.SimOptions(dt=dt, gravity=(0, 0, gravity)), show_viewer=False)
+    if ground:
+        scene.add_entity(gs.morphs.Plane())
+    entities = {name: scene.add_entity(gs.morphs.Box(pos=position, size=size),
+                                       material=gs.materials.Rigid(rho=density))
+                for name, (size, position, density) in bodies.items()}
+    scene.build()
+    for step in range(steps + 1):
+        frame = {}
+        for name, entity in entities.items():
+            w, x, y, z = entity.get_quat().detach().cpu().tolist()
+            frame[name] = body_state(entity.get_pos().detach().cpu().tolist(), (x, y, z, w),
+                                     entity.get_vel().detach().cpu().tolist(), entity.get_ang().detach().cpu().tolist())
+        yield frame
+        if step == steps:
+            break
+        for name, velocity in actions.get(step, {}).items():
+            entities[name].set_dofs_velocity(velocity, dofs_idx_local=[0, 1, 2])
+        scene.step()
+
+
+def run_job(backend, device, path):
+    scene = load_scene(path)
+    dt, steps, _, _, bodies, actions = scene
+    solver = {"newton": newton_frames, "genesis-world": genesis_frames}[backend]
+    trace = Path("world-state.jsonl")
+    with trace.open("x", encoding="utf-8") as stream:
+        for step, frame in enumerate(solver(device, *scene)):
+            stream.write(json.dumps({"step": step, "timeSeconds": step * dt, "bodies": frame},
+                                    separators=(",", ":"), allow_nan=False) + "\n")
+    return {"schemaVersion": 1, "steps": steps, "dtSeconds": dt, "bodyCount": len(bodies),
+            "actionCount": sum(map(len, actions.values())), "finalBodies": frame,
+            "files": [path.name, trace.name]}

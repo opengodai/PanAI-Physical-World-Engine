@@ -1,0 +1,211 @@
+#!@Python3_EXECUTABLE@
+"""Evaluate a bounded finishing pass design space through the native CAM chain."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from casting_artifacts import publish, sha, write_json
+
+
+ROOT = Path(__file__).resolve().parent
+SCHEMA = "panai.mill-design-space.v1"
+
+
+def checked(value, fields):
+    if not isinstance(value, dict) or set(value) != set(fields):
+        raise ValueError(f"Expected exactly these fields: {', '.join(fields)}")
+    return value
+
+
+def unique_fields(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError("Repeated JSON field in milling study")
+    return value
+
+
+def read_json(path, maximum=65536):
+    if not path.is_file() or path.stat().st_size > maximum:
+        raise ValueError("Expected a bounded JSON file")
+    return json.loads(path.read_bytes(), object_pairs_hook=unique_fields)
+
+
+def within(value, low, high):
+    if type(value) not in (int, float) or not low <= value <= high:
+        raise ValueError(f"Expected a finite number between {low} and {high}")
+    return value
+
+
+def relative_to_case(case, name):
+    if not isinstance(name, str) or not name or Path(name).is_absolute():
+        raise ValueError("Study inputs must be relative to the study file")
+    path = (case.parent / name).resolve(strict=True)
+    if not path.is_relative_to(case.parent):
+        raise ValueError("Study input escaped its directory")
+    return path
+
+
+def snapshot(source, destination, limit):
+    if not source.is_file() or source.stat().st_size > limit:
+        raise ValueError("Study input is not a bounded regular file")
+    original = sha(source)
+    shutil.copyfile(source, destination)
+    if destination.stat().st_size > limit or sha(destination) != original or sha(source) != original:
+        raise ValueError("Study input changed during snapshot")
+    return original
+
+
+def run(tool, arguments, deadline, *, gate=False):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("Milling study exceeded its execution budget")
+    command = [ROOT / f"panai-{tool}", *(str(value) for value in arguments)]
+    process = subprocess.run(command, capture_output=True, text=True, timeout=min(30, remaining))
+    if process.returncode != 0 and not (gate and process.returncode == 5):
+        raise ValueError(f"{tool} exited {process.returncode}: {process.stderr[-500:].strip()}")
+    return process
+
+
+def clean_result(path, schema, allowed):
+    result = read_json(path)
+    if not isinstance(result, dict) or result.get("schema") != schema or result.get("status") not in allowed:
+        raise ValueError("Native milling result has an incompatible schema or state")
+    return result
+
+
+def candidate(name, step, target, inputs, tool, process, deadline):
+    directory = target / name
+    directory.mkdir()
+    contacts, motion = directory / "contacts.csv", directory / "motion.csv"
+    clearance, stock, inspection = directory / "clearance.json", directory / "stock", directory / "inspection"
+    design, fixture, machine, baseline = inputs
+    ball, length, holder, offset, holder_length = tool
+    z, obstacle, cut, plunge, chord, gap, localization, extra, missing = process
+    run("drop-cutter", [design, ball, length, step, chord, contacts], deadline)
+    response = run("mill-motion", [contacts, machine, z, obstacle, cut, plunge, motion], deadline)
+    report = json.loads(response.stdout)
+    if not isinstance(report, dict) or report.get("schema") != "panai.mill-motion.v1":
+        raise ValueError("Unexpected motion receipt")
+    time_seconds = within(report["modeledSeconds"], 0, 1e15)
+    write_json(directory / "motion.json", report)
+    result = {"id": name, "gridStepMm": step, "modeledSeconds": time_seconds,
+              "accepted": False, "decisionStage": "clearance"}
+    check = run("mill-clearance", [motion, fixture, ball, holder, offset, holder_length, gap, localization, clearance],
+                deadline, gate=True)
+    clearance_result = clean_result(clearance, "panai.mill-clearance.v1",
+                                    {"completed", "clearance-violation", "clearance-unresolved"})
+    if (clearance_result["status"] == "completed") != (check.returncode == 0):
+        raise ValueError("Clearance report disagrees with the native gate")
+    if check.returncode == 5:
+        return {**result, "status": clearance_result["status"]}
+
+    cut_job = run("mill-stock", [motion, "--resume", baseline, ball, stock], deadline, gate=True)
+    stock_result = clean_result(stock / "result.json", "panai.mill-stock.v1",
+                                {"completed", "initial-interference", "rapid-interference"})
+    if (stock_result["status"] == "completed") != (cut_job.returncode == 0) or stock_result["resumed"] is not True:
+        raise ValueError("Stock report disagrees with the native gate")
+    if cut_job.returncode == 5:
+        return {**result, "decisionStage": "stock", "status": stock_result["status"]}
+
+    proof = run("mill-inspect", [design, stock, extra, missing, inspection], deadline, gate=True)
+    quality = clean_result(inspection / "result.json", "panai.mill-inspect.v1",
+                           {"passed", "out-of-tolerance", "unresolved"})
+    if (quality["status"] == "passed") != (proof.returncode == 0):
+        raise ValueError("Inspection report disagrees with the native gate")
+    return {**result, "accepted": proof.returncode == 0, "decisionStage": "inspection", "status": quality["status"],
+            "removedVolumeMm3": stock_result["removedVolumeMm3"],
+            "excessVolumeMm3": quality["excessVolumeMm3"], "missingVolumeMm3": quality["missingVolumeMm3"],
+            "failedColumns": quality["failedColumns"], "unresolvedColumns": quality["unresolvedColumns"]}
+
+
+def optimize(case, output):
+    spec = checked(read_json(case), ("schema", "design", "fixture", "machine", "stock", "tool", "process", "gridStepsMm"))
+    if spec["schema"] != SCHEMA:
+        raise ValueError("Unknown milling design space schema")
+    tool_keys = ("ballDiameterMm", "lengthMm", "holderDiameterMm", "holderOffsetMm", "holderLengthMm")
+    dimensions = checked(spec["tool"], tool_keys)
+    tool = [within(dimensions[key], .001, 20000) for key in tool_keys]
+    ball, length, holder, offset, _ = tool
+    if ball < .002 or holder < .002 or not ball / 2 <= length <= offset or offset < ball / 2 + .001:
+        raise ValueError("Tool length and holder offset must accommodate the ball geometry")
+    names_and_bounds = (
+        ("clearanceZMm", -1e6, 1e6), ("obstacleTopMm", -1e6, 1e6),
+        ("cutMmS", .001, 1e5), ("plungeMmS", .001, 1e5), ("chordErrorMm", .001, 1e4),
+        ("fixtureClearanceMm", 0, 1e4), ("localizationMm", .001, 10),
+        ("excessToleranceMm", 0, 1e6), ("missingToleranceMm", 0, 1e6),
+    )
+    values = checked(spec["process"], [name for name, _, _ in names_and_bounds])
+    process = [within(values[name], low, high) for name, low, high in names_and_bounds]
+    if process[0] <= process[1]:
+        raise ValueError("Tool clearance plane must exceed the obstacle top")
+    if not isinstance(spec["gridStepsMm"], list) or not 1 <= len(spec["gridStepsMm"]) <= 12:
+        raise ValueError("Provide 1 to 12 milling grid steps")
+    steps = sorted(within(item, .001, 1e4) for item in spec["gridStepsMm"])
+    if len(set(steps)) != len(steps):
+        raise ValueError("Grid steps must be distinct")
+    sources = [relative_to_case(case, spec[name]) for name in ("design", "fixture", "machine", "stock")]
+    if os.path.lexists(output):
+        raise ValueError("Result directory already exists")
+    deadline = time.monotonic() + 180
+    with tempfile.TemporaryDirectory(prefix=".panai-mill-study-", dir=output.parent) as temp:
+        result = Path(temp) / "result"
+        inputs = result / "inputs"
+        baseline = inputs / "stock"
+        baseline.mkdir(parents=True)
+        design = inputs / ("design" + sources[0].suffix.lower())
+        fixture = inputs / ("fixture" + sources[1].suffix.lower())
+        machine = inputs / "machine.csv"
+        files = [(sources[0], design, 64 * 1024 * 1024), (sources[1], fixture, 64 * 1024 * 1024),
+                 (sources[2], machine, 4096)]
+        for name, limit in (("stock-grid.csv", 4096), ("stock-height.csv", 96_000_000)):
+            source = (sources[3] / name).resolve(strict=True)
+            if not source.is_relative_to(sources[3]):
+                raise ValueError("Stock snapshot file escaped its directory")
+            files.append((source, baseline / name, limit))
+        digests = {destination.relative_to(result).as_posix(): snapshot(source, destination, limit)
+                   for source, destination, limit in files}
+        write_json(result / "design-space.json", spec)
+        candidates = [candidate(f"candidate-{i:02d}", step, result, (design, fixture, machine, baseline),
+                                tool, process, deadline)
+                      for i, step in enumerate(steps, start=1)]
+        eligible = [item for item in candidates if item["accepted"]]
+        eligible.sort(key=lambda item: (item["modeledSeconds"], item["excessVolumeMm3"],
+                                        item["missingVolumeMm3"], item["gridStepMm"]))
+        best = eligible[0] if eligible else None
+        status = "selected" if best else "no-feasible-candidate"
+        selected_artifacts = {}
+        if best:
+            winner = result / best["id"]
+            os.link(winner / "motion.csv", result / "selected-motion.csv")
+            shutil.copytree(winner / "stock", result / "selected-stock", copy_function=os.link)
+            os.link(winner / "inspection/result.json", result / "selected-inspection.json")
+            paths = ("selected-motion.csv", "selected-stock/stock-height.csv", "selected-stock/stock-grid.csv",
+                     "selected-stock/result.json", "selected-stock/stock-removal.csv", "selected-inspection.json")
+            selected_artifacts = {path: sha(result / path) for path in paths}
+        write_json(result / "result.json", {"schema": "panai.mill-optimize.v1", "status": status,
+                                           "objective": "modeledSeconds", "selected": best,
+                                           "qualifiedOrder": [item["id"] for item in eligible],
+                                           "inputSha256": digests, "selectedSha256": selected_artifacts,
+                                           "candidates": candidates})
+        publish(result, output)
+    print(json.dumps({"schema": "panai.mill-optimize.v1", "status": status, "selected": best}, allow_nan=False))
+    return 0 if best else 5
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("design_space", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    try:
+        sys.exit(optimize(args.design_space.resolve(strict=True), args.output.absolute()))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+        print(error, file=sys.stderr)
+        sys.exit(65)

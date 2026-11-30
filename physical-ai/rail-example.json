@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "trainId": "metro-a",
+  "stepSeconds": 0.5,
+  "steps": 800,
+  "departSeconds": 0,
+  "nodes": [
+    {"id": "entry", "xM": 0, "yM": 0, "zM": 0},
+    {"id": "rise-end", "xM": 1000, "yM": 0, "zM": 15},
+    {"id": "fall-end", "xM": 2000, "yM": 0, "zM": 5},
+    {"id": "exit", "xM": 3000, "yM": 0, "zM": 5}
+  ],
+  "tracks": [
+    {"id": "up", "from": "entry", "to": "rise-end", "speedMps": 24},
+    {"id": "down", "from": "rise-end", "to": "fall-end", "speedMps": 27},
+    {"id": "flat", "from": "fall-end", "to": "exit", "speedMps": 20}
+  ],
+  "route": ["up", "down", "flat"],
+  "stations": [
+    {"id": "station-west", "track": "up", "startM": 450, "endM": 575, "dwellSeconds": 20},
+    {"id": "station-centre", "track": "down", "startM": 650, "endM": 775, "dwellSeconds": 25},
+    {"id": "station-east", "track": "flat", "startM": 650, "endM": 775, "dwellSeconds": 25}
+  ],
+  "vehicle": {
+    "massKg": 180000,
+    "lengthM": 115,
+    "maxSpeedMps": 27,
+    "serviceBrakeMps2": 1.1,
+    "maxTractionKN": 220,
+    "maxPowerKW": 2600,
+    "davisKN": {"constant": 2.5, "linearPerMps": 0.04, "quadraticPerMpsSquared": 0.009},
+    "energy": {
+      "propulsionEfficiency": 0.9,
+      "recuperationEfficiency": 0.65,
+      "auxiliaryPowerW": 18000,
+      "rollingCoefficient": 0.0015,
+      "dragCoefficient": 1.4,
+      "frontAreaM2": 10
+    }
+  }
+}

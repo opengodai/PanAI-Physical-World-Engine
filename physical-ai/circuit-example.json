@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "circuitId": "rc-filter",
+  "groundNet": "0",
+  "stepSeconds": 0.000005,
+  "stopSeconds": 0.008,
+  "probes": ["input", "output"],
+  "elements": [
+    {"id": "V1", "kind": "V", "positive": "input", "negative": "0", "points": [[0, 0], [0.000001, 5]]},
+    {"id": "R1", "kind": "R", "positive": "input", "negative": "output", "valueSI": 1000},
+    {"id": "C1", "kind": "C", "positive": "output", "negative": "0", "valueSI": 0.000001}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "stationId": "office-station",
+  "startAt": "2025-07-21T17:00:00Z",
+  "stepSeconds": 5,
+  "steps": 72,
+  "connectors": 1,
+  "connectorPowerW": 7200,
+  "stationPowerW": 6000,
+  "efficiency": 0.9,
+  "sessions": []
+}

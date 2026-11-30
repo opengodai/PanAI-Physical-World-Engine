@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "horizonSeconds": 60,
+  "stations": [
+    {"id":"machine","capacity":1},
+    {"id":"inspection","capacity":1}
+  ],
+  "jobs": [
+    {"id":"normal","arriveSeconds":0,"operations":[{"station":"machine","durationSeconds":12},{"station":"inspection","durationSeconds":4}]},
+    {"id":"queued-line","arriveSeconds":1,"operations":[{"station":"machine","durationSeconds":18}]},
+    {"id":"urgent-rework","arriveSeconds":2,"priority":-1,"operations":[{"station":"machine","durationSeconds":7},{"station":"inspection","durationSeconds":3}]}
+  ]
+}

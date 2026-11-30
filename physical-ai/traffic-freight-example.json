@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "stepSeconds": 0.375,
+  "steps": 134,
+  "seed": 42,
+  "nodes": [
+    {"id": "road-start", "xM": 0, "yM": 0},
+    {"id": "terminal", "xM": 120, "yM": 0, "facilityId": "warehouse-a"}
+  ],
+  "roads": [
+    {"id": "access-road", "from": "road-start", "to": "terminal", "speedMps": 13}
+  ],
+  "vehicles": [
+    {"id": "freight-one", "departSeconds": 0, "route": ["access-road"], "cargoMassGrams": 800000},
+    {"id": "freight-two", "departSeconds": 1.5, "route": ["access-road"], "cargoMassGrams": 500000},
+    {"id": "freight-late", "departSeconds": 25, "route": ["access-road"], "cargoMassGrams": 400000},
+    {"id": "freight-pending", "departSeconds": 49.5, "route": ["access-road"], "cargoMassGrams": 300000}
+  ]
+}

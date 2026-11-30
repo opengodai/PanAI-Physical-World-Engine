@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "dryerId": "finishing-dryer",
+  "maxStepSeconds": 2,
+  "horizonSeconds": 1800,
+  "fabric": {
+    "dryMassKg": 18,
+    "initialK": 298.15,
+    "dryCpJKgK": 1300,
+    "initialMoisture": 0.58,
+    "criticalMoisture": 0.25,
+    "equilibriumMoisture": 0.02,
+    "targetMoisture": 0.08
+  },
+  "air": {
+    "ambientK": 298.15,
+    "ambientRH": 0.45,
+    "pressurePa": 101325,
+    "inletK": 348.15,
+    "dryAirKgS": 0.7
+  },
+  "equipment": {
+    "airToFabricWK": 950,
+    "wallLossWK": 70,
+    "massTransferEffectiveness": 0.48,
+    "heaterEfficiency": 0.9,
+    "fanElectricW": 380
+  }
+}

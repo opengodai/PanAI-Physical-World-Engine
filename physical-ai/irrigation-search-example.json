@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "fieldId": "parcel-01",
+  "crop": "Maize",
+  "soil": "Loam",
+  "plantingDate": "2025-05-01",
+  "weather": {
+    "firstDate": "2025-05-01",
+    "periods": [
+      {"days": 35, "minC": 17, "maxC": 28, "rainMm": 1, "referenceEtMm": 4},
+      {"days": 100, "minC": 19, "maxC": 31, "rainMm": 0.5, "referenceEtMm": 5},
+      {"days": 45, "minC": 16, "maxC": 27, "rainMm": 1, "referenceEtMm": 3}
+    ]
+  },
+  "irrigationAvailability": [
+    {"date": "2025-05-26", "depthMm": 25},
+    {"date": "2025-05-27", "depthMm": 5}
+  ],
+  "grid": {
+    "2025-05-26": [0, 15, 20, 25, 30],
+    "2025-05-27": [0, 5, 10]
+  },
+  "constraints": {
+    "maximumSeasonIrrigationMm": 27,
+    "minimumDryYieldTonnesPerHa": 7.1
+  }
+}

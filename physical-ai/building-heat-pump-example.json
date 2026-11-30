@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "buildingId": "building-a",
+  "modelId": "thermal-window",
+  "site": {"latitudeDeg": 40, "longitudeDeg": -105, "timeZoneHours": -7, "elevationM": 1650},
+  "designDays": [
+    {"id": "winter", "month": 1, "day": 21, "kind": "WinterDesignDay", "maximumDryBulbC": -5, "dailyRangeC": 0, "wetBulbC": -6, "windSpeedMps": 3, "windDirectionDeg": 270, "skyClearness": 0},
+    {"id": "summer", "month": 7, "day": 21, "kind": "SummerDesignDay", "maximumDryBulbC": 35, "dailyRangeC": 0, "wetBulbC": 20, "windSpeedMps": 3, "windDirectionDeg": 270, "skyClearness": 1}
+  ],
+  "groundTemperatureC": 16,
+  "zones": [{"spaceGlobalId": "0000000000000000000001", "heatingC": 20, "coolingC": 25}],
+  "constructions": {
+    "envelope": [{"resistanceM2KPerW": 2.5}],
+    "roof": [{"resistanceM2KPerW": 4}],
+    "slab": [
+      {"resistanceM2KPerW": 2.4},
+      {"thicknessM": 0.18, "conductivityWPerMK": 1.5, "densityKgPerM3": 2200, "specificHeatJPerKgK": 900}
+    ]
+  },
+  "elementConstructions": {
+    "0000000000000000000011": "slab",
+    "0000000000000000000012": "roof",
+    "0000000000000000000013": "envelope",
+    "0000000000000000000014": "envelope",
+    "0000000000000000000015": "envelope",
+    "0000000000000000000016": "envelope"
+  },
+  "windowGlazing": {
+    "0000000000000000000041": {"uFactorWPerM2K": 1.9, "solarHeatGainCoefficient": 0.5, "visibleTransmittance": 0.62}
+  },
+  "operations": {
+    "schedules": {
+      "office-hours": {
+        "weekday": [{"untilHour": 8, "fraction": 0}, {"untilHour": 18, "fraction": 1}, {"untilHour": 24, "fraction": 0}],
+        "weekend": [{"untilHour": 24, "fraction": 0}]
+      }
+    },
+    "zones": {
+      "0000000000000000000001": {
+        "people": {"schedule": "office-hours", "designCount": 4, "activityWPerPerson": 120},
+        "lighting": {"schedule": "office-hours", "designW": 180},
+        "equipment": {"schedule": "office-hours", "designW": 450},
+        "outdoorAir": {"schedule": "office-hours", "standardFlowM3s": 0.045}
+      }
+    }
+  },
+  "heatPumps": {
+    "equipment": {
+      "reference-unit": {
+        "heating": [
+          {"outdoorC": -20, "capacityW": 1000, "cop": 1.7},
+          {"outdoorC": 0, "capacityW": 1600, "cop": 2.5},
+          {"outdoorC": 15, "capacityW": 2400, "cop": 4.0}
+        ],
+        "cooling": [
+          {"outdoorC": 15, "capacityW": 2000, "cop": 4.4},
+          {"outdoorC": 30, "capacityW": 1600, "cop": 3.3},
+          {"outdoorC": 40, "capacityW": 1200, "cop": 2.6}
+        ],
+        "minimumPartLoadRatio": 0.30,
+        "cyclingDegradation": 0.15,
+        "standbyW": 8
+      }
+    },
+    "zones": {"0000000000000000000001": "reference-unit"},
+    "electricalWindow": {"designDay": "summer", "startAt": "2025-07-21T07:00:00Z", "startHour": 10, "hours": 4}
+  }
+}
