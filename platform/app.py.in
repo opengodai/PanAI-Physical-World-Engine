@@ -477,7 +477,7 @@ def validate_json_binding(node, upstream, port, binding, target):
         raise ValueError("Tide and berth must bind the same port asset")
     if binding["adapter"] == "coastal-wave-to-berth" and (
             "resultsFrom" not in node or upstream.get("assetId") != config[1] or
-            upstream.get("solver") != "coastal-wave" or node.get("assetId") != config[0]):
+            upstream.get("solver") not in ("coastal-wave", "geodesic-coastal-wave") or node.get("assetId") != config[0]):
         raise ValueError("Wave admission must bind the port and its coastal transect together with tide")
     if schema == "panai.flight-airport-arrival.v1" and (
             node.get("assetId") != config[0] or not upstream.get("assetId")):

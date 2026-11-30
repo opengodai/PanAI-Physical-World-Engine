@@ -133,17 +133,45 @@ def tide_series(job, profile, wave):
         yield clock, rows, summary
 
 
-def run_job(_backend, _device, request):
+def geographic_stations(raw):
+    from geographiclib.geodesic import Geodesic
+
+    if not isinstance(raw, list) or not 2 <= len(raw) <= 1024:
+        raise ValueError("Provide 2 to 1024 WGS84 offshore-to-shore stations")
+    locations, profile = {}, []
+    previous, distance = None, 0.
+    for row in raw:
+        record(row, ("latitudeDeg", "longitudeDeg", "depthM"))
+        lat = scalar(row["latitudeDeg"], -90., 90.)
+        lon = scalar(row["longitudeDeg"], -180., 180.)
+        if previous is not None:
+            distance += Geodesic.WGS84.Inverse(*previous, lat, lon)["s12"]
+        locations[distance] = {"latitudeDeg": lat, "longitudeDeg": lon}
+        profile.append({"distanceM": distance, "depthM": row["depthM"]})
+        previous = lat, lon
+    return profile, locations
+
+
+def run_job(backend, _device, request):
     job = json.loads(request.read_bytes(), object_pairs_hook=unique)
+    locations = {}
+    if backend == "geodesic-coastal-wave":
+        job["depthProfile"], locations = geographic_stations(job["depthProfile"])
     profile, wave = parse_case(job)
     summary = {"schema": "panai.coastal-wave.v1", "transectId": job["transectId"],
                "model": "linear-parallel-contours-depth-limited"}
+    if locations:
+        summary.update(referenceFrame="wgs84", offshoreStation=locations[profile[0][0]],
+                       terminalStation=locations[profile[-1][0]], transectLengthM=profile[-1][0])
     table, report = "coastal-wave.csv", "coastal-wave-summary.json"
     files = [request.name, table, report]
     with Path(table).open("x", newline="", encoding="utf-8") as stream:
         if "tide" in job:
             samples, writer = [], None
             for clock, rows, response in tide_series(job, profile, wave):
+                if locations:
+                    for row in rows:
+                        row.update(locations[row["distanceM"]])
                 if writer is None:
                     writer = csv.DictWriter(stream, fieldnames=[*clock, *rows[0]])
                     writer.writeheader()
@@ -160,6 +188,9 @@ def run_job(_backend, _device, request):
             files.append(tide_report)
         else:
             rows = propagate(profile, *wave)
+            if locations:
+                for row in rows:
+                    row.update(locations[row["distanceM"]])
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
             writer.writeheader()
             writer.writerows(rows)

@@ -398,7 +398,8 @@ function renderStudies(jobs) {
       binding => binding?.adapter === 'textile-batch-to-finishing');
     if (textile.length && node.resultArtifact) renderTextileResult(panel, job, node, textile);
     const drainageTraffic = node.resultBinding?.adapter === 'stormwater-to-road-speed';
-    const outputs = drainageTraffic ? [['车辆时序 JSONL', 'traffic-state.jsonl']] : engineeringFiles[node.solver];
+    const resultKind = node.solver === 'geodesic-coastal-wave' ? 'coastal-wave' : node.solver;
+    const outputs = drainageTraffic ? [['车辆时序 JSONL', 'traffic-state.jsonl']] : engineeringFiles[resultKind];
     if (Array.isArray(outputs) && node.state === 'succeeded' && node.resultArtifact) {
       const section = document.createElement('article');
       section.className = 'job';

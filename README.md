@@ -400,6 +400,8 @@ Linux 构建时通过 `PANAI_FSVOLLIB_INCLUDE_DIR` 和 `PANAI_FSVOLLIB_LIBRARY` 
 
 [潮位、近岸波浪与泊位作业](physical-ai/coastal-wave-berth-example.json) 将 `port-tide` 的 `waterLevels` 和 `coastal-wave` 的 `tidalWave` 一起传入泊位作业的 `resultsFrom`。波况阈值针对断面最靠岸固定站的规则波高；相邻两个采样点均覆盖该站且均在阈值以内时，此段才进入候选窗口。作业取波况窗和吃水窗的交集，并要求整个操纵时段都能容纳，排队取得泊位后仍须满足这一条件。报告保留联合等待时间与每次准入的采样波高。该离散采样规则用于模拟作业排程，采样之间的实际波高峰值仍未知。
 
+在 WGS84 世界中选择 `geodesic-coastal-wave`，断面各站给出 `latitudeDeg`、`longitudeDeg` 和相对海图基准的 `depthM`。GeographicLib 累加相邻站点的椭球距离，沿线传播仍采用平行等深线的近岸规则波模型。输出 CSV 携带站点经纬度。[船舶航程与港口潮浪工况](physical-ai/marine-coastal-berth-example.json) 让航程、潮位、地理断面及泊位使用同一世界版本，以实际模拟到港时刻、吃水和潮浪窗口共同决定工序开始时间。设置 `PANAI_GEODESIC_COASTAL_WAVE_PYTHON` 为含 GeographicLib 的 Python 解释器，可与航程求解器共用环境。
+
 ### 民用卫星轨道与地面可见窗口
 
 将 `PANAI_SATELLITE_ORBIT_PYTHON` 指向含 SGP4 与 Skyfield 的 Python 环境，在 WGS84 世界中登记 `satellite` 或 `spacecraft`。选择「SGP4 民用卫星轨道与地面可见窗口」，绑定卫星，再载入 [Vallado 公开基准工况](physical-ai/orbit-example.json)。在 `elements` 中填入 `tle` 两行元素，或在 `omm` 中填入 CelesTrak 风格的 OMM 字段对象。传播采用 WGS72 引力常量。起点以元素历元的相对秒指定，可计算最多 24 小时的单次窗口，起止均限制在历元前后七天内。 [Vallado 基准](https://celestrak.org/publications/AIAA/2006-6753/) · [OMM 字段](https://celestrak.org/NORAD/documentation/gp-data-formats.php)
