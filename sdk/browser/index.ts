@@ -38,6 +38,13 @@ export interface CoastalWaveTideTransfer {
   readonly parameters: { readonly facilityId: string }
 }
 
+export interface CoastalWaveBerthTransfer {
+  readonly node: string
+  readonly port: 'tidalWave'
+  readonly adapter: 'coastal-wave-to-berth'
+  readonly parameters: { readonly transectId: string; readonly stationId: string; readonly maximumRegularWaveHeightM: number }
+}
+
 export interface SatelliteSolarIllumination {
   readonly ephemerisSha256: string
   readonly stepSeconds?: number
@@ -313,7 +320,7 @@ export type ResultTransfer = HarvestResultTransfer | TankResumeResultTransfer | 
   SurfacePumpGridTransfer | StormwaterPumpGridTransfer | FoodThermalGridSupplyTransfer | FoodThermalColdStorageTransfer |
   ColdCargoStorageTransfer | ColdLoadBatteryTransfer | BatteryColdStorageTransfer | RouteColdStorageTransfer |
   RoadWeatherColdStorageTransfer | WeatherSolarTransfer | SolarGridTransfer | WeatherWindTransfer | WindGridTransfer |
-  HydraulicGridSupplyTransfer | ChlorideIrrigationTransfer | SoilRechargeTransfer | TideBerthTransfer | CoastalWaveTideTransfer |
+  HydraulicGridSupplyTransfer | ChlorideIrrigationTransfer | SoilRechargeTransfer | TideBerthTransfer | CoastalWaveTideTransfer | CoastalWaveBerthTransfer |
   ShoreStationTransfer | ShoreGridSupplyTransfer | QuayCraneStationTransfer | QuayCraneGridTransfer | CraneCargoYardTransfer |
   RailLoadingTransfer | RailFreightDeliveryTransfer | RailGridSupplyTransfer | RailFleetGridSupplyTransfer | CrowdRailDwellTransfer
 

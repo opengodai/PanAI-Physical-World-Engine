@@ -475,6 +475,10 @@ def validate_json_binding(node, upstream, port, binding, target):
     if binding["adapter"] == "tide-to-berth" and (
             node.get("assetId") != config[0] or upstream.get("assetId") != config[0]):
         raise ValueError("Tide and berth must bind the same port asset")
+    if binding["adapter"] == "coastal-wave-to-berth" and (
+            "resultsFrom" not in node or upstream.get("assetId") != config[1] or
+            upstream.get("solver") != "coastal-wave" or node.get("assetId") != config[0]):
+        raise ValueError("Wave admission must bind the port and its coastal transect together with tide")
     if schema == "panai.flight-airport-arrival.v1" and (
             node.get("assetId") != config[0] or not upstream.get("assetId")):
         raise ValueError("Airport handoff requires bound aircraft and airport assets")
@@ -920,6 +924,17 @@ def multiple_result_plan(node, nodes, target):
         plan.append((binding, source, port, field))
     if len(road_sources) > 1:
         raise ValueError("Charging transfers must share the same native SUMO road clock")
+    if "portWaves" in used:
+        roles = {field: (binding, source) for binding, source, _, field in plan}
+        if "portTide" not in roles:
+            raise ValueError("Wave admission requires a tide binding in the same berth plan")
+        wave_binding, wave = roles["portWaves"]
+        tide_binding, tide = roles["portTide"]
+        origin = wave.get("resultFrom", {})
+        if (origin.get("node") != tide["id"] or origin.get("adapter") != "tide-to-coastal-wave" or
+                origin.get("port") != "waterLevels" or
+                wave_binding["parameters"]["stationId"] != tide_binding["parameters"]["stationId"]):
+            raise ValueError("Both berth constraints must use the same tide source and berth station")
     flight_bindings = [binding for binding, _, _, _ in plan if binding["adapter"] == "flight-arrival-to-airport"]
     if flight_bindings and len(flight_bindings) != len(plan):
         raise ValueError("An airport arrival queue accepts only flight arrival bindings")
@@ -1027,6 +1042,12 @@ def merge_result_bindings(work, node, nodes, args):
         evidence.append({**reference, "port": binding["port"], "adapter": binding["adapter"],
                          "schema": port["schema"], "inputField": field, "transfer": receipt})
     by_field = {item["inputField"]: item for item in evidence}
+    if "portWaves" in by_field:
+        wave = nodes[by_field["portWaves"]["fromNode"]]
+        tide = by_field["portTide"]
+        upstream = wave.get("resultBinding", {})
+        if upstream.get("fromNode") != tide["fromNode"] or upstream.get("sha256") != tide["sha256"]:
+            raise ValueError("The coastal wave result used different tide evidence")
     if ("weather" in by_field and {"irrigation", "irrigationAvailability"}.intersection(by_field)
             and by_field["weather"]["transfer"].get("dayBoundary") != "UTC"):
         raise ValueError("Combined weather and tank delivery require UTC weather days")

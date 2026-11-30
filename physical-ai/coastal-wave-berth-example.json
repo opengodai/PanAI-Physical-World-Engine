@@ -1,0 +1,93 @@
+{
+  "world": {
+    "schemaVersion": 1,
+    "referenceFrame": {
+      "type": "local-cartesian",
+      "origin": "harbor-a"
+    },
+    "assets": [
+      {
+        "id": "harbor-a",
+        "kind": "port",
+        "label": "港口潮位"
+      },
+      {
+        "id": "coast-a",
+        "kind": "coastal-transect",
+        "label": "近岸断面"
+      }
+    ],
+    "observations": []
+  },
+  "workflow": {
+    "name": "港口潮位、近岸波浪与泊位作业",
+    "nodes": [
+      {
+        "id": "tide",
+        "solver": "port-tide",
+        "assetId": "harbor-a",
+        "args": [
+          "--port-tide-json",
+          "{\"schemaVersion\":1,\"facilityId\":\"harbor-a\",\"datum\":\"chart-a\",\"startAt\":\"2026-01-01T00:00:00Z\",\"horizonSeconds\":43200,\"sampleSeconds\":1800,\"meanLevelM\":0.5,\"constituents\":[{\"id\":\"M2\",\"amplitudeM\":0.8,\"periodSeconds\":44714,\"phaseAtStartDeg\":180}]}"
+        ]
+      },
+      {
+        "id": "waves",
+        "solver": "coastal-wave",
+        "assetId": "coast-a",
+        "dependsOn": [
+          "tide"
+        ],
+        "args": [
+          "--coastal-wave-json",
+          "{\"schemaVersion\":1,\"transectId\":\"coast-a\",\"datum\":\"chart-a\",\"startAt\":\"2026-01-01T00:00:00Z\",\"offshoreWave\":{\"periodSeconds\":8,\"heightM\":1.8,\"angleFromShoreNormalDeg\":30},\"depthProfile\":[{\"distanceM\":0,\"depthM\":45},{\"distanceM\":400,\"depthM\":20},{\"distanceM\":800,\"depthM\":8},{\"distanceM\":1000,\"depthM\":3},{\"distanceM\":1100,\"depthM\":1.5},{\"distanceM\":1150,\"depthM\":1}]}"
+        ],
+        "resultFrom": {
+          "node": "tide",
+          "port": "waterLevels",
+          "adapter": "tide-to-coastal-wave",
+          "parameters": {
+            "facilityId": "harbor-a"
+          }
+        }
+      },
+      {
+        "id": "berth",
+        "solver": "operations",
+        "assetId": "harbor-a",
+        "dependsOn": [
+          "tide",
+          "waves"
+        ],
+        "args": [
+          "--operations-json",
+          "{\"schemaVersion\":1,\"facilityId\":\"harbor-a\",\"startAt\":\"2026-01-01T00:00:00Z\",\"horizonSeconds\":43200,\"stations\":[{\"id\":\"berth-a\",\"capacity\":1}],\"jobs\":[{\"id\":\"arrival-a\",\"arriveSeconds\":0,\"draftM\":4.8,\"operations\":[{\"station\":\"berth-a\",\"durationSeconds\":3600}]},{\"id\":\"arrival-b\",\"arriveSeconds\":600,\"draftM\":4.9,\"operations\":[{\"station\":\"berth-a\",\"durationSeconds\":3600}]}],\"publishStation\":\"berth-a\"}"
+        ],
+        "resultsFrom": [
+          {
+            "node": "tide",
+            "port": "waterLevels",
+            "adapter": "tide-to-berth",
+            "parameters": {
+              "datum": "chart-a",
+              "stationId": "berth-a",
+              "chartedDepthM": 5.2,
+              "underKeelClearanceM": 0.4,
+              "maneuverSeconds": 900
+            }
+          },
+          {
+            "node": "waves",
+            "port": "tidalWave",
+            "adapter": "coastal-wave-to-berth",
+            "parameters": {
+              "transectId": "coast-a",
+              "stationId": "berth-a",
+              "maximumRegularWaveHeightM": 1.35
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

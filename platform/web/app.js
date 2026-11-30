@@ -597,7 +597,10 @@ function renderStudies(jobs) {
       }
       if (node.solver === 'operations') {
         api(root + 'result.json').then(receipt => {
-          if (receipt.sha256?.['operations-tide-admission.json']) addFile(['吃水、等潮与靠泊事件 JSON', 'operations-tide-admission.json']);
+          if (receipt.sha256?.['operations-tide-admission.json']) {
+            const joint = node.resultBindings?.some(binding => binding.adapter === 'coastal-wave-to-berth');
+            addFile([joint ? '潮位与波况联合准入 JSON' : '吃水、等潮与靠泊事件 JSON', 'operations-tide-admission.json']);
+          }
         }).catch(() => {});
       }
       if (node.solver === 'food-thermal') {

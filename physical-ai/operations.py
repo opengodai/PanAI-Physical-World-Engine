@@ -23,7 +23,7 @@ def seconds(ticks):
 
 
 class TideAdmission:
-    def __init__(self, spec, horizon, stations):
+    def __init__(self, spec, horizon, stations, wave=None):
         record(spec, ("datum", "stationId", "chartedDepthM", "underKeelClearanceM", "maneuverSeconds",
                       "samples", "maxCurvatureMPerS2"))
         self.station, self.datum = spec["stationId"], spec["datum"]
@@ -51,6 +51,33 @@ class TideAdmission:
                          for (a, first), (b, last) in zip(samples, samples[1:]) if a < horizon]
         self.horizon = horizon
         self.windows = {}
+        self.wave = wave
+        self.wave_segments = []
+        self.wave_windows = []
+        if wave is not None:
+            record(wave, ("stationId", "datum", "transectId", "maximumRegularWaveHeightM", "samples"))
+            if wave["stationId"] != self.station or wave["datum"] != self.datum:
+                raise ValueError("Tide and wave constraints require the same berth and vertical datum")
+            self.wave_limit = scalar(wave["maximumRegularWaveHeightM"], 0, 20)
+            raw_heights = wave["samples"]
+            if not isinstance(raw_heights, list) or len(raw_heights) != len(samples):
+                raise ValueError("Coastal wave samples must use the tide clock")
+            heights = []
+            for pair, (instant, _) in zip(raw_heights, samples, strict=True):
+                if not isinstance(pair, list) or len(pair) != 2 or type(pair[0]) is not int or pair[0] != instant:
+                    raise ValueError("Coastal wave samples must use the tide clock")
+                heights.append(None if pair[1] is None else scalar(pair[1], 0, 200))
+            for i in range(len(heights) - 1):
+                a, b = samples[i][0], min(samples[i + 1][0], horizon)
+                if a >= b or heights[i] is None or heights[i + 1] is None:
+                    continue
+                peak = max(heights[i], heights[i + 1])
+                if peak <= self.wave_limit:
+                    self.wave_segments.append((a, b, peak))
+                    if self.wave_windows and a == self.wave_windows[-1][1]:
+                        self.wave_windows[-1] = (self.wave_windows[-1][0], b)
+                    else:
+                        self.wave_windows.append((a, b))
 
     def build_windows(self, draft):
         required = draft + self.clearance
@@ -72,7 +99,21 @@ class TideAdmission:
                 windows[-1] = (windows[-1][0], max(windows[-1][1], end))
             else:
                 windows.append((start, end))
-        return windows
+        if self.wave is None:
+            return windows
+        combined = []
+        i = j = 0
+        while i < len(windows) and j < len(self.wave_windows):
+            depth_start, depth_end = windows[i]
+            wave_start, wave_end = self.wave_windows[j]
+            first, last = max(depth_start, wave_start), min(depth_end, wave_end)
+            if first < last:
+                combined.append((first, last))
+            if depth_end <= wave_end:
+                i += 1
+            if wave_end <= depth_end:
+                j += 1
+        return combined
 
     def next_start(self, draft, now):
         if draft not in self.windows:
@@ -95,6 +136,9 @@ class TideAdmission:
             depths.append(depth)
         return min(depths)
 
+    def maneuver_wave_height(self, start):
+        return max(peak for a, b, peak in self.wave_segments if a < start + self.maneuver and b > start)
+
 
 def garment_revision_metadata(value):
     record(value, ("garmentId", "baselineRevision", "candidateRevision", "policyId", "policySha256",
@@ -114,7 +158,7 @@ def garment_revision_metadata(value):
 def load_plan(path):
     plan = record(json.loads(path.read_bytes(), object_pairs_hook=unique_object),
                   ("schemaVersion", "horizonSeconds", "stations", "jobs"),
-                  ("facilityId", "publishStation", "startAt", "portTide"))
+                  ("facilityId", "publishStation", "startAt", "portTide", "portWaves"))
     integer(plan["schemaVersion"], 1, 1)
     facility = plan.get("facilityId")
     if facility is not None and (not isinstance(facility, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", facility)):
@@ -129,7 +173,9 @@ def load_plan(path):
     for name, station in identified(plan["stations"], 128).items():
         record(station, ("id", "capacity"))
         stations[name] = integer(station["capacity"], 1, 128)
-    tide = TideAdmission(plan["portTide"], horizon * 1000, stations) if "portTide" in plan else None
+    if "portWaves" in plan and ("portTide" not in plan or not isinstance(plan["portWaves"], dict)):
+        raise ValueError("Wave gating needs the matching port tide and a wave constraint")
+    tide = TideAdmission(plan["portTide"], horizon * 1000, stations, plan.get("portWaves")) if "portTide" in plan else None
     if tide is not None and (not facility or start is None):
         raise ValueError("Tide-gated operations require a port and UTC origin")
     jobs, drafts, wood_dry_mass, garment_revisions = {}, {}, {}, {}
@@ -216,7 +262,7 @@ def run_job(_backend, _device, request):
                         admission, deadline = tide.next_start(drafts[name], env.now)
                         if admission != env.now:
                             waiting_tide[name] = env.now
-                            event(name, "waiting-tide", station, index)
+                            event(name, "waiting-tide-wave" if tide.wave is not None else "waiting-tide", station, index)
                             wait_until = admission if admission is not None else horizon + 1
                             yield env.timeout(wait_until - env.now)
                             tide_wait[name] += env.now - waiting_tide.pop(name)
@@ -293,9 +339,15 @@ def run_job(_backend, _device, request):
         report = {"facilityId": facility, "stationId": tide.station, "datum": tide.datum,
                   "maneuverSeconds": seconds(tide.maneuver), "jobs": [
                       {"jobId": name, "draftM": drafts[name], "arrivalMs": jobs[name][0],
-                       "requiredDepthM": drafts[name] + tide.clearance, "tideWaitingMs": tide_wait[name],
+                       "requiredDepthM": drafts[name] + tide.clearance,
+                       ("tideWaitingMs" if tide.wave is None else "combinedGateWaitingMs"): tide_wait[name],
                        "admittedAtMs": gate_starts.get(name, []), "maneuverDepthLowerBoundsM": depth_bounds.get(name, [])}
                       for name in jobs if any(station == tide.station for station, _ in jobs[name][2])]}
+        if tide.wave is not None:
+            report["wave"] = {"transectId": tide.wave["transectId"], "maximumRegularWaveHeightM": tide.wave_limit,
+                              "sampleRule": "both-endpoints-wet-and-within-limit", "eligibleWindowsMs": tide.wave_windows}
+            for job_row in report["jobs"]:
+                job_row["maneuverWaveSampleMaximaM"] = [tide.maneuver_wave_height(t) for t in job_row["admittedAtMs"]]
         filename = "operations-tide-admission.json"
         Path(filename).write_text(json.dumps(report, allow_nan=False, separators=(",", ":")), encoding="utf-8")
         files.append(filename)

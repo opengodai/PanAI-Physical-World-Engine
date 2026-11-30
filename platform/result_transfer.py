@@ -727,6 +727,43 @@ def tide_to_berth(source, target, parameters):
         "startAt": source["startAt"], "datum": source["datum"], "horizonMs": source["horizonMs"]}
 
 
+def wave_berth_config(parameters, target):
+    record(parameters, ("transectId", "stationId", "maximumRegularWaveHeightM"))
+    facility = target.get("facilityId")
+    transect = parameters["transectId"]
+    if any(not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value)
+           for value in (facility, transect)):
+        raise ValueError("Wave admission requires stable port and transect IDs")
+    station = parameters["stationId"]
+    if not isinstance(target.get("stations"), list) or not any(
+            isinstance(row, dict) and row.get("id") == station for row in target["stations"]):
+        raise ValueError("Select a berth station in the receiving operations plan")
+    if "portWaves" in target:
+        raise ValueError("Wave admission requires a template without manual wave forcing")
+    limit = float(decimal(parameters["maximumRegularWaveHeightM"], 0., 20.))
+    return facility, transect, station, limit
+
+
+def coastal_wave_to_berth(source, target, parameters):
+    facility, transect, station, limit = wave_berth_config(parameters, target)
+    if (source.get("schema") != "panai.coastal-wave-tide.v1" or source.get("facilityId") != facility or
+            source.get("transectId") != transect or source.get("startAt") != target.get("startAt")):
+        raise ValueError("Wave response and berth must share the port, transect and UTC origin")
+    samples = source["samples"]
+    if not isinstance(samples, list) or not 2 <= len(samples) <= 1025:
+        raise ValueError("Expected a bounded tidal wave time series")
+    # Use the fixed landward terminal station. A truncated wet prefix has no observation there.
+    endpoint_heights = []
+    for row in samples:
+        t = integer(row["elapsedMs"], 0, 604800000)
+        height = None if row["firstExcludedDistanceM"] is not None else float(decimal(row["shorewardWaveHeightM"], 0., 200.))
+        endpoint_heights.append([t, height])
+    gate = {"stationId": station, "datum": source["datum"], "transectId": transect, "maximumRegularWaveHeightM": limit,
+            "samples": endpoint_heights}
+    return {**target, "portWaves": gate}, {"facilityId": facility, "transectId": transect, "stationId": station,
+                                          "datum": source["datum"], "maximumRegularWaveHeightM": limit}
+
+
 def cold_receiving_config(parameters, target):
     record(parameters, ("facilityId", "stationId", "doorDryAirKgS", "cargo"))
     if not isinstance(target, dict) or "receiving" in target:
@@ -4260,6 +4297,7 @@ RESULT_ADAPTERS = {"harvest-batches": (harvest_config, harvest_batches),
                    "rescue-to-operations": (arrival_config, rescue_to_operations),
                    "voyage-to-berth": (arrival_config, marine_to_berth),
                    "tide-to-berth": (tide_berth_config, tide_to_berth),
+                   "coastal-wave-to-berth": (wave_berth_config, coastal_wave_to_berth),
                    "tide-to-coastal-wave": (coastal_tide_config, tide_to_coastal_wave),
                    "rail-stop-to-operations": (rail_stop_config, rail_stop_to_operations),
                    "rail-fleet-to-operations": (rail_stop_config, rail_fleet_to_operations),
