@@ -2636,6 +2636,8 @@ class Store:
                 raise ValueError("Thermal load requires a casting temperature dependency")
             if solver == "garment-inspection" and "resultFrom" not in node:
                 raise ValueError("Garment inspection requires a garment simulation result binding")
+            if solver == "physicsnemo-groundwater" and ("resultFrom" not in node or "inputFrom" in node):
+                raise ValueError("Groundwater surrogate scoring requires a native MODFLOW result binding")
             if solver == "garment-revision" and "resultsFrom" not in node:
                 raise ValueError("Garment revisions require both inspection result bindings")
         condensate_fractions = {}
@@ -2649,6 +2651,9 @@ class Store:
             if "resultFrom" in node:
                 upstream, port = result_port(node, node_map)
                 args = node.get("args", [])
+                if node.get("solver") == "physicsnemo-groundwater":
+                    if upstream.get("solver") != "groundwater" or identifier(node.get("assetId")) != upstream.get("assetId"):
+                        raise ValueError("Groundwater surrogate and native MODFLOW must bind the same asset")
                 if port["schema"] == CASTING_CURVE_SCHEMA:
                     params = checked(node["resultFrom"]["parameters"], ("materialId",))
                     if identifier(params["materialId"]) != upstream.get("assetId"):

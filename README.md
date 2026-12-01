@@ -220,7 +220,6 @@ Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向
 
 | 上游候选 | 已核实的整合路径 |
 |---|---|
-| PhysicsNeMo 2.3 | 将代理预测绑定到具名资产和有单位的场量，并用独立原生工况核算误差。 [官方发行](https://github.com/NVIDIA/physicsnemo/releases/tag/v2.3.0) |
 | preCICE 3.5 | 将时间窗、场量映射和迭代检查点接入现有 OpenFOAM／MFEM 流固链。现用 OpenFOAM Foundation 13 需要单独适配。 [发行资产](https://github.com/precice/precice/releases/expanded_assets/v3.5.0) · [适配器兼容说明](https://precice.org/adapter-openfoam-support) |
 
 ### SOFA 四面体弹性场
@@ -806,6 +805,18 @@ Linux 构建时通过 `PANAI_FSVOLLIB_INCLUDE_DIR` 和 `PANAI_FSVOLLIB_LIBRARY` 
 ```
 
 在[矿井抽排算例](physical-ai/groundwater-pumping-example.json)中，`dewateringPower` 为每口抽排井指定排放水头、附加水头损失、泵效率和电机效率。泵耗取自 MODFLOW 原生井流量与井单元水头，外推到给定持续时间，作为单区间稳态功率发布。工作台可将 `electricalLoad` 绑定配电母线或电池，配电起点和总持续时间应与抽排窗口一致。当前计算使用井单元水头，井损可作为附加水头损失输入。 [美国能源部泵系统手册](https://www.energy.gov/sites/prod/files/2014/05/f16/pump.pdf)
+
+### PhysicsNeMo 地下水代理
+
+脚本 [train-groundwater-fno.py](scripts/train-groundwater-fno.py) 通过 PanAI 调用 MODFLOW 6 生成训练与留出工况，用 PhysicsNeMo 2.3 的 FNO 训练。调用格式为 `python scripts/train-groundwater-fno.py ENGINE OUTPUT`。输出目录包含按 SHA-256 登记的权重以及留出误差和线性基线。同一网格支持单层稳态承压流、东西两侧定水头及其余边界无流。
+
+设置 `PANAI_PHYSICSNEMO_GROUNDWATER_PYTHON` 指向 PhysicsNeMo 环境，设置 `PANAI_PHYSICSNEMO_GROUNDWATER_REGISTRY` 指向生成的 `registry.json`。将 `groundwater` 的 `headReference` 端口绑定到同一世界资产上的 `physicsnemo-groundwater` 节点。预测输入为导水率和边界条件，MODFLOW 原生水头用于评估。工作台归档水头场、米制误差、原生来源和模型摘要，并拒绝训练集内的评估工况或超过给定 RMSE 的结果。 [PhysicsNeMo FNO](https://docs.nvidia.com/physicsnemo/latest/physicsnemo/examples/cfd/darcy_fno/README.html)
+
+```json
+{"node":"native-flow","port":"headReference","adapter":"groundwater-head-to-physicsnemo","parameters":{}}
+```
+
+下游 `--groundwater-fno-json` 模板包含 `schemaVersion`、`domainId`、`modelId` 和 `maximumRmseM`。
 
 ### KiCad 与 ngspice 电路瞬态
 

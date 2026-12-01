@@ -55,8 +55,8 @@ def runtime(backend):
         probe_args = ["-c", PROBE, *modules]
         failure = f"Required modules ({', '.join(modules)}) are unavailable in the {key} environment"
     try:
-        check = subprocess.run([candidate, "-I", "-B", *probe_args],
-                               capture_output=True, timeout=8, check=False)
+        check = subprocess.run([candidate, "-I", "-B", *probe_args], capture_output=True,
+                               timeout=spec.get("probeTimeoutSeconds", 8), check=False)
     except (OSError, subprocess.TimeoutExpired):
         return None, f"{key} interpreter check failed"
     if check.returncode != 0:

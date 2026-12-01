@@ -611,6 +611,17 @@ def run_job(backend, device, request):
         summary["geologyId"] = job["geology"]["geologyId"]
     files = [request.name, "groundwater-summary.json", "groundwater-field.csv", "groundwater-budget.csv",
              "groundwater.hds", "groundwater.cbc", "groundwater-native.log"]
+    if (shape[0] == 1 and 8 <= shape[1] <= 24 and 8 <= shape[2] <= 24
+            and set(job["fixedHeads"]) == {"west", "east"}
+            and not wells and transport is None and "geology" not in job
+            and job["fixedHeads"]["west"] > job["fixedHeads"]["east"]):
+        reference = {"schema": "panai.groundwater-head-reference.v1", "domainId": domain,
+                     "solverVersion": version, "grid": job["grid"], "fixedHeads": job["fixedHeads"],
+                     "conductivityMS": [axis[0].tolist() for axis in coefficients[:2]],
+                     "headM": heads[0].tolist()}
+        filename = "groundwater-head-reference.json"
+        Path(filename).write_text(json.dumps(reference, allow_nan=False, separators=(",", ":")), encoding="utf-8")
+        files.append(filename)
     if pumps is not None:
         summary["dewateringPower"] = pumping_result(domain, pumps, heads, budget, density)
         files.append("groundwater-electrical-load.json")

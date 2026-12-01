@@ -2553,6 +2553,19 @@ def geology_grid_to_groundwater(source, target, parameters):
                                         "layerIds": layers, "grid": grid}
 
 
+def groundwater_head_config(parameters, target):
+    record(parameters, ())
+    return record(target, ("schemaVersion", "domainId", "modelId", "maximumRmseM"))
+
+
+def groundwater_head_to_physicsnemo(source, target, parameters):
+    groundwater_head_config(parameters, target)
+    record(source, ("schema", "domainId", "solverVersion", "grid", "fixedHeads", "conductivityMS", "headM"))
+    if source["schema"] != "panai.groundwater-head-reference.v1" or source["domainId"] != target["domainId"]:
+        raise ValueError("The native reference and predicted field must belong to the same groundwater domain")
+    return {**target, "reference": source}, {"domainId": source["domainId"], "solverVersion": source["solverVersion"]}
+
+
 def exchanger_stream_config(side, parameters, target):
     record(parameters, ("outlet",))
     if parameters["outlet"] not in ("hot", "cold") or not isinstance(target, dict) or side in target:
@@ -4534,6 +4547,7 @@ RESULT_ADAPTERS = {"harvest-batches": (harvest_config, harvest_batches),
                    "site-weather-to-mushroom-room": (mushroom_weather_config, site_weather_to_mushroom_room),
                    "mushroom-condensate-to-tank": (mushroom_condensate_config, mushroom_condensate_to_tank),
                    "geology-grid-to-groundwater": (geology_grid_config, geology_grid_to_groundwater),
+                   "groundwater-head-to-physicsnemo": (groundwater_head_config, groundwater_head_to_physicsnemo),
                    "thresholds-to-logic": (digital_threshold_config, digital_threshold_transfer),
                    "textile-batch-to-finishing": (textile_finishing_config, textile_batch_to_finishing),
                    "garment-to-inspection": (garment_inspection_config, garment_to_inspection),

@@ -50,6 +50,7 @@ configure_file(food_thermal.py physical_ai_food_thermal.py COPYONLY)
 configure_file(milling_energy.py physical_ai_milling_energy.py COPYONLY)
 configure_file(mineral_processing.py physical_ai_mineral_processing.py COPYONLY)
 configure_file(groundwater.py physical_ai_groundwater.py COPYONLY)
+configure_file(groundwater_fno.py physical_ai_groundwater_fno.py COPYONLY)
 configure_file(borehole_geology.py physical_ai_borehole_geology.py COPYONLY)
 configure_file(circuit.py physical_ai_circuit.py COPYONLY)
 configure_file(board_thermal.py physical_ai_board_thermal.py COPYONLY)
@@ -145,6 +146,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_milling_energy.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_mineral_processing.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_groundwater.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_groundwater_fno.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_borehole_geology.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_circuit.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_board_thermal.py"
