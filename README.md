@@ -189,6 +189,8 @@ const firstFiveMinutes = await client.assetStateSeries(job.id, 'tank-a', {
 
 Linux 启用 MFEM 4.10 后，`advanced-cae` 提供有限变形、J2 塑性、单侧接触与摩擦、结构动力、疲劳、相场断裂和双向热弹耦合。指定 OpenFOAM Foundation 13 的 `PANAI_OPENFOAM_BIN` 可启用 `fluid-structure` 双向移动网格流固联算。完整铸造构建另有 `casting-optimize`，逐个评估分支浇道候选。工作台和 SDK 可按求解器名称提交作业。[工况格式、单位和运行示例](cae/advanced/README.md) · [数值验收记录](verification/advanced-cae.md)
 
+同一 `fluid-structure` 工况可通过 `couplingMethod: "precice"` 使用 preCICE 3.5 交换界面力和位移，归档窗口收敛、回滚与原生检查点。 [流固工况和运行环境](cae/advanced/README.md#双向流固耦合)
+
 ### 物理 AI 后端
 
 Linux 默认构建 `physical-ai` 入口。工作台根据启动进程的运行环境探测可用后端。可在同一项目中提交仿真、训练或推理参考任务，并通过项目产物浏览器读取轨迹、检查点或生成图像。SHA-256 和运行指标随 `result.json` 保存。
@@ -217,10 +219,6 @@ Linux 默认构建 `physical-ai` 入口。工作台根据启动进程的运行�
 Cosmos 3 可在同一世界版本中接收 Newton、Genesis、Drake 或 Chrono 的末态。下游节点使用 `--cosmos-json` 和 `{"schemaVersion":1,"prompt":"以参考画面为起点生成短视频","numFrames":9}`，并通过 `resultFrom: { "node": "rigid", "port": "finalWorldState", "adapter": "world-state-to-cosmos3", "parameters": {} }` 绑定。PanAI 从原生末态的尺寸和姿态生成 `condition.png`，作为 Cosmos 3 图生视频首帧条件。作业归档条件帧、生成视频及原生末态来源摘要。物理状态查询仍读取原生求解作业。 [Diffusers Cosmos 3](https://huggingface.co/docs/diffusers/main/api/pipelines/cosmos3)
 
 Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向该环境的解释器，通过 `--scene-json` 提交现有刚体场景，可使用同一资产查询、续算接口和末态端口。任务从 Conda 包记录读取运行时版本。 [Project Chrono 发行包](https://anaconda.org/projectchrono/pychrono)
-
-| 上游候选 | 已核实的整合路径 |
-|---|---|
-| preCICE 3.5 | 将时间窗、场量映射和迭代检查点接入现有 OpenFOAM／MFEM 流固链。现用 OpenFOAM Foundation 13 需要单独适配。 [发行资产](https://github.com/precice/precice/releases/expanded_assets/v3.5.0) · [适配器兼容说明](https://precice.org/adapter-openfoam-support) |
 
 ### SOFA 四面体弹性场
 

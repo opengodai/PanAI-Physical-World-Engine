@@ -1,9 +1,10 @@
 """A pressure-driven fluid column and a deformable, inertia-carrying end wall."""
+import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
 from check import block,mesh,near
@@ -22,7 +23,7 @@ def gmsh(path, axial_cells=4):
     return names
 
 
-def run(engine,root):
+def run(engine,root,method):
     names=gmsh(root/"fluid.msh"); mesh(root/"solid.mesh",block(1,1,1))
     patches={name:{"type":"slip"} for name in names}
     patches.update(inlet={"type":"pressure","pressurePa":100.},wallFSI={"type":"coupled"})
@@ -30,6 +31,8 @@ def run(engine,root):
         "1":{"youngPa":1000,"poisson":0,"density":100}},supports=[[2,"xyz"]],solidBoundary=1,
         boundaries=patches,fluidDensity=50,kinematicViscosity=1e-6,dt=.01,steps=1,
         relativeTolerance=1e-6,displacementToleranceM=1e-11)
+    if method=="precice":
+        plan["couplingMethod"]=method
     def execute(name,expected=0):
         case=root/(name+".json"); case.write_text(json.dumps(plan))
         dest=root/name
@@ -38,7 +41,14 @@ def run(engine,root):
         if expected:
             assert not dest.exists()
             return None
-        assert json.loads(p.stdout)==json.loads((dest/"result.json").read_bytes())
+        receipt=json.loads((dest/"result.json").read_bytes())
+        assert json.loads(p.stdout)==receipt
+        if method=="precice":
+            assert receipt["couplingMethod"]=="precice" and receipt["preciceVersion"].startswith("3.5.")
+            assert all("preCICE" in (dest/"precice"/(part+".log")).read_text()
+                       for part in ("Fluid","Solid"))
+        for path,sha in receipt["restartFiles"].items():
+            assert hashlib.sha256((dest/path).read_bytes()).hexdigest()==sha
         return json.loads((dest/"coupling.json").read_bytes())
     one=execute("first")[0]
     # On the first Euler/Newmark step: p_wall = p_in - rho_fluid*L*du/dt²,
@@ -51,9 +61,21 @@ def run(engine,root):
     two=execute("both")
     plan.update(steps=1,restart="first")
     restart=execute("restart")[0]
-    near(two[1]["displacementM"],restart["displacementM"],1e-8)
-    near(two[1]["meanPressurePa"],restart["meanPressurePa"],1e-8)
+    tolerance=5e-5 if method=="precice" else 1e-8
+    near(two[1]["displacementM"],restart["displacementM"],tolerance)
+    near(two[1]["meanPressurePa"],restart["meanPressurePa"],tolerance)
     del plan["restart"]
+    if method=="precice":
+        assert [record["timeS"] for record in two]==[.01,.02]
+        assert all(record["rollbackCount"]==record["iterations"]-1>0 for record in two)
+        assert all(record["workErrorJ"]<1e-12 and record["forceErrorN"]<1e-10 for record in two)
+        baseline=(root/"first"/"result.json").read_bytes()
+        plan["maxIterations"]=2
+        # Start from the original model with two iterations, without accepting a window.
+        execute("unconverged",65)
+        assert (root/"first"/"result.json").read_bytes()==baseline
+        print(json.dumps(dict(windows=two,restarted=restart)))
+        return
     gmsh(root/"fluid.msh",16)
     fine=execute("refined")[0]
     assert abs(fine["displacementM"]-expected_u)<.35*abs(one["displacementM"]-expected_u)
@@ -65,8 +87,15 @@ def run(engine,root):
 
 
 if __name__=="__main__":
-    if len(sys.argv)==3: # Keep a user-specified benchmark workspace for diagnosis.
-        root=Path(sys.argv[2]); root.mkdir(); run(Path(sys.argv[1]).resolve(),root)
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("engine",type=lambda value: Path(value).resolve())
+    parser.add_argument("output",nargs="?",type=Path)
+    parser.add_argument("--precice",action="store_true")
+    args=parser.parse_args()
+    method="precice" if args.precice else "aitken"
+    if args.output: # Keep a user-specified benchmark workspace for diagnosis.
+        args.output.mkdir()
+        run(args.engine,args.output,method)
     else:
         with tempfile.TemporaryDirectory(prefix="panai-fsi-check-") as folder:
-            run(Path(sys.argv[1]).resolve(),Path(folder))
+            run(args.engine,Path(folder),method)

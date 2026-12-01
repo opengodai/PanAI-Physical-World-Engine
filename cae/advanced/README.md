@@ -85,7 +85,11 @@ build/panai-physical-world-engine advanced-cae thermal-load structure.case stres
 
 工况的 `schema` 为 `panai.fsi.si.v1`。指定米制 ASCII Gmsh 2.2 `fluidMesh`、米制 `solidMesh`、`materials`、`supports`、`solidBoundary`、`boundaries`、`fluidDensity`、`kinematicViscosity`、`dt` 和 `steps`。固体材料按体编号记录 `youngPa`、`poisson`、`density`，支承如 `[[2,"xyz"]]`。流体面组逐个设置 `coupled`、`wall`、`slip`、`velocity` 或 `pressure`，后两者分别带 `velocity` 向量或 `pressurePa`。当前支持一个耦合面组和至少一个压力参考边界。可调 `relativeTolerance`、`displacementToleranceM`、`forceToleranceN`、`mappingToleranceM`、`maxIterations` 和 `relaxation`。
 
+`couplingMethod` 默认为 `aitken`。设为 `precice` 时，`PANAI_PRECICE_LIBRARY` 指向带 C 绑定的 preCICE 3.5 共享库绝对路径，其依赖须可被动态加载。PanAI 先用现有虚功一致映射把 OpenFOAM 面载荷转成固体节点力，preCICE 在相同的固体界面采样点交换节点力和位移，使用本机回环套接字和并行隐式耦合。每次迭代从上个接受步重建两个原生试算。窗口被接受后，PanAI 再核对位移、载荷残差和网格质量。配置与两个参与者日志随结果归档，回执记录 preCICE 版本和每步回滚次数。 [preCICE 3.5](https://github.com/precice/precice/releases/tag/v3.5.0)
+
 `fluid/` 保存接受步的移动网格、速度、压力和壁面剪力，`solid/` 保存结构场，`coupling.json` 给出每步迭代、连续性残差、载荷差和界面虚功误差。`restart` 指向已完成结果目录时，`steps` 表示追加步数。重启会核对材料、工况、网格摘要及接受步场文件的 SHA-256。[可运行的流固工况与独立对照值](check_fsi.py)
+
+preCICE 模式从接受的原生检查点和界面载荷启动新的耦合会话。开启 `PANAI_TEST_FSI_PRECICE=ON` 可将双窗口、续算和失败原子性检查加入 CTest。
 
 ## 分支浇道优化与工作流
 

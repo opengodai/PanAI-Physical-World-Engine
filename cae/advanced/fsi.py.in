@@ -1,6 +1,7 @@
 #!@Python3_EXECUTABLE@
 """Two-way, implicitly iterated OpenFOAM ALE fluid / MFEM Newmark solid."""
 import argparse
+from contextlib import ExitStack
 import ctypes
 import hashlib
 import json
@@ -16,6 +17,7 @@ import tempfile
 import panai_fsi_foam as foam
 from panai_fsi_foam import ZERO, add, dot, require, scale
 from panai_fsi_mapping import forces, interpolate, make_map, surface
+import panai_fsi_precice as precice
 from panai_foam_runtime import runtime
 
 
@@ -38,8 +40,12 @@ def configuration(path):
     p=json.loads(path.read_bytes())
     fields(p,("schema","fluidMesh","solidMesh","materials","supports","solidBoundary","boundaries",
               "fluidDensity","kinematicViscosity","dt","steps"),
-           ("relativeTolerance","displacementToleranceM","forceToleranceN","mappingToleranceM","maxIterations","relaxation","restart"))
+           ("relativeTolerance","displacementToleranceM","forceToleranceN","mappingToleranceM","maxIterations","relaxation",
+            "restart","couplingMethod"))
     require(p["schema"]=="panai.fsi.si.v1","Unknown FSI schema")
+    method=p.pop("couplingMethod","aitken")
+    require(method in ("aitken","precice"),"Expected couplingMethod aitken or precice")
+    if method=="precice": p["couplingMethod"]=method
     for key in ("fluidMesh","solidMesh"):
         p[key]=(path.parent/p[key]).resolve(strict=True)
         require(p[key].is_file(),"Missing input mesh")
@@ -129,8 +135,10 @@ def maximum(vectors):
     return max((math.sqrt(dot(v,v)) for v in vectors),default=0.)
 
 
-def solve(p,case,bin_dir,env):
+def solve(p,case,bin_dir,env,resources):
     p=dict(p)
+    path=precice.library() if p.get("couplingMethod")=="precice" else None
+    release=precice.version(path) if path else None
     inputs=case/"inputs"; inputs.mkdir()
     for key in ("solidMesh","fluidMesh"):
         origin=p[key]; snapshot=inputs/(key+origin.suffix)
@@ -159,6 +167,7 @@ def solve(p,case,bin_dir,env):
     foam.enable_motion(fluid); foam.motion(fluid/"0/pointMotionU",boundary,{})
     checksum={key:digest(p[key]) for key in ("fluidMesh","solidMesh")}
     model={k:v for k,v in p.items() if k not in ("fluidMesh","solidMesh","steps","restart")}
+    if release: model["preciceVersion"]=release
     signature=hashlib.sha256(json.dumps([checksum,model],sort_keys=True).encode()).hexdigest()
     dt=p["dt"]; initial_step=0
     prev_solid=None; prev_fluid=fluid/"0"
@@ -182,12 +191,21 @@ def solve(p,case,bin_dir,env):
         prev_f={int(k):v for k,v in json.loads((old/"interface-load.json").read_bytes()).items()}
         shutil.copytree(prev_fluid,fluid/prev_fluid.name)
         prev_fluid=fluid/prev_fluid.name
+    interface=sorted({node for face in tri for node in face})
+    coupling=None
+    if path:
+        coupling=resources.enter_context(precice.Coupling(case/"precice",p,path,[nodes[i] for i in interface],
+            [prev_f.get(i,ZERO) for i in interface],[prev_u[i] for i in interface]))
     iterations=0
     for step in range(initial_step+1,initial_step+p["steps"]+1):
         guess={i:ZERO for i in sub}; last_r=None; last_f=None; omega=p["relaxation"]
         accepted=False
         for iteration in range(1,p["maxIterations"]+1):
             iterations+=1
+            if coupling:
+                movement, applied=coupling.read(iteration==1)
+                guess=interpolate(mapping,{i:add(x,prev_u[i],-1) for i,x in zip(interface,movement,strict=True)})
+                applied=dict(zip(interface,applied,strict=True))
             with tempfile.TemporaryDirectory(dir=case,prefix="iterate-") as directory:
                 work=Path(directory); fcase=work/"fluid"; fcase.mkdir()
                 for src in (fluid/"constant",fluid/"system",prev_fluid):
@@ -214,8 +232,9 @@ def solve(p,case,bin_dir,env):
                 pressure=foam.patch_field(final/"p",patch,"scalar",nf)
                 shear=foam.patch_field(final/"wallShearStress",patch,"vector",nf)
                 loads,_=forces(boundary.faces[patch],points,pressure,shear,p["fluidDensity"],mapping,prev_u)
+                if not coupling: applied=loads
                 nodal_file(work/"previous.forces",prev_f)
-                nodal_file(work/"increment.forces",{n:add(f,prev_f.get(n,ZERO),-1) for n,f in loads.items()})
+                nodal_file(work/"increment.forces",{n:add(f,prev_f.get(n,ZERO),-1) for n,f in applied.items()})
                 text=base+"constant-nodal-load previous.forces\nnodal-load increment.forces\n"+f"step 0 0\nstep {dt} 1\n"
                 if prev_solid: text+=f'initial-state "{prev_solid}"\n'
                 (work/"step.case").write_text(text)
@@ -225,9 +244,19 @@ def solve(p,case,bin_dir,env):
                 target=interpolate(mapping,increment)
                 r={i:add(target[i],guess[i],-1) for i in sub}
                 err_u=maximum(r.values())
-                err_f=maximum(add(f,last_f[n],-1) for n,f in loads.items()) if last_f is not None else None
-                if (last_f is not None and err_u<=p["displacementToleranceM"]+p["relativeTolerance"]*maximum(target.values())
-                        and err_f<=p["forceToleranceN"]+p["relativeTolerance"]*maximum(loads.values())):
+                if coupling:
+                    outgoing=[loads.get(i,ZERO) for i in interface]
+                    err_f=maximum(add(f,applied[i],-1) for i,f in zip(interface,outgoing,strict=True))
+                    completed=coupling.advance(outgoing,[new_u[i] for i in interface],step==initial_step+p["steps"])
+                else:
+                    err_f=maximum(add(f,last_f[n],-1) for n,f in loads.items()) if last_f is not None else None
+                    completed=last_f is not None
+                converged=(err_f is not None and
+                    err_u<=p["displacementToleranceM"]+p["relativeTolerance"]*maximum(target.values()) and
+                    err_f<=p["forceToleranceN"]+p["relativeTolerance"]*maximum(loads.values()))
+                if coupling and completed:
+                    require(converged,"preCICE accepted a time window outside the PanAI interface residual limits")
+                if completed and converged:
                     _,metrics=forces(boundary.faces[patch],points,pressure,shear,p["fluidDensity"],mapping,increment)
                     quality=foam.command(bin_dir/"checkMesh",["-latestTime"],fcase,env)
                     require("Mesh OK." in quality,"Converged ALE mesh failed quality checks")
@@ -236,12 +265,15 @@ def solve(p,case,bin_dir,env):
                     shutil.copy2(fcase/"checkMesh.log",work/"state/checkMesh.log")
                     prev_fluid=final.rename(fluid/final.name)
                     prev_solid=(work/"state").rename(solid/str(step))
-                    prev_u,prev_f=new_u,loads
+                    prev_u,prev_f=new_u,applied
                     records.append(dict(timeS=step*dt,iterations=iteration,kinematicErrorM=err_u,loadErrorN=err_f,
                                         displacementM=maximum(target.values()),continuity=float(continuity[-1]),
-                                        fluidLinearResidual=max(last_linear.values()),**metrics))
+                                        fluidLinearResidual=max(last_linear.values()),**metrics,
+                                        **({"rollbackCount":iteration-1} if coupling else {})))
                     accepted=True
                     break
+                if coupling:
+                    continue
                 if last_r is not None:
                     diff=[add(r[i],last_r[i],-1) for i in sub]
                     denom=sum(dot(v,v) for v in diff)
@@ -258,7 +290,8 @@ def solve(p,case,bin_dir,env):
     return dict(solver="fluid-structure",fluid="OpenFOAM 13 incompressibleFluid ALE",solid="MFEM Newmark",
                 units="SI",converged=True,steps=p["steps"],endStep=initial_step+p["steps"],
                 interfaceIterations=iterations,signature=signature,
-                restartFiles={str(f.relative_to(case)):digest(f) for f in checkpoint},**records[-1])
+                restartFiles={str(f.relative_to(case)):digest(f) for f in checkpoint},
+                **({"couplingMethod":"precice","preciceVersion":release} if coupling else {}),**records[-1])
 
 
 def main():
@@ -272,7 +305,8 @@ def main():
     require(not os.path.lexists(dest),"Result directory already exists")
     with tempfile.TemporaryDirectory(dir=dest.parent,prefix=".panai-fsi-") as tmp:
         job=Path(tmp)/"job"; job.mkdir()
-        result=solve(p,job,bin_dir,env)
+        with ExitStack() as resources:
+            result=solve(p,job,bin_dir,env,resources)
         text=json.dumps(result,allow_nan=False); (job/"result.json").write_text(text+"\n")
         libc=ctypes.CDLL(None,use_errno=True)
         if libc.renameat2(-100,os.fsencode(job),-100,os.fsencode(dest),1)!=0:
