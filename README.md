@@ -1,6 +1,54 @@
 # PanAI Physical World Engine
 
-PanAI Physical World Engine 提供独立 C++ 核心、CUDA 计算、Linux 命令行和 Web 客户端。CAD 保留精确 BRep，BIM 保留 IFC 实体和关系，OpenUSD 负责场景引用、装配和坐标变换。点云、照片和仿真各自使用上游原生库。计算结果写入新的文件或修订。
+**面向工程与物理 AI 的世界引擎。** 建立版本化世界，将原生求解器连接成工作流，按时间推进状态，比较不同工况下的决策。每次运行保留资产、输入、求解器版本与结果来源。
+
+[浏览器 SDK v0.4.0-rc.1](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.4.0-rc.1) · [稳定版 v0.3.0](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.3.0) · [构建引擎](#构建和入口) · [调用示例](#调用示例)
+
+## 世界能力展示
+
+三组 PanAI 工作流的模拟结果。
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <a href="#用原生求解器推进世界"><img src="docs/images/panai-world-advance.png" alt="Drake 重放已归档的 40 ms，并应用速度动作推进至 90 ms"></a><br>
+      <strong>推进世界状态</strong><br>
+      Drake 重放已归档的刚体轨迹，核对一致后应用新动作。
+    </td>
+    <td width="33%" valign="top">
+      <a href="physical-ai/coupled-process-example.json"><img src="docs/images/panai-coupled-world.png" alt="FMI 与 PyBaMM 联算的水箱液位，110.54 秒发生欠压"></a><br>
+      <strong>多物理联合仿真</strong><br>
+      FMI 水箱与 PyBaMM 电池从联合检查点续算，定位欠压事件。
+    </td>
+    <td width="33%" valign="top">
+      <a href="#热泵耗电与电池供电"><img src="docs/images/panai-energy-decision.png" alt="EnergyPlus 两个设计日下四种供热策略的耗电与缺口比较"></a><br>
+      <strong>用物理结果做决策</strong><br>
+      在两个 EnergyPlus 设计日中比较四种供热策略，并按约束选优。
+    </td>
+  </tr>
+</table>
+
+## 下载与安装
+
+| 交付 | 版本与入口 |
+|---|---|
+| 浏览器 SDK | [v0.4.0-rc.1 预发行](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.4.0-rc.1) · [安装包](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.4.0-rc.1/panai-physical-world-engine-sdk-0.4.0-rc.1.tgz) · [SHA-256](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.4.0-rc.1/panai-physical-world-engine-sdk-0.4.0-rc.1.tgz.sha256) |
+| 引擎、工作台与 C++ SDK | [v0.3.0 稳定版](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.3.0) · [全平台包说明](#全平台发布包) |
+
+```sh
+sha256sum -c panai-physical-world-engine-sdk-0.4.0-rc.1.tgz.sha256
+npm install ./panai-physical-world-engine-sdk-0.4.0-rc.1.tgz
+```
+
+RC 的世界工作流 API 对应标签中的服务源码。浏览器端通过 `PanAIPlatformClient` 提交作业和读回结果。 [SDK 用法](sdk/browser)
+
+## 引擎架构
+
+| 层 | 代码与职责 |
+|---|---|
+| 原生计算 | C++17 提供核心与 CLI，CUDA 加速已接入的计算路径。CAD 保留精确 BRep，BIM 保留 IFC 实体和关系，OpenUSD 处理场景引用、装配与坐标变换。 [C++ 接口](include/panai) · [原生示例](examples/cpp-sdk) |
+| 世界与工作流 | Python 管理世界版本、资产查询、原生求解器适配、调度和结果归档。 [工作流服务](platform) · [后端清单](physical-ai/backends.json) |
+| 应用接入 | TypeScript SDK 提供浏览器端接口，工作台查看运行及产物。 [浏览器 SDK](sdk/browser) |
 
 ## 构建和入口
 
