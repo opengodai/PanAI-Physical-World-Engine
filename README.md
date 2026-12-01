@@ -31,6 +31,64 @@ const result = await client.waitForJob(job.id, { timeoutMs: 3_600_000 })
 
 客户端可以按作业 ID 随时重新读取状态。等待超时或取消等待只结束当前观察，取消作业使用现有的 `cancel` 接口。
 
+### 用原生求解器推进世界
+
+`client.advanceWorld({ source, worldRevision, steps, actions }, key)` 固定已有运行的世界版本与原生模型，追加用户给出的动作。步长沿用源工况。结果通过 `client.worldAdvanceResult(job.id)` 读取新状态、归档和可继续推进的 `nextSource`。同一请求键可恢复原作业。REST 路径为 `POST /api/v1/world-advances` 和 `GET /api/v1/jobs/{jobId}/world-advance`。
+
+- `coupled-world` 读取已完成检查点或故障恢复点。动作是 `{ kind: "forcing", forcing: {...} }`，提供新窗口的各水箱边界条件。回执保留原生事件、守恒残差和下一份联合检查点。
+- Newton、Genesis World 和 Drake 读取已完成的本地米制场景，刚体 ID 须属于同一世界。动作是 `{ kind: "rigid-velocity", commands: [{ step: 0, body: "box-a", setVelocityMps: [1, 0, 0] }] }`。步号从本次推进的零步开始。原生求解器使用同一版本与设备重放此前轨迹，整段前缀逐字节回读一致后才接受新状态。累计上限仍为 600 步。 Drake 使用 `PANAI_DRAKE_PYTHON` 指向包含 `pydrake` 的 Python。 [官方发行](https://github.com/RobotLocomotion/drake/releases/tag/v1.59.0)
+
+### 查询资产在仿真第 5 分钟的状态
+
+将[合成水箱工况](physical-ai/tank-loop-example.json)作为 `--tank-json` 的输入提交到 `tank-loop` 节点，并在项目世界中将该节点绑定到 `tank-a`。作业完成后，查询运行锁定的世界版本和仿真第 300 秒的水位。
+
+```ts
+const waterLevel = await client.assetState(job.id, 'tank-a', {
+  worldRevision: job.worldRevision!,
+  quantity: 'water-level',
+  timeSeconds: 300,
+})
+```
+
+REST 入口为 `GET /api/v1/jobs/{jobId}/assets/{assetId}/state`，查询参数与 SDK 相同。命中原生时序采样点时返回水位、单位 `m`、采样秒数和来源文件的 SHA-256。覆盖内无采样点时返回 `missing`，超出覆盖时返回 `out-of-range`。多节点为同一资产提供同一种物理量时，可用 `nodeId` 指定来源。
+
+[建筑热区设计日工况](physical-ai/building-thermal-example.json)使用同一入口。查询指定 IFC 空间和设计日，返回覆盖请求时刻的整小时供暖量或制冷量。此处 `heating-energy` 查询冬季设计日的第 300 秒。
+
+```ts
+const heating = await client.assetState(buildingJob.id, 'building-a', {
+  worldRevision: buildingJob.worldRevision!,
+  quantity: 'heating-energy',
+  spaceGlobalId: '0000000000000000000001',
+  designDay: 'winter',
+  timeSeconds: 300,
+})
+```
+
+响应为 `interval`，返回 `[0, 3600)` 秒的原生小时用热量，单位 `J`，统计方式为 `sum`。查询制冷量使用 `cooling-energy`。全年工况省略 `designDay`，从该年当地标准时间 1 月 1 日零时起算，响应同时给出当地时段边界和 UTC 偏移。
+
+`client.assetStateCatalog(job.id, job.worldRevision!)` 列出该运行可查询的资产、物理量、单位、时间类型和时序覆盖。建筑的目录按 IFC 空间及设计日列出查询选择器。REST 路径为 `GET /api/v1/jobs/{jobId}/state-catalog?worldRevision=…`。
+
+```ts
+const firstFiveMinutes = await client.assetStateSeries(job.id, 'tank-a', {
+  worldRevision: job.worldRevision!,
+  quantity: 'water-level',
+  startTimeSeconds: 0,
+  endTimeSeconds: 300,
+})
+```
+
+时间窗的 REST 路径为 `GET /api/v1/jobs/{jobId}/assets/{assetId}/state/series`。时间窗左闭右开，返回窗内的原生采样点或与窗口相交的完整原生统计区间。上例的第 300 秒采样仍可通过单点接口读取。每页默认 100 条、最多 1000 条，使用 `nextStartTimeSeconds` 作为下一页起点，并保留原查询的结束时间。
+
+求解器能力返回已声明的状态数据源、输出物理端口和适配器输入契约。已登记的绑定在提交时核对物理量、单位、时间语义、时钟基准及参考系。使用 `client.validateWorkflow(projectId, nodes, { worldRevision })` 可检查指定项目的工作流并获得验证结果，验证过程不排队执行作业。当前端口契约覆盖日供水到灌溉、潮位到近岸波浪两条既有链路。
+
+世界版本可声明 `relationships` 和 `modelBindings`。关系以资产 ID 连接，设备连接可同时声明两端端口。模型绑定用模型 ID、原生实体 ID 和源文件 SHA-256 固定对象身份。建筑可声明 `ifc-space` 绑定，提交时检查热区是否属于已绑定 IFC，运行时再核对读取到的源文件摘要，作业回执保留绑定。
+
+状态查询还可读取离散事件。水箱的 `pump-switch` 返回启停布尔值和事件时刻；有效窗内没有启停时返回空序列，覆盖仍以运行起止时间为准。工作台保存有限数量的进程内时间索引，复用已解析的归档，读取时仍核对源文件摘要。
+
+世界场量探针也进入运行状态目录。穆乔科软体探针通过单点和时间窗接口提供三分量 `displacement` 与 `deformed-position`，保留探针参考坐标、仿真时刻和源网格及场文件摘要。MFEM 静态场使用 `client.assetField(jobId, assetId, { worldRevision, quantity, nodeId })` 读取已归档探针值。结果保留原生定位状态，网格外或求值失败时数值为空。静态场查询无需指定仿真时刻。
+
+`client.compareAssetState(query)` 在同一世界版本、资产、物理量和时间选择下比较两次运行。可选 `limits.minimum` 和 `limits.maximum` 按查询单位判定各方案是否满足范围。比较结果返回候选减基线、输入变化字段、各自求解器版本和输入及输出摘要。不同统计区间或单位的结果会标记为不可比较。REST 路径为 `POST /api/v1/state-comparisons`。
+
 ## 全平台发布包
 
 全量构建安装 `EngineRuntime` 和 `EngineSDK` 后，分别把当前提交 SHA 写入安装根下的 `share/panai/SOURCE-COMMIT`。从同一提交构建浏览器 SDK，并在包内 `package.json` 记录 `gitHead`。用 `scripts/package-platform.py REPO RUNTIME CPP_SDK BROWSER_TGZ OUTPUT --label VERSION` 生成全平台 Linux x86_64 程序包、两个 SDK、源码和校验清单。可用 `--casting-runtime` 携带独立铸造运行包。打包器要求全量 CLI、CUDA 铸造插件和 XR 查看器均已安装。
@@ -105,6 +163,15 @@ Linux 默认构建 `physical-ai` 入口。工作台根据启动进程的运行�
 
 环境变量取各环境 Python 的绝对路径。省略时使用当前解释器。CLI 和工作台共用后端清单中的可用设备和默认设备。Isaac Sim 的使用方需先接受 Omniverse EULA，再配置 `OMNI_KIT_ACCEPT_EULA`。Cosmos 还需设置 `PANAI_COSMOS_CHECKPOINT` 为本地 Diffusers 模型目录，并准备官方安全检查器及其授权缓存。参考训练的单次迭代用于检验任务、求解器和检查点的联通。
 
+Cosmos 3 可在同一世界版本中接收 Newton、Genesis 或 Drake 的末态。下游节点使用 `--cosmos-json` 和 `{"schemaVersion":1,"prompt":"以参考画面为起点生成短视频","numFrames":9}`，并通过 `resultFrom: { "node": "rigid", "port": "finalWorldState", "adapter": "world-state-to-cosmos3", "parameters": {} }` 绑定。PanAI 从原生末态的尺寸和姿态生成 `condition.png`，作为 Cosmos 3 图生视频首帧条件。作业归档条件帧、生成视频及原生末态来源摘要。物理状态查询仍读取原生求解作业。 [Diffusers Cosmos 3](https://huggingface.co/docs/diffusers/main/api/pipelines/cosmos3)
+
+| 上游候选 | 已核实的整合路径 |
+|---|---|
+| PhysicsNeMo 2.3 | 将代理预测绑定到具名资产和有单位的场量，并用独立原生工况核算误差。 [官方发行](https://github.com/NVIDIA/physicsnemo/releases/tag/v2.3.0) |
+| preCICE 3.5 | 将时间窗、场量映射和迭代检查点接入现有 OpenFOAM／MFEM 流固链。现用 OpenFOAM Foundation 13 需要单独适配。 [发行资产](https://github.com/precice/precice/releases/expanded_assets/v3.5.0) · [适配器兼容说明](https://precice.org/adapter-openfoam-support) |
+| Project Chrono 10 | 复用刚体场景、动作和状态端口，调用官方 Python 多体推进。Linux CPython 3.12 使用独立 Conda 运行环境。 [正式包](https://anaconda.org/projectchrono/pychrono/files/manage?channel=release&sort=time&sort_order=desc) |
+| SOFA 26.06 | 用 SofaPython3 无 GUI 推进，回传绑定到世界资产的软体位移场。Linux 官方预构建使用 Python 3.12。 [发行资产](https://github.com/sofa-framework/sofa/releases/expanded_assets/v26.06.00) · [SofaPython3](https://sofapython3.readthedocs.io/en/latest/content/UsingThePlugin.html) |
+
 ```sh
 ./panai-physical-world-engine physical-ai capabilities
 ./panai-physical-world-engine physical-ai newton --device cuda:0
@@ -130,6 +197,8 @@ Newton 和 Genesis World 也可运行自定义刚体场景。工作台节点的�
 
 在工作台选择「FMI 系统仿真」并填入作业 JSON。CLI 对应 `physical-ai fmi --fmu-json '<作业 JSON>'`。可选 `inputs` 接收覆盖整个区间的 `[{"timeSeconds":0,"values":{"voltage":0}}, ...]`，各采样点使用同一组 Real 输入信号。结果包含 `signals.csv`、输出单位、FMU 摘要及作业快照。 [FMPy 上游](https://github.com/CATIA-Systems/FMPy)
 
+FMI 网络可用 `communicationTimesSeconds` 明确指定通信边界，例如 `[0, 0.25, 0.5, 1.0]`，或沿用 `stepSeconds` 和 `steps`。变步长运行要求所有 FMU 声明支持该能力。引擎在每个边界先读取全网输出，再统一设置输入和推进，轨迹保留实际通信时间。推进失败时报告对应实例及时间窗。
+
 同一入口也接收多模型作业。连接和观察量均用 `[实例名, 变量名]` 指定。
 
 ```json
@@ -145,11 +214,104 @@ Newton 和 Genesis World 也可运行自定义刚体场景。工作台节点的�
 }
 ```
 
-联算最多加载 8 个已登记的 FMU。每个通信点先统一读取各模型输出，再更新连接输入并推进固定一步。每个 Real 输入有一个驱动源，两侧已声明的单位名须一致。反馈连接可给出 `initialValue` 作为初始化边界条件，去掉带初值的连接后，剩余初始化依赖必须可排序。运行中的反馈按通信步传递，采用显式固定步。
+联算最多加载 8 个已登记的 FMU。每个 Real 输入有一个驱动源，两侧已声明的单位名须一致。反馈连接可给出 `initialValue` 作为初始化边界条件，去掉带初值的连接后，剩余初始化依赖必须可排序。默认按指定通信时间表显式推进。
+
+`coupling: { "mode": "implicit", "absoluteTolerance": 1e-7, "relativeTolerance": 1e-6, "maxIterations": 20, "relaxation": 0.5 }` 启用隐式窗口迭代。所有参与模型须能保存和恢复状态。每次试算都从同一窗口起始状态推进，收敛后提交该窗口。容差按各变量原生单位比较，`coupling-iterations.csv` 记录归一化残差和迭代次数。
+
+可在 `balances` 中按名称声明守恒账，字段为 `unit`、`terms`、`absoluteTolerance`、`relativeTolerance`。每项 `terms` 指定 `signal: [实例名, 变量名]` 和 `sign: 1` 或 `-1`，信号应是同单位的累计量或储量。引擎检查窗口首尾差的有符号和，将结果写入 `conservation.csv`。不收敛或守恒超限时恢复该窗口起始状态并结束作业。
+
+设置 `writeCheckpoint: true` 可在已完成的 FMI 网络窗口末端归档联合检查点，要求所有模型都支持状态序列化。工作流的下一段可用 `resultFrom: { "node": "first", "port": "networkCheckpoint", "adapter": "fmi-network-resume", "parameters": {} }` 续算。续算核对 FMU 文件摘要、实例、连接和耦合配置，输出时钟从归档时刻连续推进。每段通信时间表和外部输入都按该段起点填写。联合检查点使用当前同一运行环境，传递上限为 32 KiB。
 
 在工作台为每个模型实例填入 `assetId`，即可将网络绑定到当前项目的世界版本。作业回执记录模型、资产、单位和连接初值，`signals.csv` 保存输出，`connections.csv` 保存每个时步实际传递的信号。
 
 [参考网络](physical-ai/fmi-network-example.json)复用 [Modelica Reference-FMUs v0.0.42](https://github.com/modelica/Reference-FMUs/releases/tag/v0.0.42) 的 `2.0/BouncingBall.fmu` 和 `2.0/Feedthrough.fmu`，登记为 `reference-bouncing-ball` 和 `reference-feedthrough`。在世界版本中添加 `ball-a`、`sensor-a` 和 `controller-a`。通过公开参考模型观察落球、单步传播和反馈，算例中传感器与控制器使用直通信号模型。
+
+**跨求解器联算。** `fmi-tank` 将登记的 FMI 控制器和原生水箱接入同一事务式通信时钟。每窗先读取各参与者的端口值，再用这组起点值同步推进。泵许可来自控制器在窗口起点的输出，水箱内部液位开关继续计算泵请求。控制器支持原生布尔输出，也可通过明确的带单位阈值将实数输出转换为许可。任一参与者失败、时钟不同步或水量不闭合时，恢复该窗口的起始状态。逐窗交换与收支记录在 `coupled-exchange.jsonl`，水箱水位和体积可通过统一状态查询读取。
+
+[五分钟合成工况](physical-ai/fmi-tank-example.json)使用 `reference-feedthrough` 传递水位，再由显式的 1.4 m 阈值生成许可。实际控制 FMU 可提供自己的布尔输出。将 `PANAI_FMI_TANK_PYTHON` 指向含 FMPy 的 Python，并复用 `PANAI_FMI_REGISTRY`。工作台节点使用 `--fmi-tank-json`，声明 `assetBindings: { "tank": "tank-a", "controller": "controller-a" }`。
+
+续算节点保持资产、模型和通信步长，删除 `tank.initial`，并声明 `resultFrom: { "node": "first", "port": "checkpoint", "adapter": "cross-solver-resume", "parameters": {} }`。工况只填写续算时间窗内的流量。归档的 `coupled-checkpoint.json` 同时绑定水箱与 FMU 状态、模型摘要和共同时间戳，续算时逐项核对。
+
+**声明式联算拓扑。** `coupled-world` 将参与者、连接、通信时钟和守恒规则放入工况。用[双水箱与控制器算例](physical-ai/coupled-world-example.json)启动，环境变量为 `PANAI_COUPLED_WORLD_PYTHON` 和 `PANAI_FMI_REGISTRY`，节点参数为 `--coupled-world-json`。世界中登记 `tank-a`、`tank-b` 和 `controller-a`，节点从 `participants` 自动绑定资产。
+
+`GET /api/v1/capabilities` 公布适配器的端口、支持的资产分类与守恒量。工作流预检要求每个输入有唯一驱动，核对物理量、单位、时间语义、分量类型和参考系，并检查供给序列覆盖所有通信窗口。FMU 的状态能力在加载签名模型后、推进前核对。逐窗账本保留规则 ID 和残差，统一状态 API 可按两个水箱的世界资产 ID 查询。
+
+续算段从各水箱模型移除 `initial`，更新时窗数与流量，使用 `resultFrom: { "node": "first", "port": "checkpoint", "adapter": "coupled-world-resume", "parameters": {} }`。续算保留拓扑、模型、通信步长及守恒规则，并核对所有参与者的检查点。调整接线可作为一个新方案提交，例如把算例中控制器的 `level` 输入改接到备用水箱。
+
+**水量与电能联合守恒。** [电池供水声明式算例](physical-ai/coupled-power-example.json)在同一个 `coupled-world` 图中把 `electric-tank.demand` 连到 `battery.demand`，再将 `battery.supply` 连回水箱。用含 PyBaMM 的 `PANAI_COUPLED_WORLD_PYTHON` 执行此图；仅含电池与水箱的图不需要 FMI 登记表。图中每条供电连接配一条 `interfaceBalances` 规则，以 `Wh` 审计供电、泵耗与母线损失，并核对请求量等于已供与未供的总和。
+
+每窗先试算泵的需求，声明区间电能与等效平均功率。电池在该窗试算供电；若试算欠压，废弃试算状态，从窗起点锁定断电，再按无泵供电推进水箱。回执同时记录原生试算事件时刻、实际断电时刻、未供电量和实际供水。欠压事件另由 `undervoltageEvents` 端口发布。
+
+在同一工况新增 `"eventPolicy": {"mode":"localize","toleranceSeconds":0.005,"maxIterations":24}` 可启用窗内定位。引擎从同一份窗起点快照反复试算缩短后的时段，每次重新计算真实泵负载。将成功推进的前缀与首次包含事件的试算夹到指定容差后，提交可安全推进的前缀，在该边界锁定断电，再推进剩余时段。事件回执记录 `bracketStartSeconds`、`bracketEndSeconds`、实际断电时刻及最终试算事件时刻。试算用的是各子窗口的等效负载，因此事件位置可能不同于原整窗预测。定位超预算或守恒失败时恢复整个名义窗口。
+
+电池联合续算以已接受的负载窗口重建 PyBaMM 状态，并恢复断路器锁定。事件对齐模式保存各子窗口的实际时长及耗电量，检查点仍在整数秒名义窗口边界发布。若图中包含 FMI，参与 FMU 须支持变步长。此图限 512 个名义窗口及七天，跨续算段累计。每个电池当前对应一个电气负载。
+
+**跨进程联算。** [FMI 控制器、电池和水箱算例](physical-ai/coupled-process-example.json)声明 `execution: "process-isolated"`。由 `PANAI_FMI_PYTHON` 和 `PANAI_BATTERY_PYTHON` 选择各自的本机运行环境，FMI 模型仍通过 `PANAI_FMI_REGISTRY` 登记。引擎通过有大小和时限约束的本机管道协调模型。控制器发出许可，电池提供供电，两者同时满足才给水泵供电。
+
+初始状态和每个已完成的名义窗口都会原子发布联合恢复点。求解器进程失败时作业标为失败，并通过节点的 `recoveryArtifact` 和 `recovery` 公布最近可恢复的时刻和摘要。续算在同一项目与世界版本内提交，工况填入 `resumeFrom: {"jobId":"失败作业ID","nodeId":"失败节点ID"}`，水箱省略 `initial`，外部工况只填写剩余窗口。引擎核对拓扑、运行环境、模型摘要及各参与者状态后从该边界继续。
+
+**从同一检查点分支推演。** 用 `client.submitBranchRun(request, key)` 引用已完成的 `coupled-world` 节点，或引用带联合恢复点的失败节点。每批可提交 2 到 8 个分支，统一指定未来步数和对照分支。每个分支按参与者名提供全部水箱的外部工况。引擎固定原世界版本、源检查点摘要、模型、接线、求解环境、通信步长和守恒规则。同一请求键重复提交会返回原作业。
+
+```ts
+const branchRun = await client.submitBranchRun({
+  source: { jobId: checkpointJob.id, nodeId: 'joint' },
+  worldRevision: checkpointJob.worldRevision!,
+  steps: 10,
+  baseline: 'normal',
+  branches: [
+    { id: 'normal', forcing: { 'pump-tank': [{ steps: 10, inflowM3PerHour: 0, demandM3PerHour: 30 }] } },
+    { id: 'peak', forcing: { 'pump-tank': [{ steps: 10, inflowM3PerHour: 0, demandM3PerHour: 50 }] } },
+  ],
+}, branchRequestKey)
+await client.waitForJob(branchRun.id)
+const comparison = await client.branchComparison(branchRun.id)
+```
+
+对照报告列出每个分支的实际供水、缺水、泵耗电、电池供电、未供电和本时段欠压事件，并给出与对照分支的差值和输入、结果摘要。若其中一个分支在该时段没有欠压事件，事件时刻差为 `null`。REST 路径为 `POST /api/v1/branch-runs` 和 `GET /api/v1/jobs/{jobId}/branch-comparison`。
+
+**按物理约束搜索方案。** `client.submitBranchSearch(request, key)` 从同一检查点枚举明确给定的值或等距网格。每批最多 16 个候选。请求使用分支推演的 `source`、`worldRevision`、`steps` 和一份完整的 `forcing` 模板，再增加变量、硬约束及一个最小化或最大化目标。
+
+```ts
+const search = await client.submitBranchSearch({
+  source: { jobId: checkpointJob.id, nodeId: 'joint' },
+  worldRevision: checkpointJob.worldRevision!,
+  steps: 10,
+  forcing: { 'pump-tank': [{ steps: 10, inflowM3PerHour: 0, demandM3PerHour: 30 }] },
+  variables: [{
+    id: 'supplement', participant: 'pump-tank', periodIndex: 0,
+    field: 'inflowM3PerHour', unit: 'm3/h', values: { minimum: 0, maximum: 30, step: 6 },
+  }],
+  constraints: [
+    { id: 'minimum-level', metric: 'tank-minimum-level', target: 'tank-a', unit: 'm', operator: '>=', value: 0.75 },
+    { id: 'unmet-limit', metric: 'water-unmet', target: 'tank-a', unit: 'm3', operator: '<=', value: 0.2 },
+    { id: 'power-limit', metric: 'maximum-window-power', target: 'pump-bus', unit: 'W', operator: '<=', value: 850 },
+    { id: 'inflow-budget', metric: 'water-inflow', target: 'tank-a', unit: 'm3', operator: '<=', value: 2.1 },
+  ],
+  objective: { metric: 'pump-energy', target: 'tank-a', unit: 'Wh', direction: 'minimize' },
+}, searchRequestKey)
+await client.waitForJob(search.id)
+const ranked = await client.branchSearchResults(search.id)
+```
+
+`branchSearchMetrics` 在能力接口公开指标的单位、目标类型和统计语义。最低水位计入原生泵启停点，最大供电功率采用已提交窗口的平均功率。报告为每条硬约束提供实际值、限值和有符号余量，并保留候选原始输入和结果摘要。只有全部候选完成且存在可行方案时才给出 `winnerId`。结果仅覆盖声明的离散网格。REST 路径为 `POST /api/v1/branch-searches` 和 `GET /api/v1/jobs/{jobId}/branch-search`。
+
+**观测对齐与校准。** `client.replayObservations({ jobId, worldRevision, originUtc, observations })` 接收有来源的观测，也可用 `observationIds` 引用同一世界中的原始记录。点观测匹配原生采样时刻。附带 `intervalStart` 时，`observedAt` 为区间结束，必须匹配原生累计区间的两个边界。建筑以 `spaceGlobalId` 选择 IFC 空间，设计日另填 `designDay`。米制长度和焦耳、瓦时等能量单位在同量纲内显式换算。报告保留缺测、时钟不符、单位不符以及预测减观测的残差。
+
+`client.calibrateObservations({ searchJobId, worldRevision, originUtc, observations, trainingIds, validationIds })` 从已完成的原生搜索中挑选满足物理约束的候选。训练集按 RMSE 排序，留出时段严格在训练之后，分别报告获选候选和基准的误差。原始观测、候选输入及状态产物摘要进入回执。实测数据需要可核对的原生 UTC 或当地标准时钟；无原生时钟的相对算例只允许以显式起点对齐合成数据。每次分析最多 64 条观测，内容摘要作为回执 ID。REST 路径为 `POST /api/v1/observation-replays`、`POST /api/v1/calibrations` 和 `GET /api/v1/projects/{projectId}/analysis/{receiptId}`。
+
+**不确定性传播。** `client.submitRobustForecast(request, key)` 引用已归档的 `calibrationId`。以 `fitTolerance: { unit: "m", maximumAbsoluteResidual: 0.15 }` 筛选训练观测的逐条残差，保留同时满足原搜索物理约束的候选。每个候选从其已完成的历史末态检查点出发。新增的未来步数和基础 `forcing` 对所有候选相同。
+
+每个校准变量须声明如何延续。例如 `{ variable: "inflow", mode: "add-to-inflow", periodIndices: [0] }` 把校准的背景入流加到同一未来补水计划。阀门变量可显式替换选定期间的阀门开度，`state-only` 仅保留它对初始状态的影响。回执保留基础计划、各候选的实际工况和起点摘要。
+
+`client.robustForecastResults(jobId)` 返回所选指标的最小与最大值、每条硬约束的最不利候选和余量。所有保留候选都完成后才给出稳健可行性。该范围覆盖已保留的离散候选。REST 路径为 `POST /api/v1/robust-forecasts` 和 `GET /api/v1/jobs/{jobId}/robust-forecast`。
+
+**稳健方案搜索。** 在稳健预测请求上增加 `actionVariables` 和 `objective`，调用 `client.submitRobustSearch(request, key)`。变量定义沿用离散搜索的字段、单位及取值范围。每个操作计划都在全部保留的校准候选上求解，计划数乘以保留候选数最多为 32。校准的背景入流仍可加到由搜索选择的补水计划。被校准传递直接替换的阀门槽位不允许同时作为操作变量。
+
+`client.robustSearchResults(jobId)` 先按全部硬约束筛选计划，再按最坏目标值排序。最小化取各候选中的最大值，最大化取最小值。报告保留每个计划和候选的工况、检查点、约束余量及原生结果摘要。候选未完成时不宣布最优；所有组合完成且没有可行计划时返回 `infeasible`。REST 路径为 `POST /api/v1/robust-searches` 和 `GET /api/v1/jobs/{jobId}/robust-search`。
+
+**注册原生求解器决策。** 求解器清单的 `decision` 声明允许修改的输入路径、取值单位、时间类型和标准指标产物。用 `submitRobustSearch` 提交 `solver`、`projectId`、`worldRevision`、已完成的 `sources: [{jobId, nodeId}]`、变量、指标、约束和目标。引擎复用同一套网格、硬约束与最坏目标排序。源作业须共享模型摘要、UTC 窗口和分段布局，候选只修改登记的输入。SDK 的 `nativeDecisionResults` 读取同一个结果端点。
+
+建筑热泵在 `heatPumps.powerLimits` 中按 `electricalWindow` 列出 `[{ "hours": 2, "capW": 250 }, { "hours": 2, "capW": 400 }]`。搜索变量用 `{ id: "morning-cap", variable: "heat-pump-power-cap", periodIndex: 0, unit: "W", values: [150, 250, 400] }` 指定分段。限额覆盖热泵压缩机和待机用电；建筑照明及设备用电沿用 EnergyPlus 原生值。派发模型基于逐小时理想冷热负荷和热泵性能表，限电时按压缩机份额减少冷热交付并记录未满足量。登记指标包括 `unserved-heating`、`delivered-heating`、`heat-pump-electricity` 和 `heat-pump-peak`，可从求解器能力中发现单位与时间语义。
 
 **SUMO 道路交通。** 将 `PANAI_SUMO_PYTHON` 指向含 `eclipse-sumo` 的 Python 环境。节点使用本地平面米制坐标，路段声明起终节点、限速及车道数，车辆声明出发时间及连续路段路径。信号灯节点使用 SUMO 生成的默认信号配时。 [示例场景](physical-ai/traffic-example.json) · [SUMO 上游](https://github.com/eclipse-sumo/sumo)
 
@@ -414,6 +576,16 @@ Linux 构建时通过 `PANAI_FSVOLLIB_INCLUDE_DIR` 和 `PANAI_FSVOLLIB_LIBRARY` 
 [潮位、近岸波浪与泊位作业](physical-ai/coastal-wave-berth-example.json) 将 `port-tide` 的 `waterLevels` 和 `coastal-wave` 的 `tidalWave` 一起传入泊位作业的 `resultsFrom`。波况阈值针对断面最靠岸固定站的规则波高；相邻两个采样点均覆盖该站且均在阈值以内时，此段才进入候选窗口。作业取波况窗和吃水窗的交集，并要求整个操纵时段都能容纳，排队取得泊位后仍须满足这一条件。报告保留联合等待时间与每次准入的采样波高。该离散采样规则用于模拟作业排程，采样之间的实际波高峰值仍未知。
 
 在 WGS84 世界中选择 `geodesic-coastal-wave`，断面各站给出 `latitudeDeg`、`longitudeDeg` 和相对海图基准的 `depthM`。GeographicLib 累加相邻站点的椭球距离，沿线传播仍采用平行等深线的近岸规则波模型。输出 CSV 携带站点经纬度。[船舶航程与港口潮浪工况](physical-ai/marine-coastal-berth-example.json) 让航程、潮位、地理断面及泊位使用同一世界版本，以实际模拟到港时刻、吃水和潮浪窗口共同决定工序开始时间。设置 `PANAI_GEODESIC_COASTAL_WAVE_PYTHON` 为含 GeographicLib 的 Python 解释器，可与航程求解器共用环境。
+
+两个断面求解器都可用 `offshoreSpectrum` 替换 `offshoreWave`。[潮位与近岸波谱算例](physical-ai/coastal-spectrum-tide-example.json) 可直接提交到 `POST /api/v1/scenarios`。入射谱使用统一的带符号入射角，按频率递增排列 2 至 64 个互不重叠的频带。每带给出 `lowerHz`、`upperHz` 和 `densityM2PerHz`，求解以频带中心计算色散，以频带宽度积分方差。
+
+断面表逐站给出谱显著波高、谱峰周期、谱峰分量相对岸向法线的传播角和沿断面能流。各频带的方差密度写入按频率编号的 `band1DensityM2PerHz` 等列，频带边界见摘要。显著波高为谱零阶矩平方根的四倍，谱峰按局部方差密度选取，同值时取最低频带。零能量时周期和角度为空。频带分别浅化与折射，触及设定的显著波高水深比上限时按同一比例衰减各频带能流。这是一维无流近似，破碎项采用统一缩放，适用于算例计算。[NOAA 波谱统计定义](https://www.ndbc.noaa.gov/faq/wavecalc.shtml)
+
+潮位联算输出 `tidalSpectrum`，逐时摘要中的海况取自该时刻最后一个有效湿站，同时记录首个排除站和能流残差。现有泊位规则波阈值仍使用 `tidalWave`。
+
+同一算例用 `coastal-spectrum-to-voyage` 将 WGS84 波谱接入指定船舶的指定航段。`legNumber` 从 1 开始，航段终点须落在断面固定岸端站，平台核对目的港、UTC 起点和完整运行时窗。海况在相邻采样点之间保持前值，岸端站缺测或出露时该绑定报错。输入的 `shorewardNormalBearingDeg` 从真北顺时针计，谱峰传播角以顺时针为正，两者相加再反转 180° 得到航程使用的波浪来向。选定航段使用船舶工况中声明的 `waveResponse`；算例中的波谱、潮位和响应表均为合成参数。
+
+算例末端的泊位作业通过 `voyage-to-berth` 读取模拟到港时刻和吃水，再通过 `tide-to-berth` 使用同一港口的潮位，寻找满足龙骨下净空要求的 15 分钟连续操纵窗口。船舶在窗口允许且泊位可用时进泊，算例配置单泊位和 1 小时作业。波谱通过航程影响到港时刻，进泊准入由潮位和吃水决定。
 
 ### 民用卫星轨道与地面可见窗口
 

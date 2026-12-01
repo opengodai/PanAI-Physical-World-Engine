@@ -18,17 +18,26 @@ export type JobState = 'queued' | 'running' | 'cancelling' | 'succeeded' | 'fail
 
 export type SolverId = 'linear-elasticity' | 'casting-thermal' | 'rigid-body-dynamics' | 'nonlinear' |
   'contact' | 'structural-dynamics' | 'fatigue' | 'fracture' | 'multiphysics' | 'thermal-load' | 'fluid-structure' | 'field-probe' |
-  'casting-optimization' | 'isaac-sim' | 'isaac-lab' | 'newton' | 'genesis-world' |
+  'casting-optimization' | 'isaac-sim' | 'isaac-lab' | 'newton' | 'genesis-world' | 'drake' | 'fmi-tank' | 'coupled-world' |
   'mujoco-playground' | 'cosmos' | 'fmi' | 'sumo' | 'vehicle-energy' | 'ev-charging' | 'rail' | 'rail-fleet' | 'station-crowd' | 'marine-voyage' | 'flight-dynamics' | 'satellite-orbit' | 'building-thermal' | 'power-grid' | 'heat-exchanger' | 'textile-drying' | 'cold-storage' | 'borehole-geology' | 'groundwater' | 'circuit-transient' | 'digital-input' | 'aquacrop' | 'fao56-weather' | 'irrigation-search' | 'operations' | 'water-oxygen' | 'animal-cohort' | 'tank-loop' | 'hydraulic-network' | 'water-world' | 'water-world-search' | 'battery' | 'battery-sizing' | 'powered-water' | 'calphad' | 'weather-grid' | 'solar-pv' | 'wind-power' | 'port-tide' | 'shore-power' | 'quay-crane' | 'rail-power-replay' | 'rail-fleet-power-replay' | ForestrySolverId | 'orchard-phenology' | 'orchard-root-zone' | 'board-thermal' | 'fluid-manifold' | 'hydraulic-heat' | 'thermal-buffer' | 'auxiliary-heat' | 'mujoco-cloth' | 'mujoco-garment' | 'garment-inspection' | 'garment-revision' | 'myohub-elbow' | 'myohub-elbow-inverse' | 'soft-indentation' | 'mushroom-room' | 'spacecraft-thermal' | 'coastal-wave' | 'geodesic-coastal-wave'
 
-export interface CoastalWaveInput {
+interface CoastalWaveCase {
   readonly schemaVersion: 1
   readonly transectId: string
-  readonly depthProfile: readonly { readonly distanceM: number; readonly depthM: number }[]
-  readonly offshoreWave: { readonly periodSeconds: number; readonly heightM: number; readonly angleFromShoreNormalDeg: number }
   readonly breakingHeightRatio?: number
   readonly datum?: string
   readonly startAt?: string
+}
+
+type CoastalWaveForcing =
+  | { readonly offshoreWave: { readonly periodSeconds: number; readonly heightM: number; readonly angleFromShoreNormalDeg: number }; readonly offshoreSpectrum?: never }
+  | { readonly offshoreWave?: never; readonly offshoreSpectrum: {
+      readonly angleFromShoreNormalDeg: number
+      readonly bins: readonly { readonly lowerHz: number; readonly upperHz: number; readonly densityM2PerHz: number }[]
+    } }
+
+export type CoastalWaveInput = CoastalWaveCase & CoastalWaveForcing & {
+  readonly depthProfile: readonly { readonly distanceM: number; readonly depthM: number }[]
 }
 
 export interface CoastalWaveTideTransfer {
@@ -38,8 +47,20 @@ export interface CoastalWaveTideTransfer {
   readonly parameters: { readonly facilityId: string }
 }
 
-export type GeodesicCoastalWaveInput = Omit<CoastalWaveInput, 'depthProfile'> & {
+export type GeodesicCoastalWaveInput = CoastalWaveCase & CoastalWaveForcing & {
   readonly depthProfile: readonly { readonly latitudeDeg: number; readonly longitudeDeg: number; readonly depthM: number }[]
+}
+
+export interface CoastalSpectrumVoyageTransfer {
+  readonly node: string
+  readonly port: 'tidalSpectrum'
+  readonly adapter: 'coastal-spectrum-to-voyage'
+  readonly parameters: {
+    readonly transectId: string
+    readonly voyageId: string
+    readonly legNumber: number
+    readonly shorewardNormalBearingDeg: number
+  }
 }
 
 export interface CoastalWaveBerthTransfer {
@@ -271,6 +292,99 @@ export interface WorldObservation {
   readonly provenance: { readonly kind: 'measured' | 'synthetic'; readonly source: string }
 }
 
+export interface ReplayObservation extends WorldObservation {
+  readonly intervalStart?: string
+  readonly spaceGlobalId?: string
+  readonly designDay?: string
+}
+
+type ObservationDataset = {
+  readonly worldRevision: string
+  readonly originUtc: string
+} & (
+  | { readonly observations: readonly ReplayObservation[]; readonly observationIds?: never }
+  | { readonly observationIds: readonly string[]; readonly observations?: never }
+)
+
+export type ObservationReplayRequest = ObservationDataset & { readonly jobId: string; readonly nodeId?: string }
+export type ObservationCalibrationRequest = ObservationDataset & {
+  readonly searchJobId: string
+  readonly trainingIds: readonly string[]
+  readonly validationIds: readonly string[]
+}
+
+export interface ResidualMetrics {
+  readonly count: number
+  readonly unit: string
+  readonly bias: number
+  readonly mae: number
+  readonly rmse: number
+}
+
+interface ObservationAlignment {
+  readonly rows: readonly {
+    readonly observation: ReplayObservation
+    readonly status: string
+    readonly source?: AssetStateSource
+    readonly clockEvidence?: string
+    readonly unit?: string
+    readonly observed?: number
+    readonly predicted?: number
+    readonly residual?: number
+    readonly interval?: AssetStateInterval
+    readonly sampleTimeSeconds?: number
+    readonly detail?: string
+  }[]
+  readonly statusCounts: Readonly<Record<string, number>>
+  readonly summaries: readonly (ResidualMetrics & {
+    readonly assetId: string
+    readonly quantity: string
+    readonly spaceGlobalId: string | null
+    readonly designDay: string | null
+  })[]
+}
+
+export interface ObservationReplayReceipt extends ObservationAlignment {
+  readonly schema: 'panai.observation-replay.v1'
+  readonly id: string
+  readonly projectId: string
+  readonly worldRevision: string
+  readonly jobId: string
+  readonly nodeId: string | null
+  readonly originUtc: string
+}
+
+export interface ObservationCalibrationReceipt {
+  readonly schema: 'panai.observation-calibration.v1'
+  readonly id: string
+  readonly projectId: string
+  readonly worldRevision: string
+  readonly searchJobId: string
+  readonly source: BranchRunPlan['source']
+  readonly originUtc: string
+  readonly trainingIds: readonly string[]
+  readonly validationIds: readonly string[]
+  readonly observations: readonly ReplayObservation[]
+  readonly status: 'calibrated' | 'infeasible' | 'incomplete'
+  readonly selectedId: string | null
+  readonly baselineId: string
+  readonly candidates: readonly {
+    readonly id: string
+    readonly values: Readonly<Record<string, number>>
+    readonly eligible: boolean
+    readonly training?: ObservationAlignment
+    readonly trainingMetrics?: ResidualMetrics | null
+    readonly inputSource?: AssetStateSource
+    readonly rank?: number
+  }[]
+  readonly validation?: Readonly<Record<'baseline' | 'selected', {
+    readonly candidateId: string
+    readonly alignment: ObservationAlignment
+    readonly metrics: ResidualMetrics | null
+  }>>
+  readonly validationRmseDelta?: number
+}
+
 export interface ProjectWorld {
   readonly schemaVersion: 1
   readonly referenceFrame: { readonly type: 'local-cartesian'; readonly origin: string } |
@@ -279,6 +393,26 @@ export interface ProjectWorld {
     readonly speciesId?: string;
     readonly position?: readonly [number, number, number] }[]
   readonly observations: readonly WorldObservation[]
+  readonly relationships?: readonly WorldAssetRelationship[]
+  readonly modelBindings?: readonly WorldModelBinding[]
+}
+
+export interface WorldAssetRelationship {
+  readonly id: string
+  readonly kind: string
+  readonly sourceAssetId: string
+  readonly targetAssetId: string
+  readonly sourcePort?: string
+  readonly targetPort?: string
+}
+
+export interface WorldModelBinding {
+  readonly id: string
+  readonly kind: string
+  readonly assetId: string
+  readonly modelId: string
+  readonly entityId: string
+  readonly sourceSha256: string
 }
 
 export interface WorldRevision {
@@ -301,7 +435,9 @@ export interface WorkflowNode {
   readonly resultsFrom?: readonly ResultTransfer[]
 }
 
-export type ResultTransfer = HarvestResultTransfer | TankResumeResultTransfer | WaterIrrigationResultTransfer |
+export type ResultTransfer = HarvestResultTransfer | TankResumeResultTransfer | WaterIrrigationResultTransfer | FmiNetworkResumeTransfer |
+  CosmosWorldStateTransfer |
+  CrossSolverResumeTransfer | CoupledWorldResumeTransfer |
   OrbitArrayBatteryTransfer | OrbitIrradianceThermalTransfer | SpacecraftHeaterBatteryTransfer | SpacecraftCutoffThermalTransfer |
   SpacecraftSharedBusTransfer | BatterySelectionTransfer |
   MushroomGridSupplyTransfer | MushroomRoomStateTransfer | MushroomRoomWeatherTransfer | MushroomCondensateTransfer |
@@ -324,9 +460,379 @@ export type ResultTransfer = HarvestResultTransfer | TankResumeResultTransfer | 
   SurfacePumpGridTransfer | StormwaterPumpGridTransfer | FoodThermalGridSupplyTransfer | FoodThermalColdStorageTransfer |
   ColdCargoStorageTransfer | ColdLoadBatteryTransfer | BatteryColdStorageTransfer | RouteColdStorageTransfer |
   RoadWeatherColdStorageTransfer | WeatherSolarTransfer | SolarGridTransfer | WeatherWindTransfer | WindGridTransfer |
-  HydraulicGridSupplyTransfer | ChlorideIrrigationTransfer | SoilRechargeTransfer | TideBerthTransfer | CoastalWaveTideTransfer | CoastalWaveBerthTransfer |
+  HydraulicGridSupplyTransfer | ChlorideIrrigationTransfer | SoilRechargeTransfer | TideBerthTransfer | CoastalWaveTideTransfer | CoastalWaveBerthTransfer | CoastalSpectrumVoyageTransfer |
   ShoreStationTransfer | ShoreGridSupplyTransfer | QuayCraneStationTransfer | QuayCraneGridTransfer | CraneCargoYardTransfer |
   RailLoadingTransfer | RailFreightDeliveryTransfer | RailGridSupplyTransfer | RailFleetGridSupplyTransfer | CrowdRailDwellTransfer
+
+export interface FmiNetworkResumeTransfer {
+  readonly node: string
+  readonly port: 'networkCheckpoint'
+  readonly adapter: 'fmi-network-resume'
+  readonly parameters: Readonly<Record<string, never>>
+}
+
+export interface CosmosWorldStateTransfer {
+  readonly node: string
+  readonly port: 'finalWorldState'
+  readonly adapter: 'world-state-to-cosmos3'
+  readonly parameters: Readonly<Record<string, never>>
+}
+
+export interface Cosmos3GenerationInput {
+  readonly schemaVersion: 1
+  readonly prompt: string
+  readonly seed?: number
+  readonly numFrames?: 1 | 5 | 9 | 13 | 17
+}
+
+export interface CrossSolverResumeTransfer {
+  readonly node: string
+  readonly port: 'checkpoint'
+  readonly adapter: 'cross-solver-resume'
+  readonly parameters: Readonly<Record<string, never>>
+}
+
+export interface CoupledWorldResumeTransfer {
+  readonly node: string
+  readonly port: 'checkpoint'
+  readonly adapter: 'coupled-world-resume'
+  readonly parameters: Readonly<Record<string, never>>
+}
+
+export interface CoupledTankForcing {
+  readonly steps: number
+  readonly inflowM3PerHour: number
+  readonly demandM3PerHour: number
+  readonly valveOpenFraction?: number
+}
+
+export interface CoupledWorldDeclaration {
+  readonly schemaVersion: 1
+  readonly stepSeconds: number
+  readonly steps: number
+  readonly execution?: 'process-isolated'
+  readonly resumeFrom?: { readonly jobId: string; readonly nodeId: string; readonly sha256?: string }
+  readonly eventPolicy?: {
+    readonly mode: 'localize'
+    readonly toleranceSeconds: number
+    readonly maxIterations: number
+  }
+  readonly participants: Readonly<Record<string, {
+    readonly assetId: string
+    readonly model: Readonly<Record<string, unknown>>
+  } & (
+    | { readonly kind: 'tank' | 'electric-tank' | 'controlled-electric-tank'; readonly forcing: readonly CoupledTankForcing[] }
+    | { readonly kind: 'fmi-controller' | 'battery'; readonly forcing?: never }
+  )>>
+  readonly connections: readonly {
+    readonly from: readonly [participant: string, port: string]
+    readonly to: readonly [participant: string, port: string]
+  }[]
+  readonly balances: readonly {
+    readonly id: string; readonly participant: string; readonly quantity: string; readonly unit: string
+    readonly absoluteTolerance: number; readonly relativeTolerance: number
+  }[]
+  readonly interfaceBalances?: readonly {
+    readonly id: string; readonly source: string; readonly target: string
+    readonly quantity: 'electrical-energy'; readonly unit: 'Wh'
+    readonly absoluteTolerance: number; readonly relativeTolerance: number
+  }[]
+}
+
+export interface BranchRunRequest {
+  readonly source: { readonly jobId: string; readonly nodeId: string }
+  readonly worldRevision: string
+  readonly steps: number
+  readonly baseline: string
+  readonly branches: readonly {
+    readonly id: string
+    readonly forcing: Readonly<Record<string, readonly CoupledTankForcing[]>>
+  }[]
+}
+
+export interface BranchRunPlan {
+  readonly baseline: string
+  readonly source: { readonly jobId: string; readonly nodeId: string; readonly elapsedSeconds: number;
+    readonly sha256: string; readonly modelSha256: string; readonly inputSha256: string;
+    readonly kind: 'completed' | 'recovery'; readonly inputKind: 'archived-solver-input' | 'workflow-template' }
+  readonly startSeconds: number
+  readonly stopSeconds: number
+  readonly changedForcingParticipants: Readonly<Record<string, readonly string[]>>
+}
+
+interface CoupledWaterAccount {
+  readonly deliveredM3: number
+  readonly unmetM3: number
+  readonly pumpConsumedWh: number
+  readonly naturalInM3?: number
+  readonly minimumLevelM?: number
+}
+
+interface CoupledElectricalAmounts {
+  readonly batterySuppliedWh: number
+  readonly pumpConsumedWh: number
+  readonly busLossWh: number
+  readonly unservedWh: number
+}
+
+interface CoupledAccounts {
+  readonly schema: 'panai.coupled-world-accounts.v1'
+  readonly modelSha256: string
+  readonly startSeconds: number
+  readonly stopSeconds: number
+  readonly water: Readonly<Record<string, CoupledWaterAccount>>
+  readonly electrical: Readonly<Record<string, CoupledElectricalAmounts & {
+    readonly waterDeliveredM3: number
+    readonly maximumWindowMeanSuppliedW?: number
+    readonly undervoltageEvents: readonly { readonly type: 'undervoltage'; readonly effectiveSeconds: number;
+      readonly trialSeconds: number; readonly bracketStartSeconds?: number; readonly bracketEndSeconds?: number }[]
+  }>>
+}
+
+export interface BranchComparison {
+  readonly jobId: string
+  readonly worldRevision: string
+  readonly state: JobState
+  readonly plan: BranchRunPlan
+  readonly branches: readonly {
+    readonly id: string
+    readonly state: JobState
+    readonly changedForcingParticipants: readonly string[]
+    readonly accounts?: CoupledAccounts
+    readonly source?: AssetStateSource
+    readonly inputSource?: AssetStateSource
+    readonly delta?: {
+      readonly water: Readonly<Record<string, CoupledWaterAccount>>
+      readonly electrical: Readonly<Record<string, CoupledElectricalAmounts & { readonly firstUndervoltageSeconds: number | null }>>
+    }
+  }[]
+}
+
+export type BranchSearchMetric = 'water-delivered' | 'water-unmet' | 'water-inflow' |
+  'tank-minimum-level' | 'pump-energy' | 'battery-energy' | 'unserved-electricity' | 'maximum-window-power'
+
+interface BranchSearchQuantity {
+  readonly metric: BranchSearchMetric
+  readonly target: string
+  readonly unit: 'm3' | 'm' | 'Wh' | 'W'
+}
+
+export type BranchSearchConstraint = BranchSearchQuantity & {
+  readonly id: string
+  readonly operator: '<=' | '>='
+  readonly value: number
+}
+
+export interface BranchSearchVariable {
+  readonly id: string
+  readonly participant: string
+  readonly periodIndex: number
+  readonly field: 'inflowM3PerHour' | 'valveOpenFraction'
+  readonly unit: 'm3/h' | '1'
+  readonly values: readonly number[] | { readonly minimum: number; readonly maximum: number; readonly step: number }
+}
+
+export interface BranchSearchRequest extends Pick<BranchRunRequest, 'source' | 'worldRevision' | 'steps'> {
+  readonly forcing: Readonly<Record<string, readonly CoupledTankForcing[]>>
+  readonly variables: readonly BranchSearchVariable[]
+  readonly constraints: readonly BranchSearchConstraint[]
+  readonly objective: BranchSearchQuantity & { readonly direction: 'minimize' | 'maximize' }
+}
+
+export interface BranchSearchPlan extends Pick<BranchSearchRequest, 'variables' | 'constraints' | 'objective'> {
+  readonly candidateCount: number
+  readonly assignments: Readonly<Record<string, Readonly<Record<string, number>>>>
+}
+
+export interface BranchSearchResult extends Pick<BranchComparison, 'jobId' | 'worldRevision' | 'state'> {
+  readonly status: 'running' | 'solved' | 'infeasible' | 'incomplete'
+  readonly winnerId: string | null
+  readonly source: BranchRunPlan['source']
+  readonly startSeconds: number
+  readonly stopSeconds: number
+  readonly plan: BranchSearchPlan
+  readonly candidates: readonly (BranchComparison['branches'][number] & {
+    readonly values: Readonly<Record<string, number>>
+    readonly objectiveValue?: number
+    readonly constraints?: readonly (BranchSearchConstraint & { readonly actual: number; readonly margin: number; readonly passed: boolean })[]
+    readonly feasible?: boolean
+    readonly rank?: number
+    readonly evaluationError?: string
+  })[]
+}
+
+export type ForecastParameterTransfer =
+  | { readonly variable: string; readonly mode: 'state-only' }
+  | { readonly variable: string; readonly mode: 'add-to-inflow' | 'replace-valve-opening';
+      readonly periodIndices: readonly number[] }
+
+export interface RobustForecastRequest {
+  readonly projectId: string
+  readonly calibrationId: string
+  readonly fitTolerance: { readonly unit: string; readonly maximumAbsoluteResidual: number }
+  readonly steps: number
+  readonly forcing: Readonly<Record<string, readonly CoupledTankForcing[]>>
+  readonly transfer: readonly ForecastParameterTransfer[]
+  readonly metrics: readonly (BranchSearchQuantity & { readonly id: string })[]
+  readonly constraints: readonly BranchSearchConstraint[]
+}
+
+interface ForecastCheckpoint {
+  readonly jobId: string
+  readonly nodeId: string
+  readonly sha256: string
+  readonly inputSha256: string
+  readonly elapsedSeconds: number
+}
+
+export interface RobustForecastPlan extends Pick<RobustForecastRequest, 'calibrationId' | 'fitTolerance' | 'metrics' | 'constraints'> {
+  readonly searchJobId: string
+  readonly modelSha256: string
+  readonly bestFitId: string
+  readonly startSeconds: number
+  readonly stopSeconds: number
+  readonly commonForcing: RobustForecastRequest['forcing']
+  readonly transfer: readonly ForecastParameterTransfer[]
+  readonly ensemble: readonly {
+    readonly id: string
+    readonly values: Readonly<Record<string, number>>
+    readonly included: boolean
+    readonly maximumAbsoluteResidual?: number
+    readonly reason?: 'native-constraints' | 'fit-tolerance'
+    readonly checkpoint?: ForecastCheckpoint
+    readonly effectiveForcing?: RobustForecastRequest['forcing']
+  }[]
+}
+
+type ForecastCheck = BranchSearchConstraint & { readonly actual: number; readonly margin: number; readonly passed: boolean }
+
+export interface RobustForecastResult extends Pick<BranchComparison, 'jobId' | 'worldRevision' | 'state'> {
+  readonly status: 'running' | 'complete' | 'incomplete'
+  readonly robustFeasible: boolean | null
+  readonly evaluatedCount: number
+  readonly candidateCount: number
+  readonly plan: RobustForecastPlan
+  readonly candidates: readonly {
+    readonly id: string
+    readonly nodeId: string
+    readonly state: JobState
+    readonly values: Readonly<Record<string, number>>
+    readonly checkpoint: ForecastCheckpoint
+    readonly accounts?: CoupledAccounts
+    readonly source?: AssetStateSource
+    readonly inputSource?: AssetStateSource
+    readonly metrics?: Readonly<Record<string, number>>
+    readonly constraints?: readonly ForecastCheck[]
+    readonly feasible?: boolean
+    readonly evaluationError?: string
+  }[]
+  readonly envelopes: readonly (BranchSearchQuantity & { readonly id: string;
+    readonly minimum: number; readonly maximum: number; readonly minimumCandidate: string; readonly maximumCandidate: string })[]
+  readonly worstConstraints: readonly (ForecastCheck & { readonly worstCandidate: string; readonly allSatisfied: boolean | null })[]
+}
+
+export interface RobustSearchRequest extends RobustForecastRequest {
+  readonly actionVariables: readonly BranchSearchVariable[]
+  readonly objective: BranchSearchRequest['objective']
+}
+
+interface NativeDecisionQuantity {
+  readonly metric: string
+  readonly target: string
+  readonly unit: string
+}
+
+export interface NativeDecisionRequest {
+  readonly solver: SolverId
+  readonly projectId: string
+  readonly worldRevision: string
+  readonly sources: readonly { readonly jobId: string; readonly nodeId: string }[]
+  readonly actionVariables: readonly {
+    readonly id: string; readonly variable: string; readonly unit: string; readonly periodIndex?: number
+    readonly values: BranchSearchVariable['values']
+  }[]
+  readonly metrics: readonly (NativeDecisionQuantity & { readonly id: string })[]
+  readonly constraints: readonly (NativeDecisionQuantity & {
+    readonly id: string; readonly operator: '<=' | '>='; readonly value: number
+  })[]
+  readonly objective: NativeDecisionQuantity & { readonly direction: 'minimize' | 'maximize' }
+}
+
+interface NativeDecisionSource {
+  readonly id: string
+  readonly jobId: string
+  readonly nodeId: string
+  readonly inputSha256: string
+  readonly metricsSha256: string
+}
+
+export interface NativeDecisionPlan extends Pick<NativeDecisionRequest, 'solver' | 'metrics' | 'constraints' | 'objective' | 'actionVariables'> {
+  readonly clock: { readonly startAt: string; readonly horizonSeconds: number }
+  readonly modelSha256: string | null
+  readonly sources: readonly NativeDecisionSource[]
+  readonly caseCount: number
+  readonly actions: readonly {
+    readonly id: string; readonly values: Readonly<Record<string, number>>
+    readonly cases: readonly { readonly nodeId: string; readonly memberId: string }[]
+  }[]
+}
+
+type NativeDecisionCheck = NativeDecisionRequest['constraints'][number] & {
+  readonly actual: number; readonly margin: number; readonly passed: boolean
+}
+
+export interface NativeDecisionResult extends Pick<RobustSearchResult,
+  'jobId' | 'worldRevision' | 'state' | 'status' | 'winnerId' | 'caseCount' | 'evaluatedCount'> {
+  readonly plan: NativeDecisionPlan
+  readonly actions: readonly (Pick<RobustSearchResult['actions'][number],
+    'id' | 'values' | 'rank' | 'status' | 'robustFeasible' | 'evaluatedCount' | 'candidateCount' | 'worstObjective' | 'evaluationError'> & {
+    readonly envelopes: readonly (NativeDecisionRequest['metrics'][number] & {
+      readonly minimum: number; readonly maximum: number; readonly minimumCandidate: string; readonly maximumCandidate: string
+    })[]
+    readonly worstConstraints: readonly (NativeDecisionCheck & { readonly worstCandidate: string; readonly allSatisfied: boolean | null })[]
+    readonly candidates: readonly {
+      readonly id: string; readonly nodeId: string; readonly state: JobState; readonly scenario: NativeDecisionSource
+      readonly accounts?: { readonly schema: 'panai.decision-metrics.v1'; readonly startAt: string; readonly horizonSeconds: number;
+        readonly targets: Readonly<Record<string, Readonly<Record<string, number>>>> }
+      readonly source?: AssetStateSource; readonly inputSource?: AssetStateSource
+      readonly metrics?: Readonly<Record<string, number>>; readonly constraints?: readonly NativeDecisionCheck[]
+      readonly objectiveValue?: number; readonly feasible?: boolean; readonly evaluationError?: string
+    }[]
+  })[]
+}
+
+export interface RobustSearchPlan extends RobustForecastPlan {
+  readonly objective: BranchSearchRequest['objective']
+  readonly actionVariables: readonly BranchSearchVariable[]
+  readonly caseCount: number
+  readonly actions: readonly {
+    readonly id: string
+    readonly values: Readonly<Record<string, number>>
+    readonly commonForcing: RobustForecastRequest['forcing']
+    readonly cases: readonly {
+      readonly nodeId: string
+      readonly memberId: string
+      readonly effectiveForcing: RobustForecastRequest['forcing']
+    }[]
+  }[]
+}
+
+export interface RobustSearchResult extends Pick<BranchComparison, 'jobId' | 'worldRevision' | 'state'> {
+  readonly status: 'running' | 'solved' | 'infeasible' | 'incomplete'
+  readonly winnerId: string | null
+  readonly caseCount: number
+  readonly evaluatedCount: number
+  readonly plan: RobustSearchPlan
+  readonly actions: readonly (Pick<RobustForecastResult,
+    'status' | 'robustFeasible' | 'evaluatedCount' | 'candidateCount' | 'envelopes' | 'worstConstraints'> & {
+    readonly id: string
+    readonly values: Readonly<Record<string, number>>
+    readonly rank?: number
+    readonly evaluationError?: string
+    readonly worstObjective: { readonly value: number; readonly candidateId: string; readonly nodeId: string; readonly unit: string } | null
+    readonly candidates: readonly (RobustForecastResult['candidates'][number] & { readonly objectiveValue?: number })[]
+  })[]
+}
 
 export interface CrowdRailDwellTransfer {
   readonly node: string
@@ -1173,6 +1679,206 @@ export interface WorldScenario {
   readonly workflow: { readonly name?: string; readonly nodes: readonly WorkflowNodeSpec[] }
 }
 
+interface AssetStateIdentity {
+  readonly worldRevision: string
+  readonly jobId: string
+  readonly assetId: string
+  readonly quantity: string
+  readonly spaceGlobalId?: string
+  readonly designDay?: string
+  readonly timeBasis?: string
+  readonly referenceFrame?: string
+  readonly valueShape?: 'vector3'
+  readonly positionM?: AssetStateVector
+}
+
+export type AssetStateVector = readonly [number, number, number]
+
+interface AssetStateWindow {
+  readonly startTimeSeconds: number
+  readonly endTimeSeconds: number
+}
+
+type AssetStateInterval = AssetStateWindow & (
+  | { readonly endingHourLocal: number }
+  | { readonly startLocalStandardTime: string; readonly endLocalStandardTime: string; readonly utcOffsetMinutes: number }
+)
+
+type AssetStateFailure =
+  | { readonly status: 'missing' | 'out-of-range'; readonly unit: string; readonly source: AssetStateSource;
+      readonly coverage?: AssetStateWindow }
+  | { readonly status: 'ambiguous'; readonly nodeIds: readonly string[] }
+  | { readonly status: 'unavailable'; readonly nodeId?: string; readonly nodeState?: JobState }
+
+export type AssetStateSample = AssetStateIdentity & { readonly requestedTimeSeconds: number } & (
+  | AssetStateFailure
+  | { readonly status: 'sampled'; readonly value: number | AssetStateVector; readonly sampleTimeSeconds: number;
+      readonly unit: string; readonly source: AssetStateSource }
+  | { readonly status: 'event'; readonly value: boolean; readonly eventTimeSeconds: number;
+      readonly unit: string; readonly source: AssetStateSource }
+  | { readonly status: 'interval'; readonly value: number; readonly statistic: 'sum';
+      readonly unit: 'J'; readonly source: AssetStateSource; readonly spaceGlobalId: string; readonly interval: AssetStateInterval }
+)
+
+export type AssetStateSeries = AssetStateIdentity & { readonly requestedWindow: AssetStateWindow } & (
+  | AssetStateFailure
+  | {
+      readonly status: 'series'
+      readonly unit: string
+      readonly source: AssetStateSource
+      readonly coverage: AssetStateWindow
+      readonly nextStartTimeSeconds: number | null
+    } & (
+      | { readonly timeKind: 'point'; readonly samples: readonly {
+          readonly value: number | AssetStateVector; readonly sampleTimeSeconds: number
+        }[] }
+      | { readonly timeKind: 'event'; readonly samples: readonly { readonly value: boolean; readonly eventTimeSeconds: number }[] }
+      | { readonly timeKind: 'interval'; readonly statistic: 'sum'; readonly samples: readonly {
+          readonly value: number; readonly interval: AssetStateInterval
+        }[] }
+    )
+)
+
+export interface AssetStateCatalog {
+  readonly jobId: string
+  readonly worldRevision: string
+  readonly entries: readonly {
+    readonly nodeId: string
+    readonly nodeState: JobState
+    readonly solver: SolverId
+    readonly assetId: string
+    readonly assetKind: string
+    readonly timeKind: 'point' | 'interval' | 'event' | 'static'
+    readonly timeBasis: string
+    readonly referenceFrame: string
+    readonly valueShape?: 'scalar' | 'vector3'
+    readonly availability: 'available' | 'node-unavailable' | 'artifact-unavailable'
+    readonly source?: AssetStateSource
+    readonly quantities: readonly { readonly quantity: string; readonly unit: string }[]
+    readonly series: readonly {
+      readonly spaceGlobalId?: string
+      readonly designDay?: string
+      readonly coverage: AssetStateWindow
+      readonly sampleCounts: Readonly<Record<string, number>>
+    }[]
+  }[]
+}
+
+interface AssetStateSource {
+  readonly fromNode: string
+  readonly sha256: string
+  readonly path: string
+  readonly fieldSourceSha256?: Readonly<Record<string, string>>
+}
+
+export interface WorldAdvanceSource {
+  readonly jobId: string
+  readonly nodeId: string
+  readonly sha256?: string
+}
+
+export interface WorldAdvanceRequest {
+  readonly source: WorldAdvanceSource
+  readonly worldRevision: string
+  readonly steps: number
+  readonly actions:
+    | { readonly kind: 'forcing'; readonly forcing: Readonly<Record<string, readonly CoupledTankForcing[]>> }
+    | { readonly kind: 'rigid-velocity'; readonly commands: readonly {
+        readonly step: number; readonly body: string; readonly setVelocityMps: AssetStateVector
+      }[] }
+}
+
+export interface WorldAdvancePlan {
+  readonly source: WorldAdvanceSource
+  readonly mode: 'verified-native-replay' | 'joint-checkpoint'
+  readonly solver: SolverId
+  readonly nodeId: string
+  readonly steps: number
+  readonly stepSeconds: number
+  readonly startSeconds: number
+  readonly stopSeconds: number
+  readonly startStep?: number
+  readonly stopStep?: number
+  readonly modelSha256?: string
+  readonly runtimeVersion?: string
+  readonly device?: string
+}
+
+export interface WorldAdvanceResult {
+  readonly jobId: string
+  readonly worldRevision: string
+  readonly state: JobState
+  readonly plan: WorldAdvancePlan
+  readonly nextSource?: WorldAdvanceSource
+  readonly stateSource?: AssetStateSource
+  readonly nativeReceipt?: string
+  readonly finalBodies?: Readonly<Record<string, {
+    readonly positionM: AssetStateVector
+    readonly orientationXyzw: readonly [number, number, number, number]
+    readonly linearVelocityMps: AssetStateVector
+    readonly angularVelocityRadS: AssetStateVector
+  }>>
+  readonly finalTankLevelsM?: Readonly<Record<string, number>>
+  readonly balances?: Readonly<Record<string, number>>
+  readonly events?: { readonly source: AssetStateSource; readonly items: readonly Readonly<Record<string, unknown>>[] }
+}
+
+export type AssetFieldSample = AssetStateIdentity & (
+  | Extract<AssetStateFailure, { status: 'unavailable' | 'ambiguous' }>
+  | { readonly status: 'field'; readonly sampleStatus: string; readonly value: number | AssetStateVector | null;
+      readonly positionM: AssetStateVector; readonly referenceFrame: string;
+      readonly unit: string; readonly source: AssetStateSource }
+)
+
+interface AssetStateQuery {
+  readonly worldRevision: string
+  readonly quantity: string
+  readonly nodeId?: string
+  readonly spaceGlobalId?: string
+  readonly designDay?: string
+  readonly signal?: AbortSignal
+}
+
+export interface AssetStateComparisonQuery {
+  readonly worldRevision: string
+  readonly assetId: string
+  readonly quantity: string
+  readonly timeSeconds: number
+  readonly spaceGlobalId?: string
+  readonly designDay?: string
+  readonly baseline: { readonly jobId: string; readonly nodeId?: string }
+  readonly candidate: { readonly jobId: string; readonly nodeId?: string }
+  readonly limits?: { readonly minimum?: number; readonly maximum?: number }
+}
+
+type AssetStateComparedValue = Extract<AssetStateSample, { status: 'sampled' | 'interval' }> & {
+  readonly value: number
+  readonly inputSource: AssetStateSource
+  readonly solver: SolverId
+  readonly solverVersion: string
+  readonly modelSha256?: string
+}
+
+export type AssetStateComparison = Pick<AssetStateComparisonQuery, 'worldRevision' | 'assetId' | 'quantity' | 'timeSeconds'> & (
+  | { readonly status: 'incomparable'; readonly reason: string;
+      readonly baseline: AssetStateSample; readonly candidate: AssetStateSample }
+  | { readonly status: 'compared'; readonly delta: number; readonly unit: string; readonly sameInput: boolean;
+      readonly sameModel?: boolean;
+      readonly changedInputFields: readonly string[];
+      readonly baseline: AssetStateComparedValue; readonly candidate: AssetStateComparedValue;
+      readonly limits?: { readonly minimum?: number; readonly maximum?: number;
+        readonly baselineMeets: boolean; readonly candidateMeets: boolean } }
+)
+
+function assetStateParams(query: AssetStateQuery): URLSearchParams {
+  const params = new URLSearchParams({ worldRevision: query.worldRevision, quantity: query.quantity })
+  for (const key of ['nodeId', 'spaceGlobalId', 'designDay'] as const) {
+    const value = query[key]
+    if (value !== undefined) params.set(key, value)
+  }
+  return params
+}
+
 export interface ResultBindingReceipt {
   readonly fromNode: string
   readonly sha256: string
@@ -1194,10 +1900,21 @@ export interface WorkflowJob {
   readonly retryOf?: string | null
   readonly worldRevision?: string | null
   readonly scenario?: { readonly keySha256: string; readonly requestSha256: string }
+  readonly branchPlan?: BranchRunPlan
+  readonly searchPlan?: BranchSearchPlan
+  readonly robustPlan?: RobustForecastPlan | RobustSearchPlan
+  readonly decisionPlan?: NativeDecisionPlan
+  readonly worldAdvance?: WorldAdvancePlan
   readonly nodes: readonly (WorkflowNode & {
     readonly state: JobState
     readonly exitCode: number | null
     readonly resultArtifact?: string
+    readonly recoveryArtifact?: string
+    readonly recovery?: { readonly elapsedSeconds: number; readonly sha256: string }
+    readonly resumedFromRecovery?: { readonly jobId: string; readonly nodeId: string;
+      readonly elapsedSeconds: number; readonly sha256: string }
+    readonly resumedFromCheckpoint?: { readonly jobId: string; readonly nodeId: string;
+      readonly elapsedSeconds: number; readonly sha256: string; readonly kind: 'completed' }
     readonly samplesArtifact?: string
     readonly seriesArtifact?: string
     readonly fieldProbeEvidence?: { readonly source: string
@@ -1207,17 +1924,32 @@ export interface WorkflowJob {
     }
     readonly inputArtifact?: { readonly fromNode: string; readonly path: string; readonly sha256: string }
     readonly asset?: { readonly id: string; readonly kind: string;
-      readonly observations: readonly (WorldObservation & { readonly parameter: string })[] }
+      readonly observations: readonly (WorldObservation & { readonly parameter: string })[];
+      readonly modelBindings?: readonly WorldModelBinding[] }
     readonly worldAssets?: Readonly<Record<string, { readonly id: string; readonly kind: string }>>
     readonly resultBinding?: ResultBindingReceipt
     readonly resultBindings?: readonly (ResultBindingReceipt & { readonly inputField: string })[]
   })[]
 }
 
+export interface PhysicalPortContract {
+  readonly quantity: string
+  readonly unit: string
+  readonly timeKind: string
+  readonly timeBasis: string
+  readonly referenceFrame: string
+}
+
 export interface PlatformCapabilities {
   readonly version: string
   readonly commands: readonly string[]
   readonly transports: readonly ('rest' | 'websocket')[]
+  readonly worldAdvanceModes?: Readonly<Partial<Record<SolverId, WorldAdvancePlan['mode']>>>
+  readonly branchSearchMetrics?: Readonly<Record<BranchSearchMetric, {
+    readonly targetKind: 'asset' | 'interface'
+    readonly unit: string
+    readonly timeKind: string
+  }>>
   readonly solvers: readonly {
     id: SolverId
     command: string | null
@@ -1236,7 +1968,29 @@ export interface PlatformCapabilities {
     worldAssetRoles?: Readonly<Record<string, { readonly label?: string; readonly kinds: readonly string[]; readonly path: readonly string[] }>>
     worldAssetGroup?: string | null
     observationInputs?: Readonly<Record<string, { readonly quantity: string; readonly unit: string }>>
-    resultPorts?: Readonly<Record<string, { readonly schema: string; readonly file: string }>>
+    resultPorts?: Readonly<Record<string, { readonly schema: string; readonly file: string; readonly physical?: PhysicalPortContract }>>
+    physicalInputs?: Readonly<Record<string, PhysicalPortContract & { readonly matchInputFields?: readonly string[] }>>
+    stateOutput?: { readonly file: string; readonly maxBytes: number; readonly timeKind: 'point' | 'interval';
+      readonly timeBasis: string; readonly referenceFrame: string; readonly statistic?: 'sum';
+      readonly assetRole?: string; readonly assetColumn?: string; readonly assetParticipantKinds?: readonly string[];
+      readonly columns: Readonly<Record<string, readonly [column: string, unit: string]>> } | null
+    couplingAdapters?: Readonly<Record<string, {
+      readonly inputs: Readonly<Record<string, Omit<PhysicalPortContract, 'timeBasis'> & { readonly shape: string }>>
+      readonly outputs: Readonly<Record<string, Omit<PhysicalPortContract, 'timeBasis'> & { readonly shape: string }>>
+      readonly assetKinds: readonly string[]
+      readonly balances: Readonly<Record<string, string>>
+    }>>
+    eventOutput?: { readonly file: string; readonly maxBytes: number; readonly timeKind: 'event';
+      readonly timeBasis: string; readonly referenceFrame: string;
+      readonly columns: Readonly<Record<string, readonly [column: string, unit: string]>> } | null
+    decision?: {
+      readonly receipt: { readonly file: string; readonly schema: string }
+      readonly modelDigestMetric?: string
+      readonly modelDigestInput?: string
+      readonly variables: Readonly<Record<string, { readonly path: readonly string[]; readonly durationField?: string;
+        readonly unit: string; readonly minimum: number; readonly maximum: number; readonly timeKind: string }>>
+      readonly metrics: Readonly<Record<string, { readonly unit: string; readonly timeKind: string }>>
+    } | null
     resultAdapters?: Readonly<Record<string, string>>
     resultInputFields?: Readonly<Record<string, string>>
     resultAppendFields?: readonly string[]
@@ -1405,12 +2159,93 @@ export class PanAIPlatformClient {
   job(jobId: string, options: { signal?: AbortSignal } = {}): Promise<WorkflowJob> {
     return this.request('/jobs/' + encodeURIComponent(jobId), { signal: options.signal })
   }
+  assetStateCatalog(jobId: string, worldRevision: string, options: { signal?: AbortSignal } = {}): Promise<AssetStateCatalog> {
+    const params = new URLSearchParams({ worldRevision })
+    return this.request(`/jobs/${encodeURIComponent(jobId)}/state-catalog?${params}`, { signal: options.signal })
+  }
+  assetState(jobId: string, assetId: string, query: AssetStateQuery & { timeSeconds: number }): Promise<AssetStateSample> {
+    const params = assetStateParams(query)
+    params.set('timeSeconds', String(query.timeSeconds))
+    return this.request(`/jobs/${encodeURIComponent(jobId)}/assets/${encodeURIComponent(assetId)}/state?${params}`,
+      { signal: query.signal })
+  }
+  assetStateSeries(jobId: string, assetId: string, query: AssetStateQuery & AssetStateWindow & { limit?: number }): Promise<AssetStateSeries> {
+    const params = assetStateParams(query)
+    params.set('startTimeSeconds', String(query.startTimeSeconds))
+    params.set('endTimeSeconds', String(query.endTimeSeconds))
+    if (query.limit !== undefined) params.set('limit', String(query.limit))
+    return this.request(`/jobs/${encodeURIComponent(jobId)}/assets/${encodeURIComponent(assetId)}/state/series?${params}`,
+      { signal: query.signal })
+  }
+  assetField(jobId: string, assetId: string, query: Pick<AssetStateQuery, 'worldRevision' | 'quantity' | 'nodeId' | 'signal'>): Promise<AssetFieldSample> {
+    const params = assetStateParams(query)
+    return this.request(`/jobs/${encodeURIComponent(jobId)}/assets/${encodeURIComponent(assetId)}/state/field?${params}`,
+      { signal: query.signal })
+  }
+  compareAssetState(query: AssetStateComparisonQuery, options: { signal?: AbortSignal } = {}): Promise<AssetStateComparison> {
+    return this.request('/state-comparisons', {
+      method: 'POST', body: JSON.stringify(query), signal: options.signal,
+    })
+  }
   /** Reuse the same key and scenario to recover the original job after a lost response. */
   submitScenario(scenario: WorldScenario, idempotencyKey: string, options: { signal?: AbortSignal } = {}): Promise<WorkflowJob> {
     return this.request('/scenarios', {
       method: 'POST', signal: options.signal, headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(scenario),
     })
+  }
+  submitBranchRun(request: BranchRunRequest, idempotencyKey: string, options: { signal?: AbortSignal } = {}): Promise<WorkflowJob> {
+    return this.request('/branch-runs', {
+      method: 'POST', signal: options.signal, headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(request),
+    })
+  }
+  branchComparison(jobId: string, options: { signal?: AbortSignal } = {}): Promise<BranchComparison> {
+    return this.request(`/jobs/${encodeURIComponent(jobId)}/branch-comparison`, { signal: options.signal })
+  }
+  submitBranchSearch(request: BranchSearchRequest, idempotencyKey: string, options: { signal?: AbortSignal } = {}): Promise<WorkflowJob> {
+    return this.request('/branch-searches', {
+      method: 'POST', signal: options.signal, headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(request),
+    })
+  }
+  branchSearchResults(jobId: string, options: { signal?: AbortSignal } = {}): Promise<BranchSearchResult> {
+    return this.request(`/jobs/${encodeURIComponent(jobId)}/branch-search`, { signal: options.signal })
+  }
+  replayObservations(request: ObservationReplayRequest, options: { signal?: AbortSignal } = {}): Promise<ObservationReplayReceipt> {
+    return this.request('/observation-replays', { method: 'POST', body: JSON.stringify(request), signal: options.signal })
+  }
+  calibrateObservations(request: ObservationCalibrationRequest, options: { signal?: AbortSignal } = {}): Promise<ObservationCalibrationReceipt> {
+    return this.request('/calibrations', { method: 'POST', body: JSON.stringify(request), signal: options.signal })
+  }
+  observationAnalysis(projectId: string, receiptId: string, options: { signal?: AbortSignal } = {}): Promise<ObservationReplayReceipt | ObservationCalibrationReceipt> {
+    return this.request(`/projects/${encodeURIComponent(projectId)}/analysis/${encodeURIComponent(receiptId)}`,
+      { signal: options.signal })
+  }
+  submitRobustForecast(request: RobustForecastRequest, idempotencyKey: string, options: { signal?: AbortSignal } = {}): Promise<WorkflowJob> {
+    return this.request('/robust-forecasts', {
+      method: 'POST', signal: options.signal, headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(request),
+    })
+  }
+  robustForecastResults(jobId: string, options: { signal?: AbortSignal } = {}): Promise<RobustForecastResult> {
+    return this.request(`/jobs/${encodeURIComponent(jobId)}/robust-forecast`, { signal: options.signal })
+  }
+  submitRobustSearch(request: RobustSearchRequest | NativeDecisionRequest, idempotencyKey: string, options: { signal?: AbortSignal } = {}): Promise<WorkflowJob> {
+    return this.request('/robust-searches', {
+      method: 'POST', signal: options.signal, headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(request),
+    })
+  }
+  robustSearchResults(jobId: string, options: { signal?: AbortSignal } = {}): Promise<RobustSearchResult> {
+    return this.request(`/jobs/${encodeURIComponent(jobId)}/robust-search`, { signal: options.signal })
+  }
+  nativeDecisionResults(jobId: string, options: { signal?: AbortSignal } = {}): Promise<NativeDecisionResult> {
+    return this.request(`/jobs/${encodeURIComponent(jobId)}/robust-search`, { signal: options.signal })
+  }
+  advanceWorld(request: WorldAdvanceRequest, idempotencyKey: string, options: { signal?: AbortSignal } = {}): Promise<WorkflowJob> {
+    return this.request('/world-advances', {
+      method: 'POST', signal: options.signal, headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(request),
+    })
+  }
+  worldAdvanceResult(jobId: string, options: { signal?: AbortSignal } = {}): Promise<WorldAdvanceResult> {
+    return this.request(`/jobs/${encodeURIComponent(jobId)}/world-advance`, { signal: options.signal })
   }
   /** Return the first terminal state, including failed, blocked, and cancelled jobs. */
   async waitForJob(jobId: string, options: { timeoutMs?: number; pollMs?: number; signal?: AbortSignal } = {}): Promise<WorkflowJob> {
@@ -1457,6 +2292,12 @@ export class PanAIPlatformClient {
          options: { signal?: AbortSignal; worldRevision?: string } = {}) {
     return this.request<WorkflowJob>('/jobs', {
       method: 'POST', signal: options.signal, body: JSON.stringify({ projectId, name, nodes, worldRevision: options.worldRevision }),
+    })
+  }
+  validateWorkflow(projectId: string, nodes: readonly WorkflowNodeSpec[],
+                   options: { signal?: AbortSignal; worldRevision?: string } = {}) {
+    return this.request<{ valid: true; worldRevision: string | null; nodeCount: number }>('/workflows/validate', {
+      method: 'POST', signal: options.signal, body: JSON.stringify({ projectId, nodes, worldRevision: options.worldRevision }),
     })
   }
   cancel(jobId: string, options: { signal?: AbortSignal } = {}) {

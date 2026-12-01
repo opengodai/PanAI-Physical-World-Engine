@@ -858,7 +858,8 @@ def run_job(backend, device, request):
 
     job = json.loads(request.read_bytes(), object_pairs_hook=unique_object)
     record(job, ("schemaVersion", "buildingId", "modelId", "zones", "constructions", "elementConstructions"),
-           ("site", "designDays", "weatherRun", "groundTemperatureC", "adiabaticBoundaryIds", "windowGlazing", "operations", "heatPumps"))
+           ("site", "designDays", "weatherRun", "groundTemperatureC", "adiabaticBoundaryIds", "windowGlazing", "operations", "heatPumps",
+            "modelSha256"))
     if type(job["schemaVersion"]) is not int or job["schemaVersion"] != 1:
         raise ValueError("Expected building thermal schema version 1")
     building_id, model_id = identifier(job["buildingId"]), identifier(job["modelId"])
@@ -866,6 +867,8 @@ def run_job(backend, device, request):
         raise ValueError("Choose exactly one of designDays and weatherRun")
     weather_contents, weather = registered_weather(job["weatherRun"]) if "weatherRun" in job else (None, None)
     contents, digest = registered_file(model_id, ".ifc", "IFC model", MAX_IFC_BYTES)
+    if job.get("modelSha256", digest) != digest:
+        raise ValueError("Registered IFC model checksum does not match the world binding")
     source = ifcopenshell.file.from_string(contents.decode("utf-8-sig"))
     glazing = window_glazing(job.get("windowGlazing", {}))
     zones, surfaces, windows, scale, origin = extract_zones(source, job["zones"], job["elementConstructions"],

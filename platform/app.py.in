@@ -1,24 +1,48 @@
 #!@Python3_EXECUTABLE@
 """PanAI project, workflow and asynchronous command service."""
 from __future__ import annotations
-import argparse, base64, hashlib, json, math, mimetypes, os, queue, re, signal
+import argparse, base64, csv, hashlib, io, json, math, mimetypes, os, queue, re, signal
 import subprocess, sys, tempfile, threading, time, uuid
+from array import array
+from bisect import bisect_left, bisect_right
+from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
+from panai_coupling_runtime import ADAPTERS, compile_declaration, declaration_identity, declared_adapter_metadata
+from panai_branch_search import MAX_CANDIDATES, compile_search, metrics_metadata, rank_search, validate_targets
+from panai_observation_replay import calibrate, prepare_observations, replay, split_observations, utc
+from panai_robust_forecast import (apply_forecast, compile_policy, compile_robust_search,
+                                  forecast_report, robust_search_report, validate_forecast_targets)
+from panai_decision_search import (apply_native_values, compile_native_decision, decision_metric_value,
+                                  schedule_layout, validate_decision_report)
+from panai_rigid_scene import parse_scene
 from panai_world_store import WorldConflict, WorldStore, bind_asset, checked, identifier, revision_id
 from panai_result_transfer import RESULT_ADAPTERS, resolve_spacecraft_shared_bus
 
 VERSION = "@PROJECT_VERSION@"
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 TERMINAL = {"succeeded", "failed", "cancelled", "blocked"}
+WORLD_ADVANCE_MODES = {"newton": "verified-native-replay", "genesis-world": "verified-native-replay",
+                       "drake": "verified-native-replay",
+                       "coupled-world": "joint-checkpoint"}
+WORLD_TRACE_LIMIT = 8 * 1024 * 1024
 CONTINUUM_MODES = {"nonlinear", "contact", "structural-dynamics", "fatigue", "fracture", "multiphysics", "thermal-load"}
 PHYSICAL_AI = json.loads(Path(__file__).with_name("physical_ai_backends.json").read_bytes())
 SPECIES = json.loads(Path(__file__).with_name("physical_ai_species.json").read_bytes())
 PHYSICAL_AI_MODES = set(PHYSICAL_AI)
 FIELD_SAMPLES = {"samples": {"schema": "panai.field-samples.v1", "file": "field-samples.json"}}
+ASSET_STATE_SOURCES = {solver: tuple(spec[key] for key in ("stateOutput", "eventOutput") if key in spec)
+                       for solver, spec in PHYSICAL_AI.items()}
+STATE_INDEX_CACHE = OrderedDict()
+STATE_INDEX_LOCK = threading.Lock()
+SOFT_VECTOR_STATE = {"file": "sample-series.jsonl", "maxBytes": 64 * 1024 * 1024, "timeKind": "point",
+                     "timeBasis": "simulation-relative", "referenceFrame": "mesh-reference",
+                     "valueShape": "vector3", "columns": {"displacement": ("displacementM", "m"),
+                                                         "deformed-position": ("deformedPositionM", "m")}}
 CASTING_CURVE_SCHEMA = "panai.casting-liquid-mass-curve.v1"
 CASTING_TEMPERATURE_SCHEMA = "panai.casting-temperature-field.v1"
 NATIVE_RESULT_PORTS = {"field-probe": FIELD_SAMPLES, "casting-thermal": {
@@ -195,7 +219,10 @@ def physical_ai_metadata(solver):
             "worldAssetGroup": spec.get("worldAssetGroup"),
             "resultInputFields": spec.get("resultInputFields", {}),
             "resultAppendFields": spec.get("resultAppendFields", []),
-            "resultPorts": spec.get("resultPorts", {}), "resultAdapters": spec.get("resultAdapters", {})}
+            "resultPorts": spec.get("resultPorts", {}), "resultAdapters": spec.get("resultAdapters", {}),
+            "physicalInputs": spec.get("physicalInputs", {}), "stateOutput": spec.get("stateOutput"),
+            "eventOutput": spec.get("eventOutput"), "decision": spec.get("decision"),
+            **({"couplingAdapters": declared_adapter_metadata()} if solver == "coupled-world" else {})}
 
 
 def native_solver_metadata(solver):
@@ -227,7 +254,22 @@ def args_for_asset(node, args, world, *, defer_species=False):
     if defer_species:
         definition = {**definition, "speciesField": None}
     evidence = bind_asset(node, definition, world, payload)
-    if evidence["observations"]:
+    spaces = [binding for binding in world.get("modelBindings", [])
+              if binding["assetId"] == node["assetId"] and binding["kind"] == "ifc-space"]
+    if node["solver"] == "building-thermal" and spaces:
+        model = payload.get("modelId")
+        selected = {binding["entityId"]: binding for binding in spaces if binding["modelId"] == model}
+        zones = payload.get("zones")
+        if not isinstance(zones, list) or not zones or any(
+                not isinstance(zone, dict) or not isinstance(zone.get("spaceGlobalId"), str)
+                or zone["spaceGlobalId"] not in selected for zone in zones):
+            raise ValueError("Every requested thermal zone must match an IFC space bound to the building and model")
+        evidence["modelBindings"] = [selected[zone["spaceGlobalId"]] for zone in zones]
+        digest = evidence["modelBindings"][0]["sourceSha256"]
+        if payload.get("modelSha256", digest) != digest:
+            raise ValueError("Building model checksum does not match its world model binding")
+        payload["modelSha256"] = digest
+    if evidence["observations"] or "modelBindings" in evidence:
         args = list(args)
         args[index] = json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
         validate_physical_ai_args(node["solver"], args)
@@ -268,6 +310,11 @@ def world_asset_evidence(node, args, world):
             raise ValueError("A model instance references an incompatible world asset")
         require_world_reference(solver_spec, world)
         evidence = {name: {"id": asset_id, "kind": assets[asset_id]["kind"]} for name, asset_id in declared.items()}
+        if node.get("solver") == "coupled-world":
+            payload = json.loads(args[job_payload_index(node, args)])
+            for name, entry in payload["participants"].items():
+                if evidence[name]["kind"] not in ADAPTERS[entry["kind"]].asset_kinds:
+                    raise ValueError(f"World asset for participant {name} is incompatible with its adapter")
         if node.get("solver") == "rail-fleet":
             payload = json.loads(args[job_payload_index(node, args)])
             supply = payload.get("tractionSupply")
@@ -312,7 +359,28 @@ def receipt_path(work, relative):
     return resolved
 
 
-def artifact_json(work, source, name, limit=65536):
+def coupled_recovery_artifact(work, relative, expected):
+    path = Path(relative)
+    if (path.is_absolute() or len(path.parts) != 4 or path.parts[:2] != ("artifacts", "physical-ai")
+            or not re.fullmatch(r"[0-9a-f]{32}", path.parts[2]) or path.name != "coupled-world-recovery.json"):
+        raise ValueError("Invalid native coupled-world recovery reference")
+    project = work.resolve(strict=True)
+    archive = project / path
+    if archive.resolve(strict=True) != archive or not archive.is_file():
+        raise ValueError("Coupled-world recovery must stay in its run directory")
+    with archive.open("rb") as stream:
+        content = stream.read(32769)
+    if len(content) > 32768 or hashlib.sha256(content).hexdigest() != expected:
+        raise ValueError("Coupled-world recovery has changed")
+    state = checked(json.loads(content), ("schema", "modelSha256", "elapsedSeconds", "participants"))
+    if (state["schema"] != "panai.coupled-world-checkpoint.v1" or type(state["elapsedSeconds"]) is not int
+            or not 0 <= state["elapsedSeconds"] <= 10**12 or not isinstance(state["participants"], dict)):
+        raise ValueError("Invalid durable coupled-world checkpoint")
+    revision_id(state["modelSha256"])
+    return state
+
+
+def artifact_json(work, source, name, limit=65536, *, binary=False):
     if source["solver"] == "field-probe":
         relative = Path(source["resultArtifact"])
         if (len(relative.parts) != 3 or relative.parts[0] != "artifacts" or
@@ -322,7 +390,7 @@ def artifact_json(work, source, name, limit=65536):
         if receipt_file != work.resolve() / relative or not receipt_file.is_file():
             raise ValueError("Field result artifact must stay in its project directory")
         expected = source["fieldProbeEvidence"]["outputSha256"].get(name)
-        limit = 262144
+        limit = max(limit, 262144)
     else:
         receipt_file = receipt_path(work, source["resultArtifact"])
         receipt = json.loads(receipt_file.read_bytes())
@@ -339,12 +407,568 @@ def artifact_json(work, source, name, limit=65536):
     if (len(contents) > limit or b"\x00" in contents or
             hashlib.sha256(contents).hexdigest() != expected):
         raise ValueError("Input artifact is too large, invalid or has changed")
-    return contents.decode("utf-8"), {"fromNode": source["id"], "sha256": expected,
-                                    "path": path.relative_to(work.resolve()).as_posix()}
+    return (contents if binary else contents.decode("utf-8")), {
+        "fromNode": source["id"], "sha256": expected, "path": path.relative_to(work.resolve()).as_posix()}
 
 
 def artifact_input(work, source):
     return artifact_json(work, source, PHYSICAL_AI[source["solver"]]["input"]["file"])
+
+
+def archived_accounts(work, node, start, stop, model_sha):
+    contents, source = artifact_json(work, node, "coupled-world-accounts.json")
+    report = json.loads(contents)
+    if (report.get("schema") != "panai.coupled-world-accounts.v1" or report.get("modelSha256") != model_sha
+            or report.get("startSeconds") != start or report.get("stopSeconds") != stop):
+        raise ValueError("Coupled-world receipt does not match the common model and time interval")
+    _, input_source = artifact_input(work, node)
+    return {"accounts": report, "source": source, "inputSource": input_source}
+
+
+def validate_branch_forcing(table, tanks, steps):
+    if not isinstance(table, dict) or table.keys() != tanks.keys():
+        raise ValueError("Every branch must provide future forcing for each tank participant")
+    for participant, periods in table.items():
+        if not isinstance(periods, list) or not 1 <= len(periods) <= 256:
+            raise ValueError(f"Invalid branch forcing periods for {participant}")
+        covered = 0
+        for period in periods:
+            checked(period, ("steps", "inflowM3PerHour", "demandM3PerHour"), ("valveOpenFraction",))
+            count = period["steps"]
+            if type(count) is not int or not 1 <= count <= steps:
+                raise ValueError("Invalid branch forcing step count")
+            covered += count
+            for quantity in ("inflowM3PerHour", "demandM3PerHour"):
+                value = period[quantity]
+                if type(value) not in (int, float) or not 0 <= value <= 1e6:
+                    raise ValueError(f"Invalid branch {quantity} for {participant}")
+            if "valveOpenFraction" in period:
+                value = period["valveOpenFraction"]
+                if "outlet" not in tanks[participant]["model"] or type(value) not in (int, float) or not 0 <= value <= 1:
+                    raise ValueError(f"Invalid branch valve command for {participant}")
+        if covered != steps:
+            raise ValueError(f"Branch forcing must cover the full horizon for {participant}")
+
+
+def branch_deltas(baseline, candidate):
+    water = {asset: {key: value - baseline["water"][asset][key] for key, value in values.items()
+                     if key in baseline["water"][asset]}
+             for asset, values in candidate["water"].items()}
+    electrical = {}
+    for interface, values in candidate["electrical"].items():
+        original = baseline["electrical"][interface]
+        delta = {key: values[key] - original[key] for key in ("batterySuppliedWh", "pumpConsumedWh", "busLossWh", "unservedWh")}
+        left, right = original["undervoltageEvents"], values["undervoltageEvents"]
+        delta["firstUndervoltageSeconds"] = right[0]["effectiveSeconds"] - left[0]["effectiveSeconds"] if left and right else None
+        electrical[interface] = delta
+    return {"water": water, "electrical": electrical}
+
+
+def asset_state_job(store, job_id, revision):
+    job = store.get(job_id)
+    if job.get("worldRevision") != revision:
+        raise ValueError("The run does not belong to the requested world revision")
+    worlds = store.world_for(job["projectId"])
+    return job, worlds.project, worlds.read(revision)["world"]
+
+
+def decode_state_series(contents, spec, bounds):
+    if spec["timeKind"] == "event":
+        return False, event_state_rows(contents, spec["columns"], bounds)
+    if spec.get("valueShape") == "vector3":
+        return False, vector_state_rows(contents, spec["columns"])
+    rows = csv.DictReader(io.StringIO(contents))
+    fields = set(rows.fieldnames or ())
+    columns = spec["columns"]
+    if not {column for column, _ in columns.values()} <= fields:
+        raise ValueError("Missing quantity column in asset state artifact")
+    if spec["timeKind"] == "point":
+        asset_column = spec.get("assetColumn")
+        if "timeSeconds" not in fields or (asset_column and asset_column not in fields):
+            raise ValueError("Missing clock column in asset state artifact")
+        return False, point_state_rows(rows, columns, asset_column)
+    design = {"designDay", "endingHourLocal"} <= fields
+    annual = {"intervalEndLocalStandardTime", "utcOffsetMinutes"} <= fields
+    if design == annual or "spaceGlobalId" not in fields:
+        raise ValueError("Invalid building hourly load columns")
+    return design, building_state_rows(rows, columns, design)
+
+
+class IndexedStateSeries:
+    def __init__(self, columns, bounds=None, clock_origin=None, utc_offset=None, components=1):
+        self.starts = array("d")
+        self.stops = array("d")
+        self.values = {name: array("d") for name in columns}
+        self.counts = dict.fromkeys(columns, 0)
+        self.bounds = bounds
+        self.clock_origin, self.utc_offset = clock_origin, utc_offset
+        self.components = components
+
+    def append(self, start, stop, values):
+        self.starts.append(start)
+        self.stops.append(stop)
+        for name, column in self.values.items():
+            if self.components == 1:
+                column.append(values.get(name, math.nan))
+            else:
+                column.extend(values.get(name, (math.nan,) * self.components))
+            if name in values:
+                self.counts[name] += 1
+
+    def coverage(self):
+        return self.bounds or (self.starts[0], self.stops[-1])
+
+    def selected(self, quantity, start, stop, time_kind, time_window):
+        interval = time_kind == "interval"
+        low = bisect_right(self.stops, start) if interval else bisect_left(self.starts, start)
+        high = bisect_left(self.starts, stop) if time_window else bisect_right(self.starts, start)
+        for index in range(low, high):
+            column = self.values[quantity]
+            offset = index * self.components
+            if math.isnan(column[offset]):
+                continue
+            value = column[offset] if self.components == 1 else list(column[offset:offset + self.components])
+            left, right = self.starts[index], self.stops[index]
+            if interval:
+                clock = {"endingHourLocal": int(right / 3600)}
+                if self.clock_origin is not None:
+                    clock = {
+                        "startLocalStandardTime": (self.clock_origin + timedelta(seconds=left)).isoformat(timespec="seconds"),
+                        "endLocalStandardTime": (self.clock_origin + timedelta(seconds=right)).isoformat(timespec="seconds"),
+                        "utcOffsetMinutes": self.utc_offset,
+                    }
+                yield left, {"value": value, "interval": {**state_coverage(left, right), **clock}}
+            elif time_kind == "event":
+                yield left, {"value": bool(value), "eventTimeSeconds": left}
+            else:
+                yield left, {"value": value, "sampleTimeSeconds": left}
+
+
+def build_state_index(contents, spec, bounds):
+    design, rows = decode_state_series(contents, spec, bounds)
+    indexed = {(): IndexedStateSeries(spec["columns"], bounds=bounds)} if bounds is not None else {}
+    for selectors, start, stop, clock, values in rows:
+        if selectors not in indexed:
+            clock_origin, utc_offset = None, None
+            annual = clock.get("interval", {}).get("startLocalStandardTime")
+            if annual is not None:
+                clock_origin = datetime.fromisoformat(annual) - timedelta(seconds=start)
+                utc_offset = clock["interval"]["utcOffsetMinutes"]
+            components = 3 if spec.get("valueShape") == "vector3" else 1
+            indexed[selectors] = IndexedStateSeries(spec["columns"], clock_origin=clock_origin,
+                                                    utc_offset=utc_offset, components=components)
+        indexed[selectors].append(start, stop, values)
+    return design, indexed
+
+
+def state_series(work, node, spec):
+    contents, source = artifact_json(work, node, spec["file"], limit=spec["maxBytes"], binary=True)
+    bounds = None
+    if spec["timeKind"] == "event":
+        metrics = json.loads(receipt_path(work, node["resultArtifact"]).read_bytes())["metrics"]
+        bounds = (state_seconds(metrics["startSeconds"]), state_seconds(metrics["stopSeconds"]))
+        if bounds[0] >= bounds[1]:
+            raise ValueError("Invalid native event time coverage")
+    key = (node["solver"], spec["file"], source["sha256"], bounds)
+    with STATE_INDEX_LOCK:
+        cached = STATE_INDEX_CACHE.get(key)
+        if cached is not None:
+            STATE_INDEX_CACHE.move_to_end(key)
+            return source, *cached
+    indexed = build_state_index(contents.decode("utf-8"), spec, bounds)
+    with STATE_INDEX_LOCK:
+        STATE_INDEX_CACHE[key] = indexed
+        STATE_INDEX_CACHE.move_to_end(key)
+        if len(STATE_INDEX_CACHE) > 4:
+            STATE_INDEX_CACHE.popitem(last=False)
+    return source, *indexed
+
+
+def event_state_rows(contents, columns, bounds):
+    previous = -1.
+    for line in io.StringIO(contents):
+        row = json.loads(line)
+        timestamp = state_seconds(row["timeSeconds"])
+        if not bounds[0] <= timestamp <= bounds[1] or timestamp <= previous:
+            raise ValueError("Native events must increase within the run's time coverage")
+        previous = timestamp
+        values = {name: row[column] for name, (column, _) in columns.items()}
+        if any(type(value) is not bool for value in values.values()):
+            raise ValueError("Expected a Boolean transition in the event artifact")
+        yield (), timestamp, timestamp, {"eventTimeSeconds": timestamp}, values
+
+
+def vector_state_rows(contents, columns):
+    previous = -1.
+    for line in io.StringIO(contents):
+        row = json.loads(line)
+        timestamp = state_seconds(row["timeSeconds"])
+        if timestamp <= previous:
+            raise ValueError("Vector sample times must be strictly increasing")
+        previous = timestamp
+        for asset_id, point in row["points"].items():
+            values = {name: checked_field_values(point[column], 3) for name, (column, _) in columns.items()}
+            yield (("assetId", identifier(asset_id)),), timestamp, timestamp, {}, values
+
+
+def checked_field_values(values, components):
+    if not isinstance(values, list) or len(values) != components or any(
+            type(value) not in (int, float) or not math.isfinite(value) for value in values):
+        raise ValueError("Archived field values do not match their declared components")
+    return values
+
+
+def probe_state_source(node, nodes):
+    binding = node.get("fieldProbe", {})
+    return nodes.get(binding.get("fromNode"), {}).get("solver")
+
+
+def field_state_evidence(work, node):
+    contents, source = artifact_json(work, node, "field-samples.json")
+    report = json.loads(contents)
+    if (report.get("schema") != "panai.field-samples.v1" or report.get("field") != node["fieldProbe"]["field"] or
+            report.get("components") not in (1, 3) or not isinstance(report.get("unit"), str)):
+        raise ValueError("Archived field does not match its world probe declaration")
+    source["fieldSourceSha256"] = node["fieldProbeEvidence"]["sourceSha256"]
+    return report, source
+
+
+def state_values(row, columns, minimum=None):
+    values = {quantity: float(row[column]) for quantity, (column, _) in columns.items() if row[column]}
+    if any(not math.isfinite(value) or (minimum is not None and value < minimum) for value in values.values()):
+        raise ValueError("Asset state value is nonfinite or outside the quantity's domain")
+    return values
+
+
+def point_state_rows(rows, columns, asset_column=None):
+    last = {}
+    for row in rows:
+        selectors = (("assetId", identifier(row[asset_column])),) if asset_column else ()
+        timestamp = float(row["timeSeconds"] or "nan")
+        if not 0 <= timestamp <= 2**53 - 1 or timestamp <= last.get(selectors, -1.):
+            raise ValueError("Asset state sample times must be finite and strictly increasing")
+        last[selectors] = timestamp
+        yield selectors, timestamp, timestamp, {"sampleTimeSeconds": timestamp}, state_values(row, columns)
+
+
+def building_state_rows(rows, columns, design):
+    hour = timedelta(hours=1)
+    origin, utc_offset = None, None
+    last = {}
+    for row in rows:
+        if design:
+            end_hour = int(row["endingHourLocal"] or "")
+            if not 1 <= end_hour <= 24:
+                raise ValueError("Invalid building design-day hour")
+            selectors = (("spaceGlobalId", row["spaceGlobalId"]), ("designDay", row["designDay"]))
+            stop = end_hour * 3600
+            clock = {"endingHourLocal": end_hour}
+        else:
+            end_time = datetime.fromisoformat(row["intervalEndLocalStandardTime"] or "")
+            offset = int(row["utcOffsetMinutes"] or "")
+            if origin is None:
+                origin = end_time.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+                utc_offset = offset
+                if end_time != origin + hour:
+                    raise ValueError("Building annual load clock must begin in the first hour of the year")
+            if end_time.tzinfo is not None or offset != utc_offset:
+                raise ValueError("Building annual loads must use a fixed local standard time offset")
+            stop = (end_time - origin).total_seconds()
+            if not 3600 <= stop <= 366 * 86400 or stop % 3600:
+                raise ValueError("Invalid building annual load hour")
+            selectors = (("spaceGlobalId", row["spaceGlobalId"]),)
+            clock = {"startLocalStandardTime": (end_time - hour).isoformat(timespec="seconds"),
+                     "endLocalStandardTime": row["intervalEndLocalStandardTime"], "utcOffsetMinutes": utc_offset}
+        start = stop - 3600
+        if start < last.get(selectors, 0):
+            raise ValueError("Building load hours must not overlap")
+        last[selectors] = stop
+        yield selectors, start, stop, {"interval": {**state_coverage(start, stop), **clock}}, state_values(row, columns, minimum=0)
+
+
+def state_coverage(start, stop):
+    return {"startTimeSeconds": start, "endTimeSeconds": stop}
+
+
+def state_query_params(query, required, optional=()):
+    params = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=len(required) + len(optional))
+    checked(params, required, optional)
+    if any(len(values) != 1 for values in params.values()):
+        raise ValueError("Asset state query parameters must be unique")
+    return {key: values[0] for key, values in params.items()}
+
+
+def asset_state_catalog(store, job_id, query):
+    params = state_query_params(query, ("worldRevision",))
+    revision = revision_id(params["worldRevision"])
+    job, work, world = asset_state_job(store, job_id, revision)
+    assets = {asset["id"]: asset for asset in world["assets"]}
+    nodes = {node["id"]: node for node in job["nodes"]}
+    entries = []
+    for node in job["nodes"]:
+        if node.get("solver") == "field-probe":
+            if probe_state_source(node, nodes) == "soft-indentation":
+                entries.extend(catalog_state_sources(work, node,
+                               [assets[asset_id] for asset_id in node["fieldProbe"]["assetIds"]], SOFT_VECTOR_STATE))
+            else:
+                entries.extend(catalog_field_source(work, node, assets))
+            continue
+        for spec in ASSET_STATE_SOURCES.get(node.get("solver"), ()):
+            selected = [assets[asset_id] for asset_id in state_source_assets(node, spec) if asset_id in assets]
+            if selected:
+                entries.extend(catalog_state_sources(work, node, selected, spec))
+    return {"jobId": job_id, "worldRevision": revision, "entries": entries}
+
+
+def catalog_state_sources(work, node, assets, spec):
+    entry = {"nodeId": node["id"], "nodeState": node["state"], "solver": node["solver"],
+             "timeKind": spec["timeKind"],
+             "timeBasis": spec["timeBasis"], "referenceFrame": spec["referenceFrame"],
+             "quantities": [{"quantity": name, "unit": unit} for name, (_, unit) in spec["columns"].items()],
+             "series": [], "availability": "node-unavailable"}
+    field = spec.get("valueShape") == "vector3"
+    if field:
+        entry.update(valueShape="vector3", referenceFrame=node["fieldProbe"]["meshOrigin"])
+    by_asset = {}
+    if node["state"] == "succeeded":
+        try:
+            source, _, indexed = state_series(work, node, spec)
+            if field:
+                source["fieldSourceSha256"] = node["fieldProbeEvidence"]["sourceSha256"]
+            for selectors, samples in indexed.items():
+                context = dict(selectors)
+                bound_asset = context.pop("assetId", None)
+                by_asset.setdefault(bound_asset, []).append({
+                    **context, "coverage": state_coverage(*samples.coverage()), "sampleCounts": samples.counts})
+            entry.update(source=source, availability="available")
+        except (OSError, ValueError, TypeError, KeyError, csv.Error):
+            entry["availability"] = "artifact-unavailable"
+    return [{**entry, "assetId": asset["id"], "assetKind": asset["kind"],
+             "series": by_asset.get(asset["id"] if field or spec.get("assetColumn") else None, [])} for asset in assets]
+
+
+def state_source_assets(node, spec):
+    kinds = spec.get("assetParticipantKinds")
+    if kinds is not None:
+        args = node["args"]
+        case = json.loads(args[job_payload_index(node, args)])
+        return tuple(item["assetId"] for item in case["participants"].values() if item["kind"] in kinds)
+    role = spec.get("assetRole")
+    asset = node.get("assetBindings", {}).get(role) if role else node.get("assetId")
+    return (asset,) if asset is not None else ()
+
+
+def catalog_field_source(work, node, assets):
+    binding = node["fieldProbe"]
+    entry = {"nodeId": node["id"], "nodeState": node["state"], "solver": "field-probe", "timeKind": "static",
+             "timeBasis": "none", "referenceFrame": binding["meshOrigin"], "series": [], "quantities": [],
+             "availability": "node-unavailable"}
+    if node["state"] == "succeeded":
+        try:
+            report, source = field_state_evidence(work, node)
+            entry.update(source=source, availability="available",
+                         valueShape="scalar" if report["components"] == 1 else "vector3",
+                         quantities=[{"quantity": report["field"], "unit": report["unit"]}])
+        except (OSError, ValueError, KeyError):
+            entry["availability"] = "artifact-unavailable"
+    return [{**entry, "assetId": asset_id, "assetKind": assets[asset_id]["kind"]} for asset_id in binding["assetIds"]]
+
+
+def query_asset_field(store, job_id, asset_id, query):
+    params = state_query_params(query, ("worldRevision", "quantity"), ("nodeId",))
+    revision, asset_id = revision_id(params["worldRevision"]), identifier(asset_id)
+    quantity = identifier(params["quantity"])
+    node_id = identifier(params["nodeId"]) if "nodeId" in params else None
+    job, work, world = asset_state_job(store, job_id, revision)
+    asset = next((asset for asset in world["assets"] if asset["id"] == asset_id), None)
+    if asset is None:
+        raise FileNotFoundError("Asset is absent from the requested world revision")
+    nodes = {node["id"]: node for node in job["nodes"]}
+    candidates = [node for node in nodes.values() if node.get("solver") == "field-probe"
+                  and probe_state_source(node, nodes) != "soft-indentation"
+                  and node["fieldProbe"]["field"] == quantity and asset_id in node["fieldProbe"]["assetIds"]
+                  and (node_id is None or node["id"] == node_id)]
+    response = {"worldRevision": revision, "jobId": job_id, "assetId": asset_id, "quantity": quantity}
+    if not candidates:
+        return {**response, "status": "unavailable"}
+    if len(candidates) > 1:
+        return {**response, "status": "ambiguous", "nodeIds": [node["id"] for node in candidates]}
+    node = candidates[0]
+    if node["state"] != "succeeded":
+        return {**response, "status": "unavailable", "nodeId": node["id"], "nodeState": node["state"]}
+    report, source = field_state_evidence(work, node)
+    sample = next((sample for sample in report["samples"] if sample["id"] == asset_id), None)
+    if sample is None:
+        raise ValueError("Archived field omitted the requested world asset")
+    values = sample["values"]
+    value = None
+    if values is not None:
+        checked_field_values(values, report["components"])
+        value = values[0] if report["components"] == 1 else values
+    return {**response, "status": "field", "sampleStatus": sample["status"], "value": value,
+            "positionM": asset["position"], "referenceFrame": node["fieldProbe"]["meshOrigin"],
+            "unit": report["unit"], "source": source}
+
+
+def state_seconds(value):
+    seconds = float(value)
+    if not 0 <= seconds <= 2**53 - 1:
+        raise ValueError("Asset state time must be finite and non-negative")
+    return seconds
+
+
+def query_asset_state(store, job_id, asset_id, query, time_window=False, *, observation_cache=None):
+    time_fields = ("startTimeSeconds", "endTimeSeconds") if time_window else ("timeSeconds",)
+    optional = ("nodeId", "spaceGlobalId", "designDay") + (("limit",) if time_window else ())
+    params = state_query_params(query, ("worldRevision", "quantity", *time_fields), optional)
+    revision = revision_id(params["worldRevision"])
+    asset_id = identifier(asset_id)
+    quantity = identifier(params["quantity"])
+    node_id = identifier(params["nodeId"]) if "nodeId" in params else None
+    start = state_seconds(params[time_fields[0]])
+    stop = state_seconds(params[time_fields[1]]) if time_window else start
+    limit = int(params.get("limit", "100"))
+    if time_window and (start >= stop or not 1 <= limit <= 1000):
+        raise ValueError("A time window requires increasing bounds and a limit from 1 to 1000")
+    job, work, world = asset_state_job(store, job_id, revision)
+    if not any(asset["id"] == asset_id for asset in world["assets"]):
+        raise FileNotFoundError("Asset is absent from the requested world revision")
+
+    response = {"worldRevision": revision, "jobId": job_id, "assetId": asset_id, "quantity": quantity}
+    if time_window:
+        response["requestedWindow"] = state_coverage(start, stop)
+    else:
+        response["requestedTimeSeconds"] = start
+    candidates = [(node, spec) for node in job["nodes"] if node_id is None or node["id"] == node_id
+                  for spec in ASSET_STATE_SOURCES.get(node.get("solver"), ())
+                  if quantity in spec["columns"] and asset_id in state_source_assets(node, spec)]
+    if quantity in SOFT_VECTOR_STATE["columns"]:
+        nodes = {node["id"]: node for node in job["nodes"]}
+        candidates.extend((node, SOFT_VECTOR_STATE) for node in nodes.values() if node.get("solver") == "field-probe"
+                          and probe_state_source(node, nodes) == "soft-indentation"
+                          and asset_id in node["fieldProbe"]["assetIds"] and (node_id is None or node["id"] == node_id))
+    if not candidates:
+        return {**response, "status": "unavailable"}
+    if len(candidates) > 1:
+        return {**response, "status": "ambiguous", "nodeIds": [node["id"] for node, _ in candidates]}
+    node, spec = candidates[0]
+    if node["state"] != "succeeded":
+        return {**response, "status": "unavailable", "nodeId": node["id"], "nodeState": node["state"]}
+    interval = spec["timeKind"] == "interval"
+    guid, design_day = params.get("spaceGlobalId"), params.get("designDay")
+    if interval:
+        if not re.fullmatch(r"[0-3][A-Za-z0-9_$]{21}", guid or ""):
+            raise ValueError("Building energy requires an IFC spaceGlobalId")
+        response["spaceGlobalId"] = guid
+        if design_day is not None:
+            response["designDay"] = identifier(design_day).upper()
+    elif guid is not None or design_day is not None:
+        raise ValueError("IFC space and design-day selectors are only supported for building energy")
+
+    cache_key = (job_id, node["id"], spec["file"])
+    series = observation_cache.get(cache_key) if observation_cache is not None else None
+    if series is None:
+        series = state_series(work, node, spec)
+        if observation_cache is not None:
+            observation_cache[cache_key] = series
+    source, design, indexed = series
+    source = dict(source)
+    if interval and design != (design_day is not None):
+        raise ValueError("Select designDay for design-day jobs and omit it for annual jobs")
+    response.update(unit=spec["columns"][quantity][1], source=source,
+                    timeBasis=spec["timeBasis"], referenceFrame=spec["referenceFrame"])
+    selectors = tuple((name, response[name]) for name in ("spaceGlobalId", "designDay") if name in response)
+    if spec.get("assetColumn"):
+        selectors = (("assetId", asset_id),)
+    if spec.get("valueShape") == "vector3":
+        selectors = (("assetId", asset_id),)
+        response.update(valueShape="vector3", referenceFrame=node["fieldProbe"]["meshOrigin"],
+                        positionM=next(asset["position"] for asset in world["assets"] if asset["id"] == asset_id))
+        source["fieldSourceSha256"] = node["fieldProbeEvidence"]["sourceSha256"]
+    samples = indexed.get(selectors)
+    if samples is None:
+        return {**response, "status": "missing"}
+    return read_state_window(response, samples, start, stop, time_window, spec["timeKind"], limit)
+
+
+def read_state_window(response, series, start, stop, time_window, time_kind, limit):
+    first, last = series.coverage()
+    next_start = None
+    interval = time_kind == "interval"
+    samples = []
+    for row_start, sample in series.selected(response["quantity"], start, stop, time_kind, time_window):
+        if len(samples) == limit:
+            next_start = row_start
+            break
+        samples.append(sample)
+    if not time_window and samples:
+        semantics = {"status": "interval", "statistic": "sum"} if interval else {
+            "status": "event" if time_kind == "event" else "sampled"}
+        return {**response, **semantics, **samples[0]}
+    response["coverage"] = state_coverage(first, last)
+    outside = (stop <= first if time_window else start < first) or (start >= last if interval else start > last)
+    if time_window and (samples or (time_kind == "event" and not outside)):
+        return {**response, "status": "series", "timeKind": time_kind,
+                **({"statistic": "sum"} if interval else {}), "samples": samples, "nextStartTimeSeconds": next_start}
+    return {**response, "status": "out-of-range" if outside else "missing"}
+
+
+def compare_asset_state(store, body):
+    checked(body, ("worldRevision", "assetId", "quantity", "timeSeconds", "baseline", "candidate"),
+            ("spaceGlobalId", "designDay", "limits"))
+    limits = checked(body.get("limits", {}), (), ("minimum", "maximum"))
+    if any(type(value) not in (int, float) or not -1e300 <= value <= 1e300 for value in limits.values()):
+        raise ValueError("Comparison limits must be finite numbers in the queried unit")
+    if limits.get("minimum", -math.inf) > limits.get("maximum", math.inf):
+        raise ValueError("Comparison limits must be ordered")
+    selection = {key: body[key] for key in ("worldRevision", "quantity", "timeSeconds", "spaceGlobalId", "designDay")
+                 if key in body}
+    sides = {}
+    for name in ("baseline", "candidate"):
+        run = checked(body[name], ("jobId",), ("nodeId",))
+        identifier(run["jobId"])
+        query = {**selection, **({"nodeId": run["nodeId"]} if "nodeId" in run else {})}
+        sides[name] = query_asset_state(store, run["jobId"], body["assetId"], urlencode(query))
+    baseline, candidate = sides["baseline"], sides["candidate"]
+    result = {"worldRevision": body["worldRevision"], "assetId": body["assetId"], "quantity": body["quantity"],
+              "timeSeconds": baseline["requestedTimeSeconds"], **sides}
+    if baseline["jobId"] == candidate["jobId"]:
+        raise ValueError("Select two different workflow runs for the comparison")
+    if (baseline["status"] not in ("sampled", "interval") or candidate["status"] not in ("sampled", "interval") or
+            any(type(sample.get("value")) not in (int, float) for sample in sides.values())):
+        return {**result, "status": "incomparable", "reason": "numeric-values-unavailable"}
+    for key in ("status", "unit", "timeBasis", "referenceFrame", "statistic", "interval"):
+        if baseline.get(key) != candidate.get(key):
+            return {**result, "status": "incomparable", "reason": f"different-{key}"}
+    delta = candidate["value"] - baseline["value"]
+    if not math.isfinite(delta):
+        raise ValueError("Asset state comparison difference exceeds the numeric range")
+    inputs = {}
+    for name, sample in sides.items():
+        job = store.get(sample["jobId"])
+        node = next(node for node in job["nodes"] if node["id"] == sample["source"]["fromNode"])
+        work = store.world_for(job["projectId"]).project
+        content, input_source = artifact_input(work, node)
+        inputs[name] = json.loads(content)
+        receipt = json.loads(receipt_path(work, node["resultArtifact"]).read_bytes())
+        sample.update(inputSource=input_source, solver=node["solver"], solverVersion=receipt["version"])
+        metrics = receipt["metrics"]
+        model_digest = metrics.get("modelSha256") or metrics.get("ifcSha256")
+        if model_digest is not None:
+            sample["modelSha256"] = model_digest
+    initial, updated = inputs["baseline"], inputs["candidate"]
+    changed = sorted(key for key in initial.keys() | updated.keys()
+                     if key not in initial or key not in updated or initial[key] != updated[key])
+    result.update(status="compared", delta=delta, unit=baseline["unit"], changedInputFields=changed,
+                  sameInput=baseline["inputSource"]["sha256"] == candidate["inputSource"]["sha256"])
+    if "modelSha256" in baseline and "modelSha256" in candidate:
+        result["sameModel"] = (baseline["solver"] == candidate["solver"] and
+                               baseline["modelSha256"] == candidate["modelSha256"])
+    if limits:
+        result["limits"] = {**limits, **{name + "Meets": limits.get("minimum", -math.inf) <= sample["value"]
+                                                                 <= limits.get("maximum", math.inf)
+                                         for name, sample in sides.items()}}
+    return result
 
 
 def result_port(node, nodes):
@@ -364,6 +988,13 @@ def result_port(node, nodes):
         port = {**port, "schema": schema, "sharedGridSupply": True}
     if not port or port["schema"] != schema or (not native_schema and adapter not in RESULT_ADAPTERS):
         raise ValueError("Result port and adapter schemas are incompatible")
+    expected = PHYSICAL_AI.get(node.get("solver"), {}).get("physicalInputs", {}).get(adapter)
+    if expected:
+        offered = port.get("physical", {})
+        for field in ("quantity", "unit", "timeKind", "timeBasis", "referenceFrame"):
+            if offered.get(field) != expected[field]:
+                raise ValueError(f"Physical connection {upstream}.{name} → {node['id']}: "
+                                 f"{field} requires {expected[field]}, got {offered.get(field)}")
     if schema == "panai.field-samples.v1" and source["fieldProbe"]["field"] != "temperature":
         raise ValueError("The freshwater saturation adapter requires a temperature probe")
     if "inputFrom" in node:
@@ -374,6 +1005,46 @@ def result_port(node, nodes):
 def validate_json_binding(node, upstream, port, binding, target):
     validate, _ = RESULT_ADAPTERS[binding["adapter"]]
     config = validate(binding["parameters"], target)
+    if binding["adapter"] == "world-state-to-cosmos3" and WORLD_ADVANCE_MODES.get(upstream.get("solver")) != "verified-native-replay":
+        raise ValueError("Cosmos 3 world conditioning requires an archived native rigid scene")
+    if binding["adapter"] == "fmi-network-resume":
+        if upstream.get("solver") != "fmi" or "inputFrom" in upstream:
+            raise ValueError("FMI continuation requires an upstream network with an inline template")
+        args = upstream.get("args", [])
+        original = json.loads(args[job_payload_index(upstream, args)])
+        original_models = original.get("models") if isinstance(original, dict) else None
+        if (not isinstance(original, dict) or original.get("writeCheckpoint") is not True or
+                not isinstance(original_models, dict) or original_models.keys() != target["models"].keys()):
+            raise ValueError("FMI continuation must reference a checkpoint from the same named instances")
+    if binding["adapter"] == "cross-solver-resume":
+        if upstream.get("solver") != "fmi-tank" or upstream.get("assetBindings") != node.get("assetBindings"):
+            raise ValueError("Cross-solver continuation must preserve both world asset bindings")
+        args = upstream.get("args", [])
+        original = json.loads(args[job_payload_index(upstream, args)])
+        original_tank = original.get("tank") if isinstance(original, dict) else None
+        if (not isinstance(original_tank, dict) or {k: v for k, v in original_tank.items() if k != "initial"} != target["tank"]
+                or any(original.get(key) != target.get(key) for key in ("controller", "stepSeconds"))):
+            raise ValueError("Cross-solver continuation must preserve model inputs and the communication step")
+    if binding["adapter"] == "coupled-world-resume":
+        if upstream.get("solver") != "coupled-world" or upstream.get("assetBindings") != node.get("assetBindings"):
+            raise ValueError("Coupled-world continuation must preserve all world asset bindings")
+        args = upstream.get("args", [])
+        original = json.loads(args[job_payload_index(upstream, args)])
+        original_binding = upstream.get("resultFrom")
+        original_resuming = ("resumeFrom" in original or
+                             (isinstance(original_binding, dict) and original_binding.get("adapter") == "coupled-world-resume"))
+        previous = declaration_identity(original, *compile_declaration(original, resuming=original_resuming))
+        following = declaration_identity(target, *compile_declaration(target, resuming=True))
+        if previous != following:
+            raise ValueError("Coupled-world continuation must preserve topology, models, conservation rules and clock")
+    physical = PHYSICAL_AI.get(node["solver"], {}).get("physicalInputs", {}).get(binding["adapter"], {})
+    equal_fields = physical.get("matchInputFields", ())
+    if equal_fields and "inputFrom" not in upstream:
+        args = upstream.get("args", [])
+        source_input = json.loads(args[job_payload_index(upstream, args)])
+        for field in equal_fields:
+            if not isinstance(source_input, dict) or field not in source_input or source_input[field] != target.get(field):
+                raise ValueError(f"Physical connection {upstream['id']} → {node['id']} requires matching {field}")
     schema = port["schema"]
     if schema == "panai.stormwater-ponding.v1" and upstream.get("assetId") != config[0]:
         raise ValueError("Temporary ponding limits must bind the drainage or terrain asset")
@@ -472,6 +1143,17 @@ def validate_json_binding(node, upstream, port, binding, target):
     if binding["adapter"] == "tide-to-coastal-wave" and (
             upstream.get("solver") != "port-tide" or node.get("assetId") != config[0] or upstream.get("assetId") != config[1]):
         raise ValueError("Tidal waves must bind the declared tide facility and coastal transect")
+    if adapter == "coastal-spectrum-to-voyage":
+        origin = upstream.get("resultFrom")
+        origin_parameters = origin.get("parameters") if isinstance(origin, dict) else None
+        args = upstream.get("args", [])
+        if (upstream.get("solver") != "geodesic-coastal-wave" or upstream.get("assetId") != config[0] or
+                not isinstance(origin_parameters, dict) or origin.get("adapter") != "tide-to-coastal-wave" or
+                origin_parameters.get("facilityId") != config[1]):
+            raise ValueError("Voyage sea state requires a WGS84 spectrum forced by its destination tide")
+        case = json.loads(args[job_payload_index(upstream, args)])
+        if not isinstance(case, dict) or "offshoreSpectrum" not in case or case.get("startAt") != target["startAt"]:
+            raise ValueError("Voyage sea state requires spectral forcing with the same UTC origin")
     if binding["adapter"] == "tide-to-berth" and (
             node.get("assetId") != config[0] or upstream.get("assetId") != config[0]):
         raise ValueError("Tide and berth must bind the same port asset")
@@ -1161,6 +1843,637 @@ class Store:
         path.mkdir(); (path / "artifacts").mkdir(); atomic_json(path / "project.json", project)
         return project
 
+    def coupled_checkpoint_resume(self, project_id, revision, node, payload):
+        reference = checked(payload["resumeFrom"], ("jobId", "nodeId"), ("sha256",))
+        previous = self.get(identifier(reference["jobId"]))
+        if previous["projectId"] != project_id or previous.get("worldRevision") != revision:
+            raise ValueError("Recovery must use the same project and world revision")
+        source = next((entry for entry in previous["nodes"] if entry["id"] == identifier(reference["nodeId"])), None)
+        if not source or source.get("solver") != "coupled-world":
+            raise ValueError("The source node is not a coupled-world checkpoint producer")
+        if source.get("assetBindings") != node.get("assetBindings"):
+            raise ValueError("Recovery must preserve every original world asset binding")
+        original = json.loads(source["args"][job_payload_index(source, source["args"])])
+        prior_binding = source.get("resultFrom")
+        original_resuming = "resumeFrom" in original or isinstance(prior_binding, dict)
+        old = declaration_identity(original, *compile_declaration(original, resuming=original_resuming))
+        new = declaration_identity(payload, *compile_declaration(payload, resuming=True))
+        if old != new:
+            raise ValueError("Recovery must preserve execution mode, topology, models, conservation rules and clock")
+        checkpoint, metadata = self.read_coupled_checkpoint(project_id, source)
+        if reference.get("sha256", metadata["sha256"]) != metadata["sha256"]:
+            raise ValueError("The source checkpoint no longer matches the pinned SHA-256")
+        if checkpoint["elapsedSeconds"] != metadata["elapsedSeconds"] or checkpoint["participants"].keys() != payload["participants"].keys():
+            raise ValueError("Recovery checkpoint clock or participants do not match the archive")
+        return checkpoint, {**reference, **metadata}
+
+    def read_coupled_checkpoint(self, project_id, source):
+        work = self.project_path(project_id)
+        if source["state"] == "failed" and "recovery" in source:
+            metadata = source["recovery"]
+            checkpoint = coupled_recovery_artifact(work, source["recoveryArtifact"], metadata["sha256"])
+            return checkpoint, {**metadata, "kind": "recovery"}
+        if source["state"] != "succeeded":
+            raise ValueError("Source must publish a completed checkpoint or a failed-run recovery checkpoint")
+        contents, reference = artifact_json(work, source, "coupled-world-checkpoint.json", 32768)
+        checkpoint = checked(json.loads(contents), ("schema", "modelSha256", "elapsedSeconds", "participants"))
+        if (checkpoint["schema"] != "panai.coupled-world-checkpoint.v1" or type(checkpoint["elapsedSeconds"]) is not int
+                or not 0 <= checkpoint["elapsedSeconds"] <= 10**12 or not isinstance(checkpoint["participants"], dict)):
+            raise ValueError("Invalid completed coupled-world checkpoint")
+        revision_id(checkpoint["modelSha256"])
+        return checkpoint, {"sha256": reference["sha256"], "elapsedSeconds": checkpoint["elapsedSeconds"], "kind": "completed"}
+
+    def submit_world_advance(self, body, key):
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
+            raise ValueError("Provide an Idempotency-Key of 1 to 128 letters, digits, dots, underscores or hyphens")
+        checked(body, ("source", "worldRevision", "steps", "actions"))
+        reference = checked(body["source"], ("jobId", "nodeId"), ("sha256",))
+        previous = self.get(identifier(reference["jobId"]))
+        source_id = identifier(reference["nodeId"])
+        project_id, revision = previous["projectId"], revision_id(body["worldRevision"])
+        if previous.get("worldRevision") != revision:
+            raise ValueError("World advance must use the source run's immutable world revision")
+        source = next((entry for entry in previous["nodes"] if entry["id"] == source_id), None)
+        mode = WORLD_ADVANCE_MODES.get(source.get("solver")) if source else None
+        if mode is None:
+            raise ValueError("Source solver does not advertise a world advance mode")
+        steps = body["steps"]
+        if type(steps) is not int or not 1 <= steps <= 10000:
+            raise ValueError("World advance steps must be an integer between 1 and 10000")
+        request_sha = hashlib.sha256(json.dumps(body, ensure_ascii=False, allow_nan=False, sort_keys=True,
+                                               separators=(",", ":")).encode()).hexdigest()
+        key_sha = hashlib.sha256(key.encode("ascii")).hexdigest()
+        job_id = uuid.uuid5(uuid.NAMESPACE_URL, f"panai:world-advance:{project_id}:{key_sha}").hex
+        identity = {"keySha256": key_sha, "requestSha256": request_sha}
+        with self.lock:
+            if self.path(job_id).exists():
+                original = self.get(job_id)
+                if original.get("advanceRequest") != identity:
+                    raise WorldConflict("This world advance key belongs to a different action request")
+                return original
+            worlds = self.world_for(project_id)
+            world = worlds.read(revision)["world"]
+            if mode == "joint-checkpoint":
+                node, advance = self.coupled_advance_case(project_id, source, reference, steps, body["actions"])
+            else:
+                node, advance = self.rigid_advance_case(worlds.project, world, source, reference, steps, body["actions"])
+            job = self.prepare_job({"projectId": project_id, "worldRevision": revision, "name": "World advance", "nodes": [node]})
+            job.update(id=job_id, advanceRequest=identity, worldAdvance={**advance, "mode": mode, "solver": source["solver"],
+                       "steps": steps, "nodeId": node["id"]})
+            return self.start_job(job)
+
+    def coupled_advance_case(self, project_id, source, reference, steps, actions):
+        checked(actions, ("kind", "forcing"))
+        if actions["kind"] != "forcing":
+            raise ValueError("This world requires typed forcing actions")
+        checkpoint, metadata = self.read_coupled_checkpoint(project_id, source)
+        if reference.get("sha256", metadata["sha256"]) != metadata["sha256"]:
+            raise ValueError("World advance checkpoint SHA-256 changed")
+        if source["state"] == "succeeded":
+            archived, _ = artifact_input(self.project_path(project_id), source)
+        else:
+            args = source["args"]
+            archived = args[job_payload_index(source, args)]
+        case = json.loads(archived)
+        case.pop("resume", None)
+        tanks = {name: entry for name, entry in case["participants"].items() if "forcing" in entry}
+        forcing = actions["forcing"]
+        validate_branch_forcing(forcing, tanks, steps)
+        for name, entry in tanks.items():
+            entry["model"].pop("initial", None)
+            entry["forcing"] = forcing[name]
+        start, width = checkpoint["elapsedSeconds"], case["stepSeconds"]
+        stop = start + steps * width
+        if (any(entry["kind"] == "battery" for entry in case["participants"].values())
+                and stop > min(512 * width, 604800)):
+            raise ValueError("World advance exceeds the battery graph's replay budget")
+        pinned = {**reference, "sha256": metadata["sha256"]}
+        case.update(steps=steps, resumeFrom=pinned)
+        node = {"id": "advance", "solver": "coupled-world", "args": ["--coupled-world-json", json.dumps(case, separators=(",", ":"))]}
+        return node, {"source": pinned, "modelSha256": checkpoint["modelSha256"],
+                      "stepSeconds": width, "startSeconds": start, "stopSeconds": stop}
+
+    @staticmethod
+    def rigid_advance_case(work, world, source, reference, steps, actions):
+        checked(actions, ("kind", "commands"))
+        commands = actions["commands"]
+        if actions["kind"] != "rigid-velocity" or not isinstance(commands, list):
+            raise ValueError("This world requires rigid velocity commands")
+        if source["state"] != "succeeded" or world["referenceFrame"]["type"] != "local-cartesian":
+            raise ValueError("Rigid advance requires a completed native scene in a local Cartesian world")
+        archived, _ = artifact_input(work, source)
+        scene = json.loads(archived)
+        width, start_step, _, _, bodies, _ = parse_scene(scene)
+        if bodies.keys() - {asset["id"] for asset in world["assets"]}:
+            raise ValueError("Every native rigid body must identify an asset in the selected world")
+        if start_step + steps > 600 or len(scene.get("actions", ())) + len(commands) > 1024:
+            raise ValueError("Rigid world advance exceeds the native replay step or action budget")
+        existing = scene.setdefault("actions", [])
+        for item in commands:
+            checked(item, ("step", "body", "setVelocityMps"))
+            if type(item["step"]) is not int or not 0 <= item["step"] < steps:
+                raise ValueError("Action step must be relative to the new world advance interval")
+            existing.append({**item, "step": start_step + item["step"]})
+        scene["steps"] = start_step + steps
+        parse_scene(scene)
+        _, trace = artifact_json(work, source, "world-state.jsonl", WORLD_TRACE_LIMIT)
+        if reference.get("sha256", trace["sha256"]) != trace["sha256"]:
+            raise ValueError("World advance replay prefix SHA-256 changed")
+        receipt = json.loads(receipt_path(work, source["resultArtifact"]).read_bytes())
+        node = {"id": "advance", "solver": source["solver"],
+                "args": ["--scene-json", json.dumps(scene, separators=(",", ":")), "--device", receipt["device"]]}
+        pinned = {**reference, "sha256": trace["sha256"]}
+        return node, {"source": pinned, "stepSeconds": width, "startStep": start_step, "stopStep": scene["steps"],
+                      "startSeconds": start_step * width, "stopSeconds": scene["steps"] * width,
+                      "runtimeVersion": receipt["version"], "device": receipt["device"]}
+
+    def verify_world_advance(self, work, node, job, native_receipt):
+        plan = job["worldAdvance"]
+        receipt = json.loads(native_receipt.read_bytes())
+        metrics = receipt["metrics"]
+        if plan["mode"] == "joint-checkpoint":
+            if (metrics["startSeconds"] != plan["startSeconds"] or metrics["stopSeconds"] != plan["stopSeconds"]
+                    or metrics["modelSha256"] != plan["modelSha256"]):
+                raise ValueError("Native world advance changed its clock or model")
+            checkpoint, _ = self.read_coupled_checkpoint(job["projectId"], node)
+            if checkpoint["elapsedSeconds"] != plan["stopSeconds"] or checkpoint["modelSha256"] != plan["modelSha256"]:
+                raise ValueError("Native world advance published an incompatible joint checkpoint")
+            return
+        if (receipt["version"] != plan["runtimeVersion"] or receipt["device"] != plan["device"]
+                or metrics["steps"] != plan["stopStep"] or metrics["dtSeconds"] != plan["stepSeconds"]):
+            raise ValueError("Rigid world advance changed solver release, device or clock")
+        prev = self.get(plan["source"]["jobId"])
+        original = next(node for node in prev["nodes"] if node["id"] == plan["source"]["nodeId"])
+        prefix, evidence = artifact_json(work, original, "world-state.jsonl", WORLD_TRACE_LIMIT)
+        trace, _ = artifact_json(work, node, "world-state.jsonl", WORLD_TRACE_LIMIT)
+        if evidence["sha256"] != plan["source"]["sha256"] or not trace.startswith(prefix) or trace == prefix:
+            raise ValueError("Native replay did not reproduce the exact archived rigid state prefix")
+
+    def world_advance_result(self, job_id):
+        job = self.get(job_id)
+        plan = job.get("worldAdvance")
+        if not plan:
+            raise ValueError("This run has no world advance plan")
+        node = next(node for node in job["nodes"] if node["id"] == plan["nodeId"])
+        result = {"jobId": job_id, "worldRevision": job["worldRevision"], "state": node["state"], "plan": plan}
+        if node["state"] == "succeeded":
+            work = self.project_path(job["projectId"])
+            receipt = json.loads(receipt_path(work, node["resultArtifact"]).read_bytes())
+            metrics = receipt["metrics"]
+            kind = plan["mode"]
+            artifact_name = "world-state.jsonl" if kind == "verified-native-replay" else "coupled-world-checkpoint.json"
+            _, artifact = artifact_json(work, node, artifact_name, WORLD_TRACE_LIMIT if kind == "verified-native-replay" else 32768)
+            result["nextSource"] = {"jobId": job_id, "nodeId": node["id"], "sha256": artifact["sha256"]}
+            result["stateSource"] = artifact
+            result["nativeReceipt"] = node["resultArtifact"]
+            if kind == "verified-native-replay":
+                result["finalBodies"] = metrics["finalBodies"]
+            else:
+                result["finalTankLevelsM"] = metrics["finalTankLevelsM"]
+                result["balances"] = {name: value for name, value in metrics.items() if name.startswith("maximum") and "Residual" in name}
+                event_file = "coupled-world-undervoltage.json"
+                if event_file in receipt["sha256"]:
+                    contents, events = artifact_json(work, node, event_file)
+                    result["events"] = {"source": events, "items": json.loads(contents)["events"]}
+        return result
+
+    def submit_branch_run(self, body, key, *, search_plan=None, search_request=None):
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
+            raise ValueError("Provide an Idempotency-Key of 1 to 128 letters, digits, dots, underscores or hyphens")
+        checked(body, ("source", "worldRevision", "steps", "baseline", "branches"))
+        reference = checked(body["source"], ("jobId", "nodeId"))
+        source_job = self.get(identifier(reference["jobId"]))
+        project_id = source_job["projectId"]
+        revision = revision_id(body["worldRevision"])
+        if source_job.get("worldRevision") != revision:
+            raise ValueError("Branches require the checkpoint's original world revision")
+        source_id = identifier(reference["nodeId"])
+        source = next((node for node in source_job["nodes"] if node["id"] == source_id), None)
+        if (not source or source.get("solver") != "coupled-world" or
+                (source["state"] != "succeeded" and not (source["state"] == "failed" and "recovery" in source))):
+            raise ValueError("Branch source must publish a committed coupled-world checkpoint")
+        steps = body["steps"]
+        if type(steps) is not int or not 1 <= steps <= 10000:
+            raise ValueError("Branch step count must be between 1 and 10000")
+        baseline = identifier(body["baseline"])
+        variants = body["branches"]
+        capacity = MAX_CANDIDATES if search_plan is not None else 8
+        if not isinstance(variants, list) or not 2 <= len(variants) <= capacity:
+            raise ValueError(f"Submit 2 to {capacity} named branches")
+        request_sha = hashlib.sha256(json.dumps(search_request if search_request is not None else body,
+                                               ensure_ascii=False, allow_nan=False, sort_keys=True,
+                                               separators=(",", ":")).encode()).hexdigest()
+        key_sha = hashlib.sha256(key.encode("ascii")).hexdigest()
+        namespace = "branch-search" if search_plan is not None else "branches"
+        job_id = uuid.uuid5(uuid.NAMESPACE_URL, f"panai:{namespace}:{project_id}:{key_sha}").hex
+        identity = {"keySha256": key_sha, "requestSha256": request_sha}
+        with self.lock:
+            if self.path(job_id).exists():
+                original = self.get(job_id)
+                if original.get("branchRequest") != identity:
+                    raise WorldConflict("This branch run key belongs to a different submission")
+                return original
+            checkpoint, metadata = self.read_coupled_checkpoint(project_id, source)
+            if metadata["kind"] == "completed":
+                original_input, input_reference = artifact_input(self.project_path(project_id), source)
+                template = json.loads(original_input)
+                compile_declaration(template)
+                input_kind, input_sha = "archived-solver-input", input_reference["sha256"]
+            else:
+                args = source["args"]
+                original_input = args[job_payload_index(source, args)]
+                template = json.loads(original_input)
+                compile_declaration(template, resuming="resumeFrom" in template or "resultFrom" in source)
+                input_kind = "workflow-template"
+                input_sha = hashlib.sha256(original_input.encode()).hexdigest()
+            template.pop("resume", None)
+            template.pop("resumeFrom", None)
+            tanks = {name: item for name, item in template["participants"].items() if "forcing" in item}
+            for tank in tanks.values():
+                tank["model"].pop("initial", None)
+            template.update(steps=steps, resumeFrom={**reference, "sha256": metadata["sha256"]})
+            if search_plan is not None:
+                validate_targets(search_plan, template)
+            if (any(item["kind"] == "battery" for item in template["participants"].values())
+                    and checkpoint["elapsedSeconds"] + steps * template["stepSeconds"] > min(
+                        512 * template["stepSeconds"], 604800)):
+                raise ValueError("Branch horizon exceeds the battery graph's replay budget")
+            forcing_by_id, nodes = {}, []
+            for variant in variants:
+                checked(variant, ("id", "forcing"))
+                branch_id = identifier(variant["id"])
+                if branch_id in forcing_by_id:
+                    raise ValueError("Branch IDs must be distinct")
+                forcing = variant["forcing"]
+                validate_branch_forcing(forcing, tanks, steps)
+                forcing_by_id[branch_id] = forcing
+                payload = deepcopy(template)
+                for name, periods in forcing.items():
+                    payload["participants"][name]["forcing"] = periods
+                nodes.append({"id": branch_id, "solver": "coupled-world",
+                              "args": ["--coupled-world-json", json.dumps(payload, ensure_ascii=False, separators=(",", ":"))]})
+            if baseline not in forcing_by_id:
+                raise ValueError("Baseline must name a submitted branch")
+            changes = {branch: sorted(name for name, periods in forcing.items() if periods != forcing_by_id[baseline][name])
+                       for branch, forcing in forcing_by_id.items()}
+            start = checkpoint["elapsedSeconds"]
+            job = self.prepare_job({"projectId": project_id, "worldRevision": revision, "name": "Checkpoint branches", "nodes": nodes})
+            job.update(id=job_id, branchRequest=identity,
+                       branchPlan={"baseline": baseline, "source": {**reference, **metadata,
+                                  "modelSha256": checkpoint["modelSha256"], "inputSha256": input_sha, "inputKind": input_kind},
+                                   "startSeconds": start, "stopSeconds": start + steps * template["stepSeconds"],
+                                   "changedForcingParticipants": changes})
+            if search_plan is not None:
+                job["searchPlan"] = search_plan
+            return self.start_job(job)
+
+    def submit_branch_search(self, body, key):
+        request, plan = compile_search(body)
+        return self.submit_branch_run(request, key, search_plan=plan, search_request=body)
+
+    def branch_search_results(self, job_id):
+        job = self.get(job_id)
+        plan = job.get("searchPlan")
+        if not plan:
+            raise ValueError("This run has no physical search plan")
+        return rank_search(self.branch_comparison(job_id), plan)
+
+    def observation_dataset(self, job, body):
+        revision = revision_id(body["worldRevision"])
+        if revision != job.get("worldRevision"):
+            raise ValueError("Observations must use the run's world revision")
+        world = self.world_for(job["projectId"]).read(revision)["world"]
+        origin = utc(body["originUtc"])
+        inline, references = "observations" in body, "observationIds" in body
+        if inline == references:
+            raise ValueError("Provide either inline observations or world observation IDs")
+        if inline:
+            values = body["observations"]
+        else:
+            ids = body["observationIds"]
+            indexed = {item["id"]: item for item in world["observations"]}
+            if not isinstance(ids, list) or not 1 <= len(ids) <= 64 or any(identifier(rid) not in indexed for rid in ids):
+                raise ValueError("Select 1 to 64 observation IDs from the same world")
+            values = [indexed[rid] for rid in ids]
+        return origin, prepare_observations(values, {asset["id"] for asset in world["assets"]})
+
+    def observation_sampler(self, job, node_id=None):
+        cache, inputs = {}, {}
+        nodes = {node["id"]: node for node in job["nodes"]}
+        work = self.project_path(job["projectId"])
+
+        def sample(observation, elapsed):
+            params = {"worldRevision": job["worldRevision"], "timeSeconds": elapsed, "quantity": observation["quantity"]}
+            for key in ("spaceGlobalId", "designDay"):
+                if key in observation:
+                    params[key] = observation[key]
+            if node_id is not None:
+                params["nodeId"] = node_id
+            result = query_asset_state(self, job["id"], observation["assetId"], urlencode(params), observation_cache=cache)
+            source = nodes.get(result.get("source", {}).get("fromNode"))
+            clock = None
+            if source is not None and source["solver"] in ("tank-loop", "fmi-tank", "coupled-world"):
+                if source["id"] not in inputs:
+                    content, _ = artifact_input(work, source)
+                    inputs[source["id"]] = json.loads(content)
+                case = inputs[source["id"]]
+                if source["solver"] == "tank-loop":
+                    clock = case.get("startAt")
+                elif source["solver"] == "fmi-tank":
+                    clock = case["tank"].get("startAt")
+                else:
+                    clock = next(entry["model"].get("startAt") for entry in case["participants"].values()
+                                 if entry["assetId"] == observation["assetId"])
+            return result, clock
+
+        return sample
+
+    def publish_analysis(self, project_id, report):
+        body = {**report, "projectId": project_id}
+        raw = json.dumps(body, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
+        if len(raw) > 4 * 1024 * 1024:
+            raise ValueError("Observation analysis exceeds its archive budget")
+        receipt = hashlib.sha256(raw).hexdigest()
+        path = self.analysis_path(project_id, receipt)
+        with self.lock:
+            path.parent.mkdir(exist_ok=True)
+            if path.exists() or path.is_symlink():
+                return self.read_analysis(project_id, receipt)
+            self.world_for(project_id).replace(path, raw)
+        return {"id": receipt, **body}
+
+    def analysis_path(self, project_id, receipt):
+        folder = self.world_for(project_id).project / "analysis"
+        if folder.is_symlink():
+            raise ValueError("Analysis storage must stay inside the project")
+        return folder / (revision_id(receipt) + ".json")
+
+    def read_analysis(self, project_id, receipt):
+        path = self.analysis_path(project_id, receipt)
+        if path.is_symlink():
+            raise ValueError("Invalid analysis receipt location")
+        with path.open("rb") as stream:
+            raw = stream.read(4 * 1024 * 1024 + 1)
+        if len(raw) > 4 * 1024 * 1024 or hashlib.sha256(raw).hexdigest() != receipt:
+            raise ValueError("Analysis receipt failed checksum verification")
+        return {"id": receipt, **json.loads(raw)}
+
+    def observation_replay(self, body):
+        checked(body, ("jobId", "worldRevision", "originUtc"), ("observations", "observationIds", "nodeId"))
+        job = self.get(identifier(body["jobId"]))
+        node_id = identifier(body["nodeId"]) if "nodeId" in body else None
+        if node_id is not None and not any(node["id"] == node_id for node in job["nodes"]):
+            raise ValueError("Observation replay selected an unknown node")
+        origin, values = self.observation_dataset(job, body)
+        result = replay(values, origin, self.observation_sampler(job, node_id))
+        return self.publish_analysis(job["projectId"], {"schema": "panai.observation-replay.v1",
+                                     "jobId": job["id"], "worldRevision": job["worldRevision"],
+                                     "originUtc": body["originUtc"], "nodeId": node_id, **result})
+
+    def calibrate_observations(self, body):
+        checked(body, ("searchJobId", "worldRevision", "originUtc", "trainingIds", "validationIds"),
+                ("observations", "observationIds"))
+        job = self.get(identifier(body["searchJobId"]))
+        origin, values = self.observation_dataset(job, body)
+        train, holdout = split_observations(values, body["trainingIds"], body["validationIds"])
+        search = self.branch_search_results(job["id"])
+        if search["status"] not in ("solved", "infeasible"):
+            raise ValueError("Calibration requires completed native results for every search candidate")
+        fitted = calibrate(search["candidates"], job["branchPlan"]["baseline"], train, holdout, origin,
+                           lambda node_id: self.observation_sampler(job, node_id))
+        return self.publish_analysis(job["projectId"], {"schema": "panai.observation-calibration.v1",
+                                     "searchJobId": job["id"], "worldRevision": job["worldRevision"],
+                                     "originUtc": body["originUtc"], "source": search["source"],
+                                     "trainingIds": body["trainingIds"], "validationIds": body["validationIds"],
+                                     "observations": [item for item, _, _ in values], **fitted})
+
+    def submit_robust_forecast(self, body, key, *, searching=False):
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
+            raise ValueError("Provide an Idempotency-Key of 1 to 128 letters, digits, dots, underscores or hyphens")
+        project_id, receipt_id = identifier(body["projectId"]), revision_id(body["calibrationId"])
+        calibration = self.read_analysis(project_id, receipt_id)
+        if calibration.get("schema") != "panai.observation-calibration.v1" or calibration.get("status") != "calibrated":
+            raise ValueError("Robust prediction requires a complete archived calibration")
+        search = self.get(calibration["searchJobId"])
+        revision = calibration["worldRevision"]
+        if search["projectId"] != project_id or search["worldRevision"] != revision or search["state"] != "succeeded":
+            raise ValueError("Calibration source must remain a completed search on the same project and world")
+        compiler = compile_robust_search if searching else compile_policy
+        plan = compiler(body, calibration, search["searchPlan"]["variables"])
+        request_sha = hashlib.sha256(json.dumps(body, ensure_ascii=False, allow_nan=False, sort_keys=True,
+                                               separators=(",", ":")).encode()).hexdigest()
+        key_sha = hashlib.sha256(key.encode("ascii")).hexdigest()
+        namespace = "robust-search" if searching else "robust-forecast"
+        job_id = uuid.uuid5(uuid.NAMESPACE_URL, f"panai:{namespace}:{project_id}:{key_sha}").hex
+        identity = {"keySha256": key_sha, "requestSha256": request_sha}
+        with self.lock:
+            if self.path(job_id).exists():
+                original = self.get(job_id)
+                if original.get("robustRequest") != identity:
+                    raise WorldConflict("This robust forecast key belongs to a different request")
+                return original
+            start = search["branchPlan"]["stopSeconds"]
+            model_sha = calibration["source"]["modelSha256"]
+            source_nodes = {node["id"]: node for node in search["nodes"]}
+            work = self.project_path(project_id)
+            nodes, width = [], None
+            for member in plan["ensemble"]:
+                if not member["included"]:
+                    continue
+                source = source_nodes[member["id"]]
+                checkpoint, metadata = self.read_coupled_checkpoint(project_id, source)
+                if checkpoint["modelSha256"] != model_sha or checkpoint["elapsedSeconds"] != start:
+                    raise ValueError("Forecast checkpoints must share the calibrated model and forecast start")
+                content, archived_input = artifact_input(work, source)
+                template = json.loads(content)
+                compile_declaration(template)
+                template.pop("resume", None)
+                template.pop("resumeFrom", None)
+                if width is not None and width != template["stepSeconds"]:
+                    raise ValueError("Forecast checkpoints must share a communication step")
+                width = template["stepSeconds"]
+                if (any(item["kind"] == "battery" for item in template["participants"].values())
+                        and start + body["steps"] * width > min(512 * width, 604800)):
+                    raise ValueError("Forecast horizon exceeds the battery graph's replay budget")
+                tanks = {name: item for name, item in template["participants"].items() if "forcing" in item}
+                validate_branch_forcing(plan["commonForcing"], tanks, body["steps"])
+                validate_forecast_targets(plan, template)
+                reference = {"jobId": search["id"], "nodeId": source["id"], "sha256": metadata["sha256"]}
+                template.update(steps=body["steps"], resumeFrom=reference)
+                member["checkpoint"] = {**reference, "elapsedSeconds": start, "inputSha256": archived_input["sha256"]}
+                for tank in tanks.values():
+                    tank["model"].pop("initial", None)
+                if searching:
+                    for action in plan["actions"]:
+                        effective = apply_forecast(plan, member["values"], action["commonForcing"])
+                        validate_branch_forcing(effective, tanks, body["steps"])
+                        node_id = f"{action['id']}-{member['id']}"
+                        action["cases"].append({"nodeId": node_id, "memberId": member["id"], "effectiveForcing": effective})
+                        nodes.append(self.robust_case_node(node_id, template, effective))
+                else:
+                    effective = apply_forecast(plan, member["values"])
+                    validate_branch_forcing(effective, tanks, body["steps"])
+                    member["effectiveForcing"] = effective
+                    nodes.append(self.robust_case_node(member["id"], template, effective))
+            job = self.prepare_job({"projectId": project_id, "worldRevision": revision,
+                                    "name": "Robust constrained search" if searching else "Observation-admissible forecast",
+                                    "nodes": nodes})
+            job.update(id=job_id, robustRequest=identity,
+                       robustPlan={**plan, "calibrationId": receipt_id, "searchJobId": search["id"],
+                                   "modelSha256": model_sha, "startSeconds": start, "stopSeconds": start + body["steps"] * width})
+            return self.start_job(job)
+
+    @staticmethod
+    def robust_case_node(node_id, template, forcing):
+        case = deepcopy(template)
+        for name, periods in forcing.items():
+            case["participants"][name]["forcing"] = periods
+        return {"id": node_id, "solver": "coupled-world",
+                "args": ["--coupled-world-json", json.dumps(case, ensure_ascii=False, separators=(",", ":"))]}
+
+    @staticmethod
+    def robust_case_result(work, node, member, plan):
+        record = {"id": member["id"], "nodeId": node["id"], "state": node["state"],
+                  "values": member["values"], "checkpoint": member["checkpoint"]}
+        if node["state"] == "succeeded":
+            record.update(archived_accounts(work, node, plan["startSeconds"], plan["stopSeconds"], plan["modelSha256"]))
+        return record
+
+    def robust_forecast_results(self, job_id):
+        job = self.get(job_id)
+        plan = job.get("robustPlan")
+        if not plan or "actions" in plan:
+            raise ValueError("This run has no single-plan robust forecast")
+        work = self.project_path(job["projectId"])
+        members = {entry["id"]: entry for entry in plan["ensemble"] if entry["included"]}
+        rows = [self.robust_case_result(work, node, members[node["id"]], plan) for node in job["nodes"]]
+        return forecast_report(job, rows, plan)
+
+    def robust_search_results(self, job_id):
+        job = self.get(job_id)
+        if "decisionPlan" in job:
+            return self.native_decision_results(job)
+        plan = job.get("robustPlan")
+        if not plan or "actions" not in plan:
+            raise ValueError("This run has no robust search plan")
+        work = self.project_path(job["projectId"])
+        members = {entry["id"]: entry for entry in plan["ensemble"] if entry["included"]}
+        nodes = {entry["id"]: entry for entry in job["nodes"]}
+        rows = {case["nodeId"]: self.robust_case_result(work, nodes[case["nodeId"]], members[case["memberId"]], plan)
+                for action in plan["actions"] for case in action["cases"]}
+        return robust_search_report(job, rows, plan)
+
+    def submit_native_decision(self, body, key):
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
+            raise ValueError("Provide an Idempotency-Key of 1 to 128 letters, digits, dots, underscores or hyphens")
+        solver = identifier(body["solver"])
+        registration = PHYSICAL_AI.get(solver, {}).get("decision")
+        if registration is None:
+            raise ValueError("Solver does not publish a native decision contract")
+        plan, mappings = compile_native_decision(body, registration)
+        project_id, revision = identifier(body["projectId"]), revision_id(body["worldRevision"])
+        work = self.world_for(project_id).project
+        request_sha = hashlib.sha256(json.dumps(body, ensure_ascii=False, allow_nan=False, sort_keys=True,
+                                               separators=(",", ":")).encode()).hexdigest()
+        key_sha = hashlib.sha256(key.encode("ascii")).hexdigest()
+        job_id = uuid.uuid5(uuid.NAMESPACE_URL, f"panai:native-decision:{project_id}:{key_sha}").hex
+        identity = {"keySha256": key_sha, "requestSha256": request_sha}
+        with self.lock:
+            if self.path(job_id).exists():
+                original = self.get(job_id)
+                if original.get("decisionRequest") != identity:
+                    raise WorldConflict("This native decision key belongs to a different request")
+                return original
+            nodes, members, common = [], [], None
+            for index, reference in enumerate(body["sources"], 1):
+                source_job = self.get(reference["jobId"])
+                if source_job["projectId"] != project_id or source_job.get("worldRevision") != revision:
+                    raise ValueError("Native decision sources must share the selected project and world")
+                source = next((entry for entry in source_job["nodes"] if entry["id"] == reference["nodeId"]), None)
+                if source is None or source.get("solver") != solver or source["state"] != "succeeded":
+                    raise ValueError("A native decision source must be a successful run of the selected solver")
+                contents, metric_source = artifact_json(work, source, registration["receipt"]["file"])
+                report = json.loads(contents)
+                clock = validate_decision_report(report, registration, plan)
+                native_input, input_source = artifact_input(work, source)
+                template = json.loads(native_input)
+                layout = schedule_layout(template, mappings)
+                model_sha = self.native_decision_model(work, source, registration)
+                fingerprint = (clock, layout, model_sha, sorted(report["targets"]))
+                if common is not None and fingerprint != common:
+                    raise ValueError("Native sources must share the model, targets, UTC window and decision period layout")
+                common = fingerprint
+                digest_field = registration.get("modelDigestInput")
+                if digest_field:
+                    template[digest_field] = model_sha
+                member_id = f"source-{index:02d}"
+                members.append({"id": member_id, **reference, "inputSha256": input_source["sha256"],
+                                "metricsSha256": metric_source["sha256"]})
+                assets = {key: source[key] for key in ("assetId", "assetBindings") if key in source}
+                option = PHYSICAL_AI[solver]["input"]["option"]
+                for action in plan["actions"]:
+                    payload = apply_native_values(template, mappings, action["values"])
+                    case_id = f"{action['id']}-{member_id}"
+                    action["cases"].append({"nodeId": case_id, "memberId": member_id})
+                    nodes.append({"id": case_id, "solver": solver, **assets,
+                                  "args": [option, json.dumps(payload, ensure_ascii=False, separators=(",", ":"))]})
+            job = self.prepare_job({"projectId": project_id, "worldRevision": revision, "name": "Registered native decision", "nodes": nodes})
+            job.update(id=job_id, decisionRequest=identity,
+                       decisionPlan={**plan, "solver": solver, "sources": members, "clock": common[0], "modelSha256": common[2]})
+            return self.start_job(job)
+
+    @staticmethod
+    def native_decision_model(work, node, registration):
+        field = registration.get("modelDigestMetric")
+        if field is None:
+            return None
+        receipt = json.loads(receipt_path(work, node["resultArtifact"]).read_bytes())
+        return revision_id(receipt["metrics"].get(field))
+
+    def native_decision_results(self, job):
+        plan = job["decisionPlan"]
+        work = self.world_for(job["projectId"]).project
+        registration = PHYSICAL_AI[plan["solver"]]["decision"]
+        members = {entry["id"]: entry for entry in plan["sources"]}
+        nodes = {entry["id"]: entry for entry in job["nodes"]}
+        rows = {}
+        for action in plan["actions"]:
+            for case in action["cases"]:
+                node = nodes[case["nodeId"]]
+                record = {"id": case["memberId"], "nodeId": node["id"], "state": node["state"],
+                          "scenario": members[case["memberId"]]}
+                if node["state"] == "succeeded":
+                    contents, source = artifact_json(work, node, registration["receipt"]["file"])
+                    report = json.loads(contents)
+                    clock = validate_decision_report(report, registration, plan)
+                    if clock != plan["clock"] or self.native_decision_model(work, node, registration) != plan["modelSha256"]:
+                        raise ValueError("Native decision output changed its registered comparison clock or model")
+                    _, input_source = artifact_input(work, node)
+                    record.update(accounts=report, source=source, inputSource=input_source)
+                rows[node["id"]] = record
+        return robust_search_report(job, rows, plan, read_metric=decision_metric_value)
+
+    def branch_comparison(self, job_id):
+        job = self.get(job_id)
+        plan = job.get("branchPlan")
+        if not plan:
+            raise ValueError("This run has no branch comparison plan")
+        work = self.project_path(job["projectId"])
+        records = []
+        for node in job["nodes"]:
+            item = {"id": node["id"], "state": node["state"],
+                    "changedForcingParticipants": plan["changedForcingParticipants"][node["id"]]}
+            if node["state"] == "succeeded":
+                item.update(archived_accounts(work, node, plan["startSeconds"], plan["stopSeconds"], plan["source"]["modelSha256"]))
+            records.append(item)
+        baseline = next(item for item in records if item["id"] == plan["baseline"])
+        if "accounts" in baseline:
+            for item in records:
+                if item is not baseline and "accounts" in item:
+                    item["delta"] = branch_deltas(baseline["accounts"], item["accounts"])
+        return {"jobId": job_id, "worldRevision": job["worldRevision"], "state": job["state"],
+                "plan": plan, "branches": records}
+
     def submit_scenario(self, body, key):
         if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
             raise ValueError("Provide an Idempotency-Key of 1 to 128 letters, digits, dots, underscores or hyphens")
@@ -1272,6 +2585,14 @@ class Store:
                 if solver not in PHYSICAL_AI_MODES:
                     raise ValueError("choose a physical AI backend through the solver field")
                 validate_physical_ai_args(solver, node.get("args", []), binding="inputFrom" in node)
+                if solver == "cosmos":
+                    if "inputFrom" in node:
+                        raise ValueError("Use a native world result binding for Cosmos 3 conditioning")
+                    args = node.get("args", [])
+                    if "--cosmos-json" in args[::2]:
+                        prompt_case = json.loads(args[job_payload_index(node, args)])
+                        if isinstance(prompt_case, dict) and "worldCondition" in prompt_case:
+                            raise ValueError("An archived world state must be connected through resultFrom")
                 if solver == "operations" and "inputFrom" not in node:
                     args = node["args"]
                     validate_operations_template(json.loads(args[job_payload_index(node, args)]))
@@ -1284,6 +2605,18 @@ class Store:
                 if solver == "spacecraft-thermal" and "inputFrom" not in node:
                     args = node["args"]
                     validate_spacecraft_thermal_template(json.loads(args[job_payload_index(node, args)]))
+                if solver in ("fmi", "fmi-tank", "coupled-world") and "inputFrom" not in node:
+                    args = node["args"]
+                    fmi_input = json.loads(args[job_payload_index(node, args)])
+                    if isinstance(fmi_input, dict) and "resume" in fmi_input:
+                        raise ValueError("Use an archived checkpoint result binding to resume")
+                    if solver == "coupled-world":
+                        binding = node.get("resultFrom")
+                        recovery = isinstance(fmi_input, dict) and "resumeFrom" in fmi_input
+                        if recovery and ("resultFrom" in node or "resultsFrom" in node):
+                            raise ValueError("Use a referenced checkpoint without other result bindings")
+                        resuming = recovery or (isinstance(binding, dict) and binding.get("adapter") == "coupled-world-resume")
+                        compile_declaration(fmi_input, resuming=resuming)
                 if PHYSICAL_AI[solver].get("worldAssets") and "assetBindings" not in node:
                     raise ValueError("This backend requires multi-asset bindings")
                 if "assetBindings" not in node:
@@ -1369,6 +2702,20 @@ class Store:
         selected_revision = body.get("worldRevision")
         if selected_revision is not None:
             revision_id(selected_revision)
+        cosmos_sources = [node_map[node["resultFrom"]["node"]] for node in nodes
+                          if node.get("resultFrom", {}).get("adapter") == "world-state-to-cosmos3"]
+        if cosmos_sources:
+            if selected_revision is None:
+                raise ValueError("Cosmos 3 world conditioning requires an explicit world revision")
+            scene_world = (worlds if worlds is not None else self.world_for(project_id)).read(selected_revision)["world"]
+            assets = {asset["id"] for asset in scene_world["assets"]}
+            if scene_world["referenceFrame"]["type"] != "local-cartesian":
+                raise ValueError("Cosmos 3 rigid conditioning requires a local Cartesian world")
+            for source in cosmos_sources:
+                args = source.get("args", [])
+                scene = json.loads(args[job_payload_index(source, args)])
+                if parse_scene(scene)[4].keys() - assets:
+                    raise ValueError("Cosmos 3 source bodies must identify assets in the selected world")
         asset_nodes = [node for node in nodes if any(key in node for key in
                        ("assetId", "observationsFrom", "assetBindings", "fieldProbe"))]
         if asset_nodes or selected_revision is not None:
@@ -1402,6 +2749,11 @@ class Store:
                     defer_species = node.get("resultFrom", {}).get("adapter") == "grid-supply-to-orchard-wind"
                     args_for_asset(node, node.get("args", []), state["world"], defer_species=defer_species)
         for node in nodes:
+            if node.get("solver") == "coupled-world":
+                args = node.get("args", [])
+                payload = json.loads(args[job_payload_index(node, args)])
+                if "resumeFrom" in payload:
+                    self.coupled_checkpoint_resume(project_id, selected_revision, node, payload)
             if node.get("solver") != "milling-energy" or "inputFrom" in node:
                 continue
             args = node.get("args", [])
@@ -1586,6 +2938,21 @@ class Store:
             except (OSError, ValueError, KeyError, TypeError) as error:
                 node.update(state="failed", exitCode=65, finishedAt=time.time(), stderr=f"Result transfer: {error}")
                 return
+        if node.get("solver") == "coupled-world":
+            try:
+                index = job_payload_index(node, args)
+                payload = json.loads(args[index])
+                if "resumeFrom" in payload:
+                    checkpoint, evidence = self.coupled_checkpoint_resume(job["projectId"], job["worldRevision"], node, payload)
+                    del payload["resumeFrom"]
+                    payload["resume"] = checkpoint
+                    args = list(args)
+                    args[index] = json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+                    validate_physical_ai_args(node["solver"], args)
+                    node["resumedFromRecovery" if evidence["kind"] == "recovery" else "resumedFromCheckpoint"] = evidence
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                node.update(state="failed", exitCode=65, finishedAt=time.time(), stderr=f"Coupled recovery: {error}")
+                return
         if node.get("solver") == "milling-energy":
             try:
                 index = job_payload_index(node, args)
@@ -1647,6 +3014,16 @@ class Store:
         node["stdout"],node["stderr"]=stdout[-65536:],stderr[-65536:]
         node["exitCode"]=process.returncode; node["finishedAt"]=time.time()
         node["state"]="succeeded" if process.returncode==0 else ("cancelled" if job["id"] in self.cancelled else "failed")
+        if node["state"] == "failed" and node.get("solver") == "coupled-world" and stdout.strip():
+            try:
+                report = json.loads(stdout.splitlines()[-1])
+                if report.get("backend") == "coupled-world" and "recoveryArtifact" in report:
+                    path, digest = report["recoveryArtifact"], report["sha256"]
+                    state = coupled_recovery_artifact(work, path, digest)
+                    node["recoveryArtifact"] = path
+                    node["recovery"] = {"elapsedSeconds": state["elapsedSeconds"], "sha256": digest}
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                node["stderr"] += f"\nCoupled recovery: {error}"
         if node["state"] == "succeeded" and thermal_source is not None:
             try:
                 if artifact_digests(thermal_source, thermal_names) != thermal_digests:
@@ -1682,6 +3059,8 @@ class Store:
                 native_receipt = receipt_path(work, report["artifact"])
                 if sizing_selection is not None:
                     verify_battery_selection_replay(json.loads(native_receipt.read_bytes())["metrics"], sizing_selection)
+                if "worldAdvance" in job and node["id"] == job["worldAdvance"]["nodeId"]:
+                    self.verify_world_advance(work, {**node, "resultArtifact": report["artifact"]}, job, native_receipt)
                 node["resultArtifact"] = report["artifact"]
             except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
                 node.update(state="failed", exitCode=65, stderr=f"Native result: {error}")
@@ -1694,6 +3073,13 @@ class Store:
         return job
     def retry(self, job_id):
         old=self.get(job_id)
+        if any(key in old for key in ("branchPlan", "robustPlan", "decisionPlan", "worldAdvance")):
+            job = self.prepare_job({"projectId": old["projectId"], "name": old["name"],
+                                    "worldRevision": old["worldRevision"], "nodes": old["nodes"]}, old["id"])
+            for key in ("branchPlan", "searchPlan", "robustPlan", "decisionPlan", "worldAdvance"):
+                if key in old:
+                    job[key] = old[key]
+            return self.start_job(job)
         return self.submit({"projectId":old["projectId"],"name":old["name"],"worldRevision":old.get("worldRevision"),
                             "nodes":[{k:v for k,v in n.items() if k in {"id","command","solver","args","dependsOn",
                                                                        "inputFrom","assetId","observationsFrom","assetBindings",
@@ -1714,8 +3100,11 @@ class Handler(BaseHTTPRequestHandler):
     def store(self): return self.server.store
     def do_GET(self):
         try:
-            path=unquote(urlparse(self.path).path); parts=path.strip("/").split("/")
+            url = urlparse(self.path)
+            path=unquote(url.path); parts=path.strip("/").split("/")
             if path=="/api/v1/capabilities": return self.json(200,{"version":VERSION,"commands":self.store.commands,
+                "worldAdvanceModes":WORLD_ADVANCE_MODES,
+                "branchSearchMetrics":metrics_metadata(),
                 "transports":["rest","websocket"],"solvers":[{"id":k,"command":v[0],"maturity":v[1],
                 "available":self.store.solver_available(k),
                 **({"reason":self.store.physical_ai.get(k, {}).get("reason"), **physical_ai_metadata(k)}
@@ -1725,6 +3114,8 @@ class Handler(BaseHTTPRequestHandler):
             if path=="/api/v1/species": return self.json(200,{"species":SPECIES})
             if len(parts) in (5, 6) and parts[:3] == ["api", "v1", "projects"] and parts[4] == "world":
                 return self.json(200, self.store.world_for(parts[3]).read(parts[5] if len(parts) == 6 else None))
+            if len(parts) == 6 and parts[:3] == ["api", "v1", "projects"] and parts[4] == "analysis":
+                return self.json(200, self.store.read_analysis(parts[3], parts[5]))
             if len(parts)==5 and parts[:3]==["api","v1","projects"] and parts[4]=="tree":
                 return self.json(200,{"nodes":self.store.model_tree(parts[3])})
             if len(parts)>=6 and parts[:3]==["api","v1","projects"] and parts[4]=="artifacts":
@@ -1737,18 +3128,62 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length",str(len(data))); self.end_headers(); return self.wfile.write(data)
             if path=="/api/v1/jobs": return self.json(200,{"jobs":self.store.list_jobs()})
             if len(parts)==4 and parts[:3]==["api","v1","jobs"]: return self.json(200,self.store.get(parts[3]))
+            if len(parts) == 5 and parts[:3] == ["api", "v1", "jobs"] and parts[4] == "world-advance":
+                return self.json(200, self.store.world_advance_result(parts[3]))
+            if len(parts) == 5 and parts[:3] == ["api", "v1", "jobs"] and parts[4] == "branch-comparison":
+                return self.json(200, self.store.branch_comparison(parts[3]))
+            if len(parts) == 5 and parts[:3] == ["api", "v1", "jobs"] and parts[4] == "branch-search":
+                return self.json(200, self.store.branch_search_results(parts[3]))
+            if len(parts) == 5 and parts[:3] == ["api", "v1", "jobs"] and parts[4] == "robust-forecast":
+                return self.json(200, self.store.robust_forecast_results(parts[3]))
+            if len(parts) == 5 and parts[:3] == ["api", "v1", "jobs"] and parts[4] == "robust-search":
+                return self.json(200, self.store.robust_search_results(parts[3]))
+            if len(parts) == 5 and parts[:3] == ["api", "v1", "jobs"] and parts[4] == "state-catalog":
+                return self.json(200, asset_state_catalog(self.store, parts[3], url.query))
+            if len(parts) == 7 and parts[:3] == ["api", "v1", "jobs"] and parts[4] == "assets" and parts[6] == "state":
+                return self.json(200, query_asset_state(self.store, parts[3], parts[5], url.query))
+            if len(parts) == 8 and parts[:3] == ["api", "v1", "jobs"] and parts[4] == "assets" and parts[6:] == ["state", "series"]:
+                return self.json(200, query_asset_state(self.store, parts[3], parts[5], url.query, time_window=True))
+            if len(parts) == 8 and parts[:3] == ["api", "v1", "jobs"] and parts[4] == "assets" and parts[6:] == ["state", "field"]:
+                return self.json(200, query_asset_field(self.store, parts[3], parts[5], url.query))
             if path=="/api/v1/events": return self.events()
             if path=="/ws": return self.websocket()
             return self.static(path)
         except FileNotFoundError as e: self.json(404,{"error":f"not found: {e}"})
-        except (ValueError,RuntimeError) as e: self.json(400,{"error":str(e)})
+        except (ValueError,RuntimeError,csv.Error) as e: self.json(400,{"error":str(e)})
     def do_POST(self):
         try:
             path=urlparse(self.path).path; parts=path.strip("/").split("/")
             if path=="/api/v1/projects": return self.json(201,self.store.create_project(self.body()))
             if path=="/api/v1/jobs": return self.json(202,self.store.submit(self.body()))
+            if path=="/api/v1/world-advances":
+                job = self.store.submit_world_advance(self.body(), self.headers.get("Idempotency-Key"))
+                return self.json(200 if job["state"] in TERMINAL else 202, job)
+            if path=="/api/v1/workflows/validate":
+                job = self.store.prepare_job(self.body())
+                return self.json(200, {"valid": True, "worldRevision": job["worldRevision"], "nodeCount": len(job["nodes"])})
+            if path=="/api/v1/state-comparisons":
+                return self.json(200, compare_asset_state(self.store, self.body()))
+            if path=="/api/v1/observation-replays":
+                return self.json(200,self.store.observation_replay(self.body()))
+            if path=="/api/v1/calibrations":
+                return self.json(200,self.store.calibrate_observations(self.body()))
             if path=="/api/v1/scenarios":
                 job = self.store.submit_scenario(self.body(), self.headers.get("Idempotency-Key"))
+                return self.json(200 if job["state"] in TERMINAL else 202, job)
+            if path=="/api/v1/branch-runs":
+                job = self.store.submit_branch_run(self.body(), self.headers.get("Idempotency-Key"))
+                return self.json(200 if job["state"] in TERMINAL else 202, job)
+            if path=="/api/v1/branch-searches":
+                job = self.store.submit_branch_search(self.body(), self.headers.get("Idempotency-Key"))
+                return self.json(200 if job["state"] in TERMINAL else 202, job)
+            if path=="/api/v1/robust-forecasts":
+                job = self.store.submit_robust_forecast(self.body(), self.headers.get("Idempotency-Key"))
+                return self.json(200 if job["state"] in TERMINAL else 202, job)
+            if path=="/api/v1/robust-searches":
+                body, key = self.body(), self.headers.get("Idempotency-Key")
+                job = (self.store.submit_native_decision(body, key) if isinstance(body, dict) and "solver" in body else
+                       self.store.submit_robust_forecast(body, key, searching=True))
                 return self.json(200 if job["state"] in TERMINAL else 202, job)
             if len(parts)==5 and parts[:3]==["api","v1","jobs"] and parts[4]=="cancel": return self.json(202,self.store.cancel(parts[3]))
             if len(parts)==5 and parts[:3]==["api","v1","jobs"] and parts[4]=="retry": return self.json(202,self.store.retry(parts[3]))

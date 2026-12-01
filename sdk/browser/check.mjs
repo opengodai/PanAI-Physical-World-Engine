@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { PanAIEngineClient, PanAIEngineError, measuredCastingPorosity } from './dist/index.js'
+import { PanAIEngineClient, PanAIEngineError, PanAIPlatformClient, measuredCastingPorosity } from './dist/index.js'
 
 test('measured casting porosity uses the inspected volume and rejects invalid measurements', () => {
   assert.equal(measuredCastingPorosity(50, 0.25), 0.005)
@@ -28,4 +28,26 @@ test('a partially empty mesh cannot masquerade as a valid Boolean result', async
     mesh, volume: 0, genus: 0, inputSha256: [sha, sha], outputSha256: sha,
   }))
   await assert.rejects(client.meshBoolean('union', mesh, mesh), PanAIEngineError)
+})
+
+test('world advance submits an idempotent request and reads the next source', async () => {
+  const request = {
+    source: { jobId: 'source-job', nodeId: 'solver' },
+    worldRevision: 'revision',
+    steps: 1,
+    actions: { kind: 'rigid-velocity', commands: [] },
+  }
+  const nextSource = { jobId: 'advanced/job', nodeId: 'solver', sha256: 'a'.repeat(64) }
+  const client = new PanAIPlatformClient('/api/v1', async (url, init) => {
+    if (init.method === 'POST') {
+      assert.equal(url, '/api/v1/world-advances')
+      assert.equal(init.headers['Idempotency-Key'], 'advance-key')
+      assert.deepEqual(JSON.parse(init.body), request)
+      return Response.json({ id: nextSource.jobId, state: 'queued' }, { status: 202 })
+    }
+    assert.equal(url, '/api/v1/jobs/advanced%2Fjob/world-advance')
+    return Response.json({ nextSource })
+  })
+  const job = await client.advanceWorld(request, 'advance-key')
+  assert.deepEqual((await client.worldAdvanceResult(job.id)).nextSource, nextSource)
 })

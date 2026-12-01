@@ -43,11 +43,19 @@ class PowerSupply:
         before = tank.totals["energyKWh"]
         balance = trial.advance(dt, inflow, requested, allowed)
         demand = (trial.totals["energyKWh"] - before) * 1000 / self.efficiency
+        evidence = self.allocate(start, dt, demand)
+        if evidence["decision"] == "accepted":
+            tank = trial
+        else:
+            balance = tank.advance(dt, inflow, requested, allowed, powered=False)
+        return tank, balance, evidence
+
+    def allocate(self, start, dt, demand):
         decision = "isolated"
         evidence = {"batteryDemandWh": demand, "batterySuppliedWh": 0., "minimumTrialVoltageV": None}
         if not self.latched:
             try:
-                sample = self.pack.step(self.solution, dt, demand * 3600 / dt, min(dt, 32))
+                sample = self.pack.step(self.solution, dt, demand * 3600 / dt, min(math.ceil(dt), 32))
             except self.pack.pybamm.SolverError as error:
                 if not is_initial_undervoltage(error):
                     raise
@@ -58,7 +66,6 @@ class PowerSupply:
                 evidence["minimumTrialVoltageV"] = float(sample.volts.min())
                 if reason == "final time":
                     decision = "accepted"
-                    tank = trial
                     self.solution = sample.solution
                     evidence["batterySuppliedWh"] = demand
                     self.accepted_wh.append(demand)
@@ -69,10 +76,9 @@ class PowerSupply:
                 else:
                     raise RuntimeError(f"Unexpected battery event during water coupling: {reason}")
         if self.latched:
-            balance = tank.advance(dt, inflow, requested, allowed, powered=False)
             self.curtailed_wh.append(demand)
         evidence.update(decision=decision, breakerLatched=self.latched)
-        return tank, balance, evidence
+        return evidence
 
 
 def run_job(_backend, _device, request):

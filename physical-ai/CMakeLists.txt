@@ -2,7 +2,13 @@ find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
 configure_file(run.py.in panai-physical-ai @ONLY)
 configure_file(tasks.py physical_ai_tasks.py COPYONLY)
 configure_file(world.py physical_ai_world.py COPYONLY)
+configure_file(cosmos3.py physical_ai_cosmos3.py COPYONLY)
 configure_file(fmi.py physical_ai_fmi.py COPYONLY)
+configure_file(fmi_tank.py physical_ai_fmi_tank.py COPYONLY)
+configure_file(coupling_runtime.py physical_ai_coupling_runtime.py COPYONLY)
+configure_file(coupled_world.py physical_ai_coupled_world.py COPYONLY)
+configure_file(coupled_power.py physical_ai_coupled_power.py COPYONLY)
+configure_file(coupling_process.py physical_ai_coupling_process.py COPYONLY)
 configure_file(traffic.py physical_ai_sumo.py COPYONLY)
 configure_file(stormwater.py physical_ai_stormwater.py COPYONLY)
 configure_file(surface_flood.py physical_ai_surface_flood.py COPYONLY)
@@ -90,7 +96,13 @@ if(PANAI_FSVOLLIB_INCLUDE_DIR OR PANAI_FSVOLLIB_LIBRARY)
 endif()
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_world.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_cosmos3.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_fmi.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_fmi_tank.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_coupling_runtime.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_coupled_world.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_coupled_power.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_coupling_process.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_sumo.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_stormwater.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_surface_flood.py"

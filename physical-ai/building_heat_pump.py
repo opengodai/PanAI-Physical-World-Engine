@@ -32,7 +32,7 @@ def performance_curve(points):
 
 
 def heat_pump_config(config, zones, weather, day_names):
-    record(config, ("equipment", "zones"), ("electricalWindow",))
+    record(config, ("equipment", "zones"), ("electricalWindow", "powerLimits"))
     equipment = config["equipment"]
     assignments = config["zones"]
     if (not isinstance(equipment, dict) or not 1 <= len(equipment) <= 32 or not isinstance(assignments, dict) or
@@ -48,6 +48,8 @@ def heat_pump_config(config, zones, weather, day_names):
                         scalar(device["cyclingDegradation"], 0, .8), scalar(device["standbyW"], 0, 1e5))
     window = config.get("electricalWindow")
     if "electricalWindow" not in config:
+        if "powerLimits" in config:
+            raise ValueError("Heat pump power limits require an electrical window")
         return {uid: devices[key] for uid, key in assignments.items()}, None
     if weather:
         record(window, ("startHour", "hours"))
@@ -67,7 +69,23 @@ def heat_pump_config(config, zones, weather, day_names):
     if type(start) is not int or type(hours) is not int or start < 0 or not 1 <= hours <= 128 or start + hours > limit:
         raise ValueError("Electrical window is outside its source period or exceeds 128 hours")
     start_at = (utc + timedelta(hours=start)).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-    return {uid: devices[key] for uid, key in assignments.items()}, (environment, start, hours, start_at)
+    limits = power_schedule(config["powerLimits"], hours) if "powerLimits" in config else None
+    return {uid: devices[key] for uid, key in assignments.items()}, (environment, start, hours, start_at, limits)
+
+
+def power_schedule(value, hours):
+    if not isinstance(value, list) or not 1 <= len(value) <= hours:
+        raise ValueError("Heat pump power limits require hourly blocks in the electrical window")
+    limits = []
+    for period in value:
+        record(period, ("hours", "capW"))
+        count = period["hours"]
+        if type(count) is not int or not 1 <= count <= hours - len(limits):
+            raise ValueError("A heat pump limit block extends beyond the electrical window")
+        limits.extend([scalar(period["capW"], 0., 1e7)] * count)
+    if len(limits) != hours:
+        raise ValueError("Heat pump limits must cover every selected hour")
+    return limits
 
 
 def performance_at(curve, temperature):
@@ -103,26 +121,52 @@ def heat_pump_hour(device, temperature, heating_wh, cooling_wh, operating_wh):
             *electric, standby_energy, operating_wh, math.fsum((*electric, standby_energy, operating_wh)))
 
 
+def limit_heat_pump_bus(entries, cap):
+    compressor = math.fsum(row[6] + row[7] for row in entries)
+    standby = math.fsum(row[8] for row in entries)
+    compressor_scale = min(1., cap / compressor) if compressor else 1.
+    remaining = max(0., cap - compressor * compressor_scale)
+    standby_scale = min(1., remaining / standby) if standby else 1.
+    bounded = []
+    for row in entries:
+        delivered = (row[2] * compressor_scale, row[3] * compressor_scale)
+        electricity = (row[6] * compressor_scale, row[7] * compressor_scale, row[8] * standby_scale)
+        bounded.append((*row[:2], *delivered, row[0] - delivered[0], row[1] - delivered[1],
+                        *electricity, row[9], math.fsum((*electricity, row[9]))))
+    supplied = math.fsum(value for row in bounded for value in row[6:9])
+    if supplied > cap and not math.isclose(supplied, cap, rel_tol=1e-12, abs_tol=1e-9):
+        raise RuntimeError("Heat pump hourly electrical cap did not close")
+    return bounded
+
+
 def write_heat_pump_results(devices, window, building, weather, hourly, expected_hours, clock_fields):
     totals = defaultdict(lambda: [0.] * len(METRICS))
     peaks = defaultdict(float)
     elapsed = defaultdict(int)
     electrical = []
+    decision = []
+    limits = window[4] if window else None
     with Path("building-hourly-heat-pump.csv").open("x", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
         writer.writerow((*clock_fields, "spaceGlobalId", "outdoorC", *METRICS))
         for environment, timestamp, zone_loads in hourly:
-            power = []
-            for uid, temperature, heating, cooling, operating in zone_loads:
-                result = heat_pump_hour(devices[uid], temperature, heating, cooling, operating)
+            hour_index = elapsed[environment]
+            selected = window and environment == window[0] and window[1] <= hour_index < window[1] + window[2]
+            outputs = [heat_pump_hour(devices[uid], temperature, heating, cooling, operating)
+                       for uid, temperature, heating, cooling, operating in zone_loads]
+            if selected and limits is not None:
+                cap = limits[hour_index - window[1]]
+                outputs = limit_heat_pump_bus(outputs, cap)
+                decision.append({"capW": cap, "heatPumpElectricWh": math.fsum(value for row in outputs for value in row[6:9]),
+                                 "unservedHeatingWh": math.fsum(row[4] for row in outputs),
+                                 "deliveredHeatingWh": math.fsum(row[2] for row in outputs)})
+            for (uid, temperature, _, _, _), result in zip(zone_loads, outputs, strict=True):
                 writer.writerow((*timestamp, uid, temperature, *result))
                 for i, value in enumerate(result):
                     totals[environment][i] += value
-                power.append(result[-1])
-            watts = math.fsum(power)
+            watts = math.fsum(row[-1] for row in outputs)
             peaks[environment] = max(peaks[environment], watts)
-            hour_index = elapsed[environment]
-            if window and environment == window[0] and window[1] <= hour_index < window[1] + window[2]:
+            if selected:
                 electrical.append([(hour_index - window[1]) * 3600, 3600, watts])
             elapsed[environment] += 1
     if sum(elapsed.values()) != expected_hours:
@@ -140,4 +184,14 @@ def write_heat_pump_results(devices, window, building, weather, hourly, expected
                 "energyWh": math.fsum(row[2] for row in electrical), "intervals": electrical}
         Path("building-electrical-load.json").write_text(json.dumps(load, allow_nan=False), encoding="utf-8")
         files.append("building-electrical-load.json")
+    if limits is not None:
+        values = {"unserved-heating": math.fsum(row["unservedHeatingWh"] for row in decision),
+                  "delivered-heating": math.fsum(row["deliveredHeatingWh"] for row in decision),
+                  "heat-pump-electricity": math.fsum(row["heatPumpElectricWh"] for row in decision),
+                  "heat-pump-peak": max(row["heatPumpElectricWh"] for row in decision)}
+        report = {"schema": "panai.decision-metrics.v1", "startAt": window[3], "horizonSeconds": len(decision) * 3600,
+                  "targets": {building: values}}
+        for filename, value in (("building-decision.json", report), ("building-dispatch-hours.json", decision)):
+            Path(filename).write_text(json.dumps(value, allow_nan=False), encoding="utf-8")
+            files.append(filename)
     return summary, files

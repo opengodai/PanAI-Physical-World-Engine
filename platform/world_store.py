@@ -51,7 +51,8 @@ def indexed(values, limit):
 
 
 def validate_world(body):
-    checked(body, ("schemaVersion", "referenceFrame", "assets", "observations"))
+    checked(body, ("schemaVersion", "referenceFrame", "assets", "observations"),
+            ("relationships", "modelBindings"))
     if type(body["schemaVersion"]) is not int or body["schemaVersion"] != 1:
         raise ValueError("Expected world schemaVersion 1")
     frame = checked(body["referenceFrame"], ("type",), ("origin",))
@@ -79,6 +80,7 @@ def validate_world(body):
                 asset_bounds = (*bounds[:2], (-12000, 1e9))
             for value, (low, high) in zip(position, asset_bounds):
                 number(value, low, high)
+    validate_model_graph(body, assets)
     for observation in indexed(body["observations"], 4096).values():
         checked(observation, ("id", "assetId", "quantity", "unit", "value", "observedAt", "provenance"))
         if identifier(observation["assetId"]) not in assets:
@@ -95,6 +97,40 @@ def validate_world(body):
             raise ValueError("Observation provenance must be measured or synthetic")
         text(provenance["source"], 240)
     return body
+
+
+def validate_model_graph(world, assets):
+    relationships = set()
+    for relation in indexed(world.get("relationships", []), 4096).values():
+        checked(relation, ("id", "kind", "sourceAssetId", "targetAssetId"), ("sourcePort", "targetPort"))
+        source, target = (identifier(relation[key]) for key in ("sourceAssetId", "targetAssetId"))
+        kind = identifier(relation["kind"])
+        if source not in assets or target not in assets:
+            raise ValueError("World relationship endpoints must reference existing assets")
+        ports = tuple(identifier(relation[key]) if key in relation else None for key in ("sourcePort", "targetPort"))
+        if (ports[0] is None) != (ports[1] is None):
+            raise ValueError("Assign both endpoint ports or omit both")
+        signature = (kind, source, target, *ports)
+        if signature in relationships:
+            raise ValueError("Duplicate world relationship")
+        relationships.add(signature)
+    model_revisions, entities = {}, set()
+    for binding in indexed(world.get("modelBindings", []), 4096).values():
+        checked(binding, ("id", "kind", "assetId", "modelId", "entityId", "sourceSha256"))
+        asset = identifier(binding["assetId"])
+        kind, model = identifier(binding["kind"]), identifier(binding["modelId"])
+        entity = text(binding["entityId"], 512)
+        digest = revision_id(binding["sourceSha256"])
+        if asset not in assets:
+            raise ValueError("Model binding references an unknown world asset")
+        if kind == "ifc-space" and not re.fullmatch(r"[0-3][A-Za-z0-9_$]{21}", entity):
+            raise ValueError("IFC space binding requires an IFC GlobalId")
+        if model_revisions.setdefault(model, digest) != digest:
+            raise ValueError("A world revision must bind a model ID to one version")
+        key = (asset, kind, model, entity)
+        if key in entities:
+            raise ValueError("Duplicate world model entity binding")
+        entities.add(key)
 
 
 def revision_id(value):

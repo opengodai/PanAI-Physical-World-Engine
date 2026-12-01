@@ -1,5 +1,6 @@
 #!@Python3_EXECUTABLE@
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,7 +23,7 @@ def runtime(backend):
     spec = BACKENDS[backend]
     modules = spec["modules"]
     registry_key = spec.get("registryEnv")
-    if registry_key:
+    if registry_key and (not spec.get("registryEnvOptional") or os.environ.get(registry_key)):
         registry = Path(os.environ.get(registry_key, ""))
         if not registry.is_absolute() or not registry.is_file():
             return None, f"Set {registry_key} to a trusted registry file"
@@ -54,6 +55,22 @@ def runtime(backend):
     if check.returncode != 0:
         return None, f"Required modules ({', '.join(modules)}) are unavailable in the {key} environment"
     return candidate, None
+
+
+def report_coupled_recovery(backend, output):
+    if backend != "coupled-world":
+        return
+    recovery = output / "coupled-world-recovery.json"
+    if recovery.is_symlink() or not recovery.is_file():
+        return
+    try:
+        with recovery.open("rb") as stream:
+            contents = stream.read(32769)
+    except OSError:
+        return
+    if len(contents) <= 32768:
+        print(json.dumps({"backend": backend, "recoveryArtifact": recovery.relative_to(Path.cwd()).as_posix(),
+                          "sha256": hashlib.sha256(contents).hexdigest()}))
 
 
 def main():
@@ -106,10 +123,12 @@ def main():
         result = subprocess.run([executable, "-I", "-B", task, args.backend, device, *worker_args],
                                 cwd=output, timeout=900, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
+        report_coupled_recovery(args.backend, output)
         print(error, file=sys.stderr)
         return 70
     receipt = output / "result.json"
     if result.returncode != 0 or not receipt.is_file():
+        report_coupled_recovery(args.backend, output)
         print(f"Native {args.backend} task failed ({result.returncode})", file=sys.stderr)
         return 70
     print(json.dumps({"backend": args.backend, "artifact": receipt.relative_to(Path.cwd()).as_posix()}))

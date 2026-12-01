@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "stepSeconds": 30,
+  "steps": 12,
+  "participants": {
+    "storage": {
+      "kind": "battery",
+      "assetId": "battery-a",
+      "model": {
+        "model": "SPM",
+        "parameterSet": "Chen2020",
+        "seriesCells": 12,
+        "parallelCells": 8,
+        "initialSoc": 0.8,
+        "temperatureK": 298.15,
+        "disconnectBelowCellVoltageV": 3.97
+      }
+    },
+    "pump-tank": {
+      "kind": "electric-tank",
+      "assetId": "tank-a",
+      "model": {
+        "tank": {"areaM2": 1, "maxLevelM": 3},
+        "pump": {"flowM3PerHour": 60, "staticHeadM": 2, "efficiency": 0.8},
+        "controller": {"startAtOrBelowM": 1, "stopAtOrAboveM": 2},
+        "initial": {"levelM": 1.5, "pumpOn": false},
+        "busEfficiency": 0.9
+      },
+      "forcing": [{"steps": 12, "inflowM3PerHour": 0, "demandM3PerHour": 30}]
+    }
+  },
+  "connections": [
+    {"from": ["pump-tank", "demand"], "to": ["storage", "demand"]},
+    {"from": ["storage", "supply"], "to": ["pump-tank", "supply"]}
+  ],
+  "balances": [
+    {"id": "tank-water", "participant": "pump-tank", "quantity": "water-volume", "unit": "m3",
+      "absoluteTolerance": 1e-8, "relativeTolerance": 1e-9}
+  ],
+  "interfaceBalances": [
+    {"id": "pump-bus", "source": "storage", "target": "pump-tank", "quantity": "electrical-energy", "unit": "Wh",
+      "absoluteTolerance": 1e-8, "relativeTolerance": 1e-10}
+  ]
+}

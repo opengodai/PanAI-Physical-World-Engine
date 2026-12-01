@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "stepSeconds": 30,
+  "steps": 10,
+  "participants": {
+    "supply": {
+      "kind": "tank",
+      "assetId": "tank-a",
+      "model": {
+        "tank": {"areaM2": 1, "maxLevelM": 3},
+        "pump": {"flowM3PerHour": 60, "staticHeadM": 2, "efficiency": 0.8},
+        "controller": {"startAtOrBelowM": 1, "stopAtOrAboveM": 2},
+        "initial": {"levelM": 1.5, "pumpOn": false}
+      },
+      "forcing": [{"steps": 10, "inflowM3PerHour": 0, "demandM3PerHour": 30}]
+    },
+    "reserve": {
+      "kind": "tank",
+      "assetId": "tank-b",
+      "model": {
+        "tank": {"areaM2": 2, "maxLevelM": 3},
+        "pump": {"flowM3PerHour": 72, "staticHeadM": 2, "efficiency": 0.8},
+        "controller": {"startAtOrBelowM": 1, "stopAtOrAboveM": 2},
+        "initial": {"levelM": 1.2, "pumpOn": false}
+      },
+      "forcing": [{"steps": 10, "inflowM3PerHour": 0, "demandM3PerHour": 36}]
+    },
+    "control": {
+      "kind": "fmi-controller",
+      "assetId": "controller-a",
+      "model": {
+        "modelId": "reference-feedthrough",
+        "levelInput": "Float64_continuous_input",
+        "untypedLevelUnit": "m",
+        "command": {"output": "Float64_continuous_output", "threshold": 1.4, "direction": "at-or-below", "unit": "m"}
+      }
+    }
+  },
+  "connections": [
+    {"from": ["supply", "level"], "to": ["control", "level"]},
+    {"from": ["control", "enable"], "to": ["supply", "enable"]},
+    {"from": ["control", "enable"], "to": ["reserve", "enable"]}
+  ],
+  "balances": [
+    {"id": "supply-water", "participant": "supply", "quantity": "water-volume", "unit": "m3", "absoluteTolerance": 1e-8, "relativeTolerance": 1e-9},
+    {"id": "reserve-water", "participant": "reserve", "quantity": "water-volume", "unit": "m3", "absoluteTolerance": 1e-8, "relativeTolerance": 1e-9}
+  ]
+}

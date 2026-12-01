@@ -33,9 +33,11 @@ def vector(values, low, high):
 
 
 def load_scene(path):
-    world = record(json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object),
-                   ("schemaVersion", "dtSeconds", "steps", "bodies"),
-                   ("gravityMps2", "ground", "actions"))
+    return parse_scene(json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object))
+
+
+def parse_scene(world):
+    record(world, ("schemaVersion", "dtSeconds", "steps", "bodies"), ("gravityMps2", "ground", "actions"))
     if type(world["schemaVersion"]) is not int or world["schemaVersion"] != 1:
         raise ValueError("Expected world schemaVersion 1")
     steps = world["steps"]
@@ -146,15 +148,65 @@ def genesis_frames(device, dt, steps, gravity, ground, bodies, actions):
         scene.step()
 
 
+def drake_frames(_device, dt, steps, gravity, ground, bodies, actions):
+    from pydrake.geometry import Box, HalfSpace
+    from pydrake.math import RigidTransform
+    from pydrake.multibody.math import SpatialVelocity
+    from pydrake.multibody.plant import AddMultibodyPlantSceneGraph, CoulombFriction
+    from pydrake.multibody.tree import SpatialInertia
+    from pydrake.systems.analysis import Simulator
+    from pydrake.systems.framework import DiagramBuilder
+
+    builder = DiagramBuilder()
+    plant, _ = AddMultibodyPlantSceneGraph(builder, time_step=dt)
+    plant.mutable_gravity_field().set_gravity_vector((0., 0., gravity))
+    friction = CoulombFriction(.6, .5)
+    if ground:
+        plant.RegisterCollisionGeometry(plant.world_body(), RigidTransform(), HalfSpace(), "ground", friction)
+    model = {}
+    for name, (size, _, density) in bodies.items():
+        inertia = SpatialInertia.SolidBoxWithDensity(density, *size)
+        rigid = plant.AddRigidBody(name, inertia)
+        plant.RegisterCollisionGeometry(rigid, RigidTransform(), Box(*size), name + "-shape", friction)
+        model[name] = rigid
+    plant.Finalize()
+    simulator = Simulator(builder.Build())
+    context = plant.GetMyMutableContextFromRoot(simulator.get_mutable_context())
+    for name, rigid in model.items():
+        plant.SetFreeBodyPose(context, rigid, RigidTransform(bodies[name][1]))
+    simulator.Initialize()
+    for step in range(steps + 1):
+        frame = {}
+        for name, rigid in model.items():
+            pose = plant.EvalBodyPoseInWorld(context, rigid)
+            speed = plant.EvalBodySpatialVelocityInWorld(context, rigid)
+            w, x, y, z = pose.rotation().ToQuaternion().wxyz()
+            frame[name] = body_state(pose.translation(), (x, y, z, w), speed.translational(), speed.rotational())
+        yield frame
+        if step == steps:
+            break
+        for name, velocity in actions.get(step, {}).items():
+            rigid = model[name]
+            angular = plant.EvalBodySpatialVelocityInWorld(context, rigid).rotational()
+            plant.SetFreeBodySpatialVelocity(context, rigid, SpatialVelocity(w=angular, v=velocity))
+        simulator.AdvanceTo((step + 1) * dt)
+
+
 def run_job(backend, device, path):
     scene = load_scene(path)
     dt, steps, _, _, bodies, actions = scene
-    solver = {"newton": newton_frames, "genesis-world": genesis_frames}[backend]
+    solver = {"newton": newton_frames, "genesis-world": genesis_frames, "drake": drake_frames}[backend]
     trace = Path("world-state.jsonl")
     with trace.open("x", encoding="utf-8") as stream:
         for step, frame in enumerate(solver(device, *scene)):
             stream.write(json.dumps({"step": step, "timeSeconds": step * dt, "bodies": frame},
                                     separators=(",", ":"), allow_nan=False) + "\n")
+    final = "world-final-state.json"
+    with Path(final).open("x", encoding="utf-8") as stream:
+        json.dump({"schema": "panai.rigid-world-final-state.v1", "timeSeconds": steps * dt,
+                   "bodies": [{"id": name, "sizeM": bodies[name][0], "positionM": state["positionM"],
+                               "orientationXyzw": state["orientationXyzw"]} for name, state in frame.items()]},
+                  stream, separators=(",", ":"), allow_nan=False)
     return {"schemaVersion": 1, "steps": steps, "dtSeconds": dt, "bodyCount": len(bodies),
             "actionCount": sum(map(len, actions.values())), "finalBodies": frame,
-            "files": [path.name, trace.name]}
+            "files": [path.name, trace.name, final]}

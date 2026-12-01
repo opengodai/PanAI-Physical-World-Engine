@@ -27,6 +27,88 @@ def fixed_grams(kilograms):
     return int((kilograms * 1000).to_integral_value(rounding=ROUND_HALF_UP))
 
 
+def cosmos_world_config(parameters, target):
+    record(parameters, ())
+    record(target, ("schemaVersion", "prompt"), ("seed", "numFrames"))
+    if (type(target["schemaVersion"]) is not int or target["schemaVersion"] != 1 or
+            not isinstance(target["prompt"], str) or not 1 <= len(target["prompt"].strip()) <= 2000):
+        raise ValueError("Cosmos 3 world generation requires a typed prompt template")
+    integer(target.get("seed", 42), 0, 2**32 - 1)
+    if type(target.get("numFrames", 9)) is not int or target.get("numFrames", 9) not in (5, 9, 13, 17):
+        raise ValueError("A world-conditioned Cosmos 3 job requires 5, 9, 13, or 17 frames")
+    return ()
+
+
+def cosmos_world_transfer(source, target, parameters):
+    cosmos_world_config(parameters, target)
+    record(source, ("schema", "timeSeconds", "bodies"))
+    if (source["schema"] != "panai.rigid-world-final-state.v1" or not isinstance(source["bodies"], list)
+            or not 1 <= len(source["bodies"]) <= 16):
+        raise ValueError("Cosmos 3 requires a native rigid final-state artifact")
+    when = float(decimal(source["timeSeconds"], 0, 1e12))
+    for body in source["bodies"]:
+        record(body, ("id", "sizeM", "positionM", "orientationXyzw"))
+    return {**target, "worldCondition": source}, {"sourceTimeSeconds": when, "bodyCount": len(source["bodies"]),
+                                                  "conditionSchema": source["schema"]}
+
+
+def fmi_resume_config(parameters, target):
+    record(parameters, ())
+    models = target.get("models") if isinstance(target, dict) else None
+    if not isinstance(models, dict) or not 2 <= len(models) <= 8 or "resume" in target:
+        raise ValueError("FMI continuation needs a network template without embedded state")
+    return tuple(sorted(models))
+
+
+def fmi_resume_transfer(source, target, parameters):
+    models = fmi_resume_config(parameters, target)
+    record(source, ("schema", "networkSha256", "elapsedSeconds", "lastStepSeconds", "states"))
+    if (source["schema"] != "panai.fmi-network-checkpoint.v1" or
+            not isinstance(source["states"], dict) or tuple(sorted(source["states"])) != models or
+            not isinstance(source["networkSha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", source["networkSha256"])):
+        raise ValueError("FMI continuation must restore the original network and every instance state")
+    offset = float(decimal(source["elapsedSeconds"], 0, 1e12))
+    return {**target, "resume": source}, {"networkSha256": source["networkSha256"], "startSeconds": offset}
+
+
+def cross_solver_resume_config(parameters, target):
+    record(parameters, ())
+    if (not isinstance(target, dict) or not isinstance(target.get("tank"), dict)
+            or "initial" in target["tank"] or "resume" in target):
+        raise ValueError("Cross-solver continuation replaces the tank and controller initial states")
+    return ()
+
+
+def cross_solver_resume_transfer(source, target, parameters):
+    cross_solver_resume_config(parameters, target)
+    record(source, ("schema", "modelSha256", "elapsedSeconds", "participants"))
+    if (source["schema"] != "panai.cross-solver-checkpoint.v1" or
+            not isinstance(source["modelSha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", source["modelSha256"])):
+        raise ValueError("Expected an immutable cross-solver checkpoint")
+    record(source["participants"], ("tank", "controller"))
+    elapsed = integer(source["elapsedSeconds"], 0, 10**12)
+    return {**target, "resume": source}, {"modelSha256": source["modelSha256"], "startSeconds": elapsed}
+
+
+def coupled_world_resume_config(parameters, target):
+    record(parameters, ())
+    participants = target.get("participants") if isinstance(target, dict) else None
+    if not isinstance(participants, dict) or not 2 <= len(participants) <= 8 or "resume" in target:
+        raise ValueError("Coupled-world continuation requires a topology without embedded state")
+    return tuple(participants)
+
+
+def coupled_world_resume_transfer(source, target, parameters):
+    participants = coupled_world_resume_config(parameters, target)
+    record(source, ("schema", "modelSha256", "elapsedSeconds", "participants"))
+    if (source["schema"] != "panai.coupled-world-checkpoint.v1" or
+            not isinstance(source["modelSha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", source["modelSha256"])):
+        raise ValueError("Expected an immutable coupled-world checkpoint")
+    record(source["participants"], participants)
+    elapsed = integer(source["elapsedSeconds"], 0, 10**12)
+    return {**target, "resume": source}, {"modelSha256": source["modelSha256"], "startSeconds": elapsed}
+
+
 def facility_recipe(target, recipe):
     if not isinstance(target, dict) or target.get("jobs", []) != []:
         raise ValueError("Result transfer requires a facility template without manually scheduled jobs")
@@ -669,8 +751,10 @@ def rail_freight_to_operations(source, target, parameters):
 
 def coastal_tide_config(parameters, target):
     record(parameters, ("facilityId",))
-    record(target, ("schemaVersion", "transectId", "depthProfile", "offshoreWave", "datum", "startAt"),
-           ("breakingHeightRatio",))
+    record(target, ("schemaVersion", "transectId", "depthProfile", "datum", "startAt"),
+           ("offshoreWave", "offshoreSpectrum", "breakingHeightRatio"))
+    if ("offshoreWave" in target) == ("offshoreSpectrum" in target):
+        raise ValueError("Provide exactly one of offshoreWave and offshoreSpectrum")
     facility, transect = parameters["facilityId"], target["transectId"]
     if any(not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value)
            for value in (facility, transect, target["datum"])):
@@ -762,6 +846,87 @@ def coastal_wave_to_berth(source, target, parameters):
             "samples": endpoint_heights}
     return {**target, "portWaves": gate}, {"facilityId": facility, "transectId": transect, "stationId": station,
                                           "datum": source["datum"], "maximumRegularWaveHeightM": limit}
+
+
+def coastal_voyage_config(parameters, target):
+    record(parameters, ("transectId", "voyageId", "legNumber", "shorewardNormalBearingDeg"))
+    voyages = target.get("voyages") if isinstance(target, dict) else None
+    voyage_id, transect = parameters["voyageId"], parameters["transectId"]
+    if (not isinstance(voyage_id, str) or not isinstance(transect, str) or
+            not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", transect) or not isinstance(voyages, dict)):
+        raise ValueError("Select a named voyage and coastal transect")
+    voyage = voyages.get(voyage_id)
+    if not isinstance(voyage, dict) or not isinstance(voyage.get("waveResponse"), dict):
+        raise ValueError("The selected voyage requires a vessel wave response table")
+    legs, waypoints = voyage.get("legs"), voyage.get("waypoints")
+    if not isinstance(legs, list) or not isinstance(waypoints, list) or len(waypoints) != len(legs) + 1:
+        raise ValueError("The selected voyage requires waypoints and a matching route plan")
+    leg = integer(parameters["legNumber"], 1, len(legs))
+    if not isinstance(legs[leg - 1], dict) or "seaState" in legs[leg - 1]:
+        raise ValueError("The selected leg needs a template without manual sea-state forcing")
+    facility = voyage.get("facilityId")
+    if not isinstance(facility, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", facility):
+        raise ValueError("The selected voyage requires a destination facility")
+    stamp = target.get("startAt")
+    if not isinstance(stamp, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", stamp):
+        raise ValueError("The coastal spectrum and voyage require a whole-second UTC origin")
+    datetime.fromisoformat(stamp)
+    decimal(parameters["shorewardNormalBearingDeg"], 0, 360)
+    integer(target.get("horizonSeconds"), 1, 31536000)
+    return transect, facility
+
+
+def coastal_spectrum_to_voyage(source, target, parameters):
+    transect, facility = coastal_voyage_config(parameters, target)
+    if (source.get("schema") != "panai.coastal-spectrum-tide.v1" or source.get("referenceFrame") != "wgs84" or
+            source.get("transectId") != transect or source.get("facilityId") != facility or
+            source.get("startAt") != target["startAt"]):
+        raise ValueError("The spectrum must share the voyage's destination facility and UTC origin")
+    voyage_id, leg = parameters["voyageId"], parameters["legNumber"]
+    voyage = target["voyages"][voyage_id]
+    terminal = record(source["terminalStation"], ("latitudeDeg", "longitudeDeg"))
+    endpoint = record(voyage["waypoints"][leg], ("latitudeDeg", "longitudeDeg"))
+    lat, lon = (float(decimal(terminal[key], -limit, limit))
+                for key, limit in (("latitudeDeg", 90), ("longitudeDeg", 180)))
+    endpoint_lat, endpoint_lon = (float(decimal(endpoint[key], -limit, limit))
+                                  for key, limit in (("latitudeDeg", 90), ("longitudeDeg", 180)))
+    if abs(lat - endpoint_lat) > 1e-6 or abs((lon - endpoint_lon + 180) % 360 - 180) > 1e-6:
+        raise ValueError("The selected leg must end at the fixed shoreward spectrum station")
+
+    samples = source.get("samples")
+    if not isinstance(samples, list) or not 2 <= len(samples) <= 1025:
+        raise ValueError("Expected a bounded tidal spectrum time series")
+    horizon_ms = target["horizonSeconds"] * 1000
+    normal = parameters["shorewardNormalBearingDeg"]
+    sea_state, previous = [], -1
+    for sample in samples:
+        offset = integer(sample["elapsedMs"], 0, 604800000)
+        if offset <= previous or (previous < 0 and offset != 0):
+            raise ValueError("Spectrum offsets must start at zero and strictly increase")
+        previous = offset
+        if offset > horizon_ms:
+            continue
+        if sample["firstExcludedDistanceM"] is not None:
+            raise ValueError("The fixed shoreward spectrum station is dry during the voyage horizon")
+        if offset == horizon_ms:
+            continue
+        height = float(decimal(sample["significantWaveHeightM"], 0., 25.))
+        period, direction = 1., 0.
+        if height:
+            period = float(decimal(sample["peakPeriodSeconds"], .1, 60.))
+            angle = float(decimal(sample["peakAngleFromShoreNormalDeg"], -90., 90.))
+            direction = (normal + angle + 180) % 360
+        sea_state.append({"startSeconds": offset / 1000, "significantWaveHeightM": height,
+                          "peakPeriodSeconds": period, "waveFromDeg": direction})
+    if previous < horizon_ms or len(sea_state) > 256:
+        raise ValueError("The spectrum must cover the entire voyage horizon in at most 256 sea-state periods")
+    legs = list(voyage["legs"])
+    legs[leg - 1] = {**legs[leg - 1], "seaState": sea_state}
+    effective = {**target, "voyages": {**target["voyages"], voyage_id: {**voyage, "legs": legs}}}
+    return effective, {"transectId": transect, "facilityId": facility, "voyageId": voyage_id,
+                       "legNumber": leg, "terminalStation": terminal, "shorewardNormalBearingDeg": normal,
+                       "startAt": source["startAt"], "datum": source["datum"], "horizonMs": horizon_ms,
+                       "seaStatePeriodCount": len(sea_state)}
 
 
 def cold_receiving_config(parameters, target):
@@ -4296,9 +4461,14 @@ RESULT_ADAPTERS = {"harvest-batches": (harvest_config, harvest_batches),
                    "flight-arrival-to-airport": (airport_arrival_config, flight_arrival_to_airport),
                    "rescue-to-operations": (arrival_config, rescue_to_operations),
                    "voyage-to-berth": (arrival_config, marine_to_berth),
+                   "fmi-network-resume": (fmi_resume_config, fmi_resume_transfer),
+                   "world-state-to-cosmos3": (cosmos_world_config, cosmos_world_transfer),
+                   "cross-solver-resume": (cross_solver_resume_config, cross_solver_resume_transfer),
+                   "coupled-world-resume": (coupled_world_resume_config, coupled_world_resume_transfer),
                    "tide-to-berth": (tide_berth_config, tide_to_berth),
                    "coastal-wave-to-berth": (wave_berth_config, coastal_wave_to_berth),
                    "tide-to-coastal-wave": (coastal_tide_config, tide_to_coastal_wave),
+                   "coastal-spectrum-to-voyage": (coastal_voyage_config, coastal_spectrum_to_voyage),
                    "rail-stop-to-operations": (rail_stop_config, rail_stop_to_operations),
                    "rail-fleet-to-operations": (rail_stop_config, rail_fleet_to_operations),
                    "rail-to-crowd": (rail_crowd_config, rail_to_crowd),

@@ -1,12 +1,15 @@
 """Run a registered FMI 2.0 Co-Simulation model with FMPy."""
+import base64
 import csv
 from contextlib import ExitStack
 from graphlib import CycleError, TopologicalSorter
 import hashlib
+from importlib.metadata import version
 import json
 import math
 import os
 from pathlib import Path
+import platform
 import re
 import runpy
 import shutil
@@ -17,6 +20,8 @@ _validation = runpy.run_path(str(Path(__file__).with_name("physical_ai_world.py"
 record = _validation["record"]
 scalar = _validation["scalar"]
 unique_object = _validation["unique_object"]
+CHECKPOINT_SCHEMA = "panai.fmi-network-checkpoint.v1"
+CHECKPOINT_LIMIT = 32768
 
 
 def read_json(path):
@@ -71,6 +76,24 @@ def time_grid(job):
     if type(steps) is not int or not 1 <= steps <= 10000:
         raise ValueError("Expected 1 to 10000 simulation steps")
     return dt, steps, steps * dt
+
+
+def network_time_grid(job):
+    if "communicationTimesSeconds" not in job:
+        dt, steps, stop = time_grid(job)
+        return [(step * dt, dt) for step in range(steps)] + [(stop, 0.)], False, "explicit-fixed-step"
+    if "steps" in job or "stepSeconds" in job:
+        raise ValueError("Specify either communicationTimesSeconds or a fixed step and step count")
+    raw = job["communicationTimesSeconds"]
+    if not isinstance(raw, list) or not 2 <= len(raw) <= 10001:
+        raise ValueError("Provide 2 to 10001 communication times")
+    times = [scalar(value, 0., 600000.) for value in raw]
+    windows = [(start, end - start) for start, end in zip(times, times[1:])]
+    if times[0] != 0. or any(not 1e-6 <= width <= 60. for _, width in windows):
+        raise ValueError("Communication times must start at zero with intervals from 1 µs to 60 s")
+    first_width = windows[0][1]
+    variable = any(not math.isclose(width, first_width, rel_tol=1e-9, abs_tol=1e-11) for _, width in windows[1:])
+    return windows + [(times[-1], 0.)], variable, "explicit-communication-times"
 
 
 def input_data(rows, variables, stop, np):
@@ -201,12 +224,177 @@ def set_network_inputs(model, incoming, sample, time, np, *, initialize=False):
         model["instance"].setReal(list(values), list(values.values()))
 
 
+def coupling_controls(value):
+    if value is None:
+        return None
+    record(value, ("mode", "absoluteTolerance", "relativeTolerance", "maxIterations"), ("relaxation",))
+    if value["mode"] != "implicit" or type(value["maxIterations"]) is not int or not 1 <= value["maxIterations"] <= 40:
+        raise ValueError("Implicit coupling requires 1 to 40 iterations")
+    return (scalar(value["absoluteTolerance"], 1e-15, 1e100),
+            scalar(value["relativeTolerance"], 0, .5), value["maxIterations"],
+            scalar(value.get("relaxation", 1.), .01, 1.))
+
+
+def balance_controls(value, models):
+    if not isinstance(value, dict) or len(value) > 16:
+        raise ValueError("Declare at most 16 named conservation balances")
+    balances = {}
+    for name, spec in value.items():
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", name):
+            raise ValueError("Invalid conservation balance ID")
+        record(spec, ("unit", "terms", "absoluteTolerance", "relativeTolerance"))
+        terms = spec["terms"]
+        if not isinstance(spec["unit"], str) or not spec["unit"] or not isinstance(terms, list) or not 2 <= len(terms) <= 32:
+            raise ValueError("A balance requires a unit and 2 to 32 cumulative Real outputs")
+        signed = {}
+        for term in terms:
+            record(term, ("signal", "sign"))
+            instance, variable = endpoint(term["signal"], models, "output")
+            key = (instance, variable.valueReference)
+            if units(variable) != spec["unit"] or type(term["sign"]) is not int or term["sign"] not in (-1, 1) or key in signed:
+                raise ValueError(f"Balance {name} requires distinct outputs in {spec['unit']} with signs -1 or 1")
+            signed[key] = term["sign"]
+        if set(signed.values()) != {-1, 1}:
+            raise ValueError(f"Balance {name} requires both positive and negative terms")
+        balances[name] = (spec["unit"], signed, scalar(spec["absoluteTolerance"], 0, 1e100),
+                          scalar(spec["relativeTolerance"], 0, .5))
+    return balances
+
+
+def network_digest(job, models):
+    encoded = json.dumps({"models": {name: {"sha256": model["digest"],
+                                           **{k: v for k, v in job["models"][name].items() if k != "inputs"}}
+                                     for name, model in models.items()},
+                          "connections": job["connections"], "coupling": job.get("coupling"),
+                          "balances": job.get("balances", {}),
+                          "runtime": [platform.system(), platform.machine(), version("fmpy")]},
+                         sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def network_resume(checkpoint, digest, models):
+    if checkpoint is None:
+        return 0., {}, None
+    record(checkpoint, ("schema", "networkSha256", "elapsedSeconds", "lastStepSeconds", "states"))
+    states = checkpoint["states"]
+    if (checkpoint["schema"] != CHECKPOINT_SCHEMA or checkpoint["networkSha256"] != digest or
+            not isinstance(states, dict) or states.keys() != models.keys() or
+            len(json.dumps(checkpoint).encode()) > CHECKPOINT_LIMIT):
+        raise ValueError("FMI checkpoint does not match this immutable network and its size budget")
+    binary = {}
+    for name, encoded in states.items():
+        if not isinstance(encoded, str):
+            raise ValueError("FMI checkpoint states must use base64 encoding")
+        state = base64.b64decode(encoded, validate=True)
+        if not state:
+            raise ValueError("FMI checkpoint has an empty state")
+        binary[name] = state
+    return scalar(checkpoint["elapsedSeconds"], 0., 1e12), binary, scalar(checkpoint["lastStepSeconds"], 1e-6, 60)
+
+
+def checkpoint_states(instances, stack):
+    states = {}
+    for name, instance in instances.items():
+        state = instance.getFMUstate()
+        if not state:
+            raise RuntimeError(f"FMI instance {name} did not return a state")
+        stack.callback(instance.freeFMUstate, state)
+        states[name] = state
+    return states
+
+
+def restore_states(instances, states):
+    for name, state in states.items():
+        instances[name].setFMUstate(state)
+
+
+def write_network_checkpoint(instances, digest, elapsed, last_step):
+    with ExitStack() as stack:
+        states = checkpoint_states(instances, stack)
+        output = {name: base64.b64encode(instances[name].serializeFMUstate(state)).decode("ascii")
+                  for name, state in states.items()}
+    checkpoint = {"schema": CHECKPOINT_SCHEMA, "networkSha256": digest, "elapsedSeconds": elapsed,
+                  "lastStepSeconds": last_step, "states": output}
+    content = json.dumps(checkpoint, allow_nan=False, separators=(",", ":")).encode()
+    if len(content) > CHECKPOINT_LIMIT - 1024:
+        raise ValueError("FMI network checkpoint exceeds the inline transfer budget")
+    with Path("fmi-network-checkpoint.json").open("xb") as stream:
+        stream.write(content)
+
+
+def evaluate_balances(balances, before, after, start, stop, writer):
+    failed = []
+    for name, (unit, terms, absolute, relative) in balances.items():
+        deltas = [sign * (after[key] - before[key]) for key, sign in terms.items()]
+        if not all(math.isfinite(delta) for delta in deltas):
+            raise RuntimeError(f"FMI conservation balance {name} has a nonfinite increment")
+        residual = math.fsum(deltas)
+        tolerance = absolute + relative * math.fsum(map(abs, deltas))
+        passed = abs(residual) <= tolerance
+        writer.writerow((start, stop, name, unit, residual, tolerance, passed))
+        if not passed:
+            failed.append(name)
+    if failed:
+        raise RuntimeError(f"FMI conservation failed for {', '.join(failed)} in [{start:g}, {stop:g}] s")
+
+
+def advance_network_window(models, incoming, instances, observed, links, current, local, offset, width, np,
+                           coupling, balances, ledger, iterations):
+    transactional = coupling is not None or bool(balances)
+    clock = offset + local
+    absolute, relative, maximum, relaxation = coupling or (1., 0., 1, 1.)
+    connected = dict.fromkeys(link.source for link in links)
+    with ExitStack() as stack:
+        snapshot = checkpoint_states(instances, stack) if transactional else {}
+        guess = current.copy()
+        try:
+            for attempt in range(1, maximum + 1):
+                if attempt != 1:
+                    restore_states(instances, snapshot)
+                for name, model in models.items():
+                    set_network_inputs(model, incoming[name], lambda n, ref: guess[n, ref], local, np)
+                for name, instance in instances.items():
+                    try:
+                        instance.doStep(currentCommunicationPoint=clock, communicationStepSize=width,
+                                        noSetFMUStatePriorToCurrentPoint=not transactional)
+                    except Exception as error:
+                        raise RuntimeError(f"FMI instance {name} failed to advance from {clock:g} s "
+                                           f"for {width:g} s: {error}") from error
+                if not transactional:
+                    return guess
+                ending = {key: read_real(instances[key[0]], key[1]) for key in observed}
+                scaled = max((abs(ending[key] - guess[key]) /
+                              (absolute + relative * max(abs(ending[key]), abs(guess[key])))
+                              for key in connected), default=0.) if coupling else 0.
+                if iterations is not None:
+                    iterations.writerow((clock, clock + width, attempt, scaled, scaled <= 1.))
+                if scaled <= 1.:
+                    evaluate_balances(balances, current, ending, clock, clock + width, ledger)
+                    return guess
+                for key in connected:
+                    guess[key] = math.fsum(((1 - relaxation) * guess[key], relaxation * ending[key]))
+            raise RuntimeError(f"FMI implicit coupling did not converge in [{clock:g}, {clock + width:g}] s")
+        except Exception:
+            restore_states(instances, snapshot)
+            raise
+
+
 def run_network(job, request, np, read_model_description):
     from fmpy import extract
     from fmpy.fmi2 import FMU2Slave
 
-    record(job, ("models", "connections", "stepSeconds", "steps", "outputs"))
-    dt, steps, stop = time_grid(job)
+    record(job, ("models", "connections", "outputs"),
+           ("stepSeconds", "steps", "communicationTimesSeconds", "coupling", "balances", "writeCheckpoint", "resume"))
+    if "communicationTimesSeconds" not in job and not {"stepSeconds", "steps"} <= job.keys():
+        raise ValueError("A fixed communication grid requires stepSeconds and steps")
+    schedule, variable, method = network_time_grid(job)
+    duration = schedule[-1][0]
+    coupling = coupling_controls(job.get("coupling"))
+    save_checkpoint = job.get("writeCheckpoint", False)
+    if type(save_checkpoint) is not bool:
+        raise ValueError("writeCheckpoint must be Boolean")
+    serializable = save_checkpoint or "resume" in job
+    rollback = serializable or coupling is not None or bool(job.get("balances"))
     entries = job["models"]
     if not isinstance(entries, dict) or not 2 <= len(entries) <= 8:
         raise ValueError("Expected 2 to 8 named FMU instances")
@@ -223,17 +411,34 @@ def run_network(job, request, np, read_model_description):
             directory.mkdir()
             snapshot, digest, description, variables = model_snapshot(spec["modelId"], directory,
                                                                       read_model_description)
+            if variable and not description.coSimulation.canHandleVariableCommunicationStepSize:
+                raise ValueError(f"FMI instance {name} cannot use variable communication step sizes")
+            if rollback and not description.coSimulation.canGetAndSetFMUstate:
+                raise ValueError(f"FMI instance {name} does not support state rollback")
+            if serializable and not description.coSimulation.canSerializeFMUstate:
+                raise ValueError(f"FMI instance {name} does not support state serialization")
             if description.coSimulation.canBeInstantiatedOnlyOncePerProcess and digest in reused:
                 raise ValueError("This FMU permits only one instance per process")
             reused.add(digest)
             starts = signal_values(spec.get("startValues", {}), variables, {"parameter", "input"})
-            inputs = input_data(spec["inputs"], variables, stop, np) if "inputs" in spec else None
+            inputs = input_data(spec["inputs"], variables, duration, np) if "inputs" in spec else None
             external = set(starts) | (set(inputs.dtype.names[1:]) if inputs is not None else set())
             models[name] = {"snapshot": snapshot, "digest": digest, "description": description,
                             "modelId": spec["modelId"], "variables": variables, "starts": starts,
                             "inputs": inputs, "assetId": spec.get("assetId"),
                             "external": {variables[signal].valueReference for signal in external}}
         order, incoming = network_connections(job["connections"], models)
+        balances = balance_controls(job.get("balances", {}), models)
+        digest = network_digest(job, models)
+        offset, resume, previous_step = network_resume(job.get("resume"), digest, models)
+        if previous_step is not None and not math.isclose(previous_step, schedule[0][1], rel_tol=1e-9, abs_tol=1e-11):
+            unsupported = [name for name, model in models.items()
+                           if not model["description"].coSimulation.canHandleVariableCommunicationStepSize]
+            if unsupported:
+                raise ValueError(f"FMI checkpoint requires a fixed step size for {', '.join(unsupported)}")
+        stop = offset + duration
+        if any(offset + local + width <= offset + local for local, width in schedule if width):
+            raise ValueError("FMI communication window is below the restored clock precision")
         if not isinstance(job["outputs"], list) or not 1 <= len(job["outputs"]) <= 32:
             raise ValueError("Expected 1 to 32 output endpoints")
         outputs = [endpoint(value, models, "output") for value in job["outputs"]]
@@ -242,7 +447,9 @@ def run_network(job, request, np, read_model_description):
             raise ValueError("Output endpoints must be distinct")
         requested = [(name, variable.valueReference) for name, variable in outputs]
         links = [link for group in incoming.values() for link in group]
-        observed = dict.fromkeys([*requested, *(link.source for link in links)])
+        observed = dict.fromkeys([*requested, *(link.source for link in links),
+                                  *(key for _, terms, _, _ in balances.values() for key in terms)])
+        files = [request.name, "signals.csv", "connections.csv"]
         with ExitStack() as cleanup:
             instances = {}
 
@@ -258,7 +465,7 @@ def run_network(job, request, np, read_model_description):
                 instance.instantiate()
                 cleanup.callback(instance.freeInstance)
                 instances[name] = model["instance"] = instance
-                instance.setupExperiment(startTime=0, stopTime=stop)
+                instance.setupExperiment(startTime=0, stopTime=None if serializable else stop)
                 starts = model["starts"]
                 if starts:
                     instance.setReal([model["variables"][signal].valueReference for signal in starts],
@@ -266,36 +473,57 @@ def run_network(job, request, np, read_model_description):
                 set_network_inputs(model, incoming[name], sample_live, 0., np, initialize=True)
                 instance.enterInitializationMode()
                 instance.exitInitializationMode()
+            if resume:
+                with ExitStack() as restored:
+                    states = {}
+                    for name, instance in instances.items():
+                        state = instance.deSerializeFMUstate(resume[name])
+                        if not state:
+                            raise RuntimeError(f"FMI instance {name} could not deserialize its state")
+                        restored.callback(instance.freeFMUstate, state)
+                        states[name] = state
+                    restore_states(instances, states)
             with (Path("signals.csv").open("x", newline="", encoding="utf-8") as stream,
-                  Path("connections.csv").open("x", newline="", encoding="utf-8") as exchange):
+                  Path("connections.csv").open("x", newline="", encoding="utf-8") as exchange,
+                  ExitStack() as diagnostics):
                 writer = csv.writer(stream)
                 writer.writerow(["timeSeconds", *headings])
                 transfers = csv.writer(exchange)
                 transfers.writerow(["timeSeconds", *(link.label for link in links)])
-                for step in range(steps + 1):
-                    time = step * dt
+                ledger, iterations = None, None
+                if balances:
+                    name = "conservation.csv"
+                    files.append(name)
+                    ledger = csv.writer(diagnostics.enter_context(Path(name).open("x", newline="", encoding="utf-8")))
+                    ledger.writerow(("startSeconds", "stopSeconds", "balance", "unit", "residual", "tolerance", "passed"))
+                if coupling:
+                    name = "coupling-iterations.csv"
+                    files.append(name)
+                    iterations = csv.writer(diagnostics.enter_context(Path(name).open("x", newline="", encoding="utf-8")))
+                    iterations.writerow(("startSeconds", "stopSeconds", "iteration", "scaledResidual", "converged"))
+                ordered_models = {name: models[name] for name in order}
+                for local, width in schedule:
                     # FMI 2.0 Co-Simulation forbids reading outputs after writing inputs
                     # until the instance has advanced. Sample the whole network first.
                     values = {signal: sample_live(*signal) for signal in observed}
+                    time = offset + local
                     writer.writerow([time, *(values[signal] for signal in requested)])
-                    if step == steps:
+                    if width == 0:
                         break
-                    transfers.writerow([time, *(values[link.source] for link in links)])
-
-                    def sample_cached(name, reference):
-                        return values[name, reference]
-
-                    for name in order:
-                        set_network_inputs(models[name], incoming[name], sample_cached, time, np)
-                    for name in order:
-                        instances[name].doStep(currentCommunicationPoint=time, communicationStepSize=dt)
+                    accepted = advance_network_window(ordered_models, incoming, instances, observed, links, values,
+                                                      local, offset, width, np, coupling, balances, ledger, iterations)
+                    transfers.writerow([time, *(accepted[link.source] for link in links)])
+            if save_checkpoint:
+                write_network_checkpoint(instances, digest, stop, schedule[-2][1])
+                files.append("fmi-network-checkpoint.json")
             for name in reversed(order):
                 instances[name].terminate()
     return {"models": {name: {"modelId": model["modelId"], "sha256": model["digest"],
                              **({"assetId": model["assetId"]} if model["assetId"] is not None else {})}
                        for name, model in models.items()},
-            "connectionCount": len(job["connections"]), "samples": steps + 1, "stopSeconds": stop,
-            "exchangeMethod": "explicit-fixed-step",
+            "connectionCount": len(job["connections"]), "samples": len(schedule), "startSeconds": offset,
+            "stopSeconds": stop, "networkSha256": digest, "exchangeMethod": "implicit-rollback" if coupling else method,
+            "conservationBalances": list(balances),
             "connections": [{"link": link.label, "unit": link.unit, "initialValue": link.initial} for link in links],
             "units": {heading: units(variable) for heading, (_, variable) in zip(headings, outputs)},
-            "files": [request.name, "signals.csv", "connections.csv"]}
+            "files": files}
