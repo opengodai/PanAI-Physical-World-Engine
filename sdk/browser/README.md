@@ -5,7 +5,7 @@
 ## 安装与使用
 
 ```bash
-npm install ./panai-physical-world-engine-sdk-0.4.0-rc.1.tgz
+npm install ./panai-physical-world-engine-sdk-0.4.0.tgz
 ```
 
 `measuredCastingPorosity(inspectedVolumeMm3, poreVolumeMm3)` 可离线计算三维检测区域的孔隙体积分数。例如检测 50 mm³，其中孔隙 0.25 mm³，返回 0.005（0.5%）。
@@ -56,7 +56,7 @@ const displacement = platform.artifactUrl(job.projectId, 'stretch/displacement.g
 
 ## 世界状态与决策
 
-使用 GitHub 预发行标签所对应的工作流服务源码。通过 `capabilities()` 查看当前部署可用的求解器。
+使用同版本的 PanAI 工作流服务。通过 `capabilities()` 查看当前部署可用的求解器。
 
 - `advanceWorld()` 基于已归档的原生状态推进世界时间，重复提交同一请求时沿用原幂等键。
 - `worldAdvanceResult()` 读取推进结果和下一次可用的状态来源 `nextSource`。
