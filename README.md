@@ -141,6 +141,8 @@ const firstFiveMinutes = await client.assetStateSeries(job.id, 'tank-a', {
 
 全量构建安装 `EngineRuntime` 和 `EngineSDK` 后，分别把当前提交 SHA 写入安装根下的 `share/panai/SOURCE-COMMIT`。从同一提交构建浏览器 SDK，并在包内 `package.json` 记录 `gitHead`。用 `scripts/package-platform.py REPO RUNTIME CPP_SDK BROWSER_TGZ OUTPUT --label VERSION` 生成全平台 Linux x86_64 程序包、两个 SDK、源码和校验清单。可用 `--casting-runtime` 携带独立铸造运行包。打包器要求全量 CLI、CUDA 铸造插件和 XR 查看器均已安装。
 
+正式版标签采用 `vX.Y.Z` 或 `X.Y.Z`。打包器核对 CMake 工程版本、安装后的 C++ 头文件和 CMake 包版本，以及浏览器 SDK 版本。
+
 离线候选可用 `--runtime-overlay DIR --sdk-overlay DIR --browser-build-dependencies DIR --dependency-manifest FILE` 加入已核准再分发的组件。清单的 `components` 记录组件版本、来源与许可证，`hostRequirements` 记录宿主侧要求。打包器拒绝覆盖安装文件或归档指向归档外的链接，并在运行时与 C++ SDK 安装根生成 `FILES.sha256`。
 
 在禁网环境中，将候选解包到新的路径，运行 `python3 scripts/check-offline-platform.py RUNTIME SOURCE --require-offline`。脚本为样例使用空白用户目录，输出 JSON 记录。CUDA 设备执行、COLMAP 完整重建和 XR 浏览器显示需要独立验收。
@@ -197,6 +199,7 @@ Linux 默认构建 `physical-ai` 入口。工作台根据启动进程的运行�
 | Isaac Lab | `PANAI_ISAAC_LAB_PYTHON` | 用 Newton MuJoCo Warp 执行 Cartpole 的一轮强化学习 |
 | Newton | `PANAI_NEWTON_PYTHON` | 用 XPBD 执行立方体自由落体 |
 | Genesis World | `PANAI_GENESIS_WORLD_PYTHON` | 用 Genesis 的刚体求解器执行立方体自由落体 |
+| Project Chrono 10 | `PANAI_CHRONO_PYTHON` | 用官方 PyChrono 的 NSC 接触求解器执行刚体场景 |
 | MuJoCo Playground | `PANAI_MUJOCO_PLAYGROUND_PYTHON` | 运行 SO101PickCube 一轮 PPO 并保存检查点 |
 | NVIDIA Cosmos | `PANAI_COSMOS_PYTHON` | 用本地 Cosmos 3 Diffusers 权重生成一帧工作台图像 |
 | SUMO 道路交通 | `PANAI_SUMO_PYTHON` | 生成原生路网与车辆路线，运行微观交通仿真 |
@@ -211,14 +214,18 @@ Linux 默认构建 `physical-ai` 入口。工作台根据启动进程的运行�
 
 环境变量取各环境 Python 的绝对路径。省略时使用当前解释器。CLI 和工作台共用后端清单中的可用设备和默认设备。Isaac Sim 的使用方需先接受 Omniverse EULA，再配置 `OMNI_KIT_ACCEPT_EULA`。Cosmos 还需设置 `PANAI_COSMOS_CHECKPOINT` 为本地 Diffusers 模型目录，并准备官方安全检查器及其授权缓存。参考训练的单次迭代用于检验任务、求解器和检查点的联通。
 
-Cosmos 3 可在同一世界版本中接收 Newton、Genesis 或 Drake 的末态。下游节点使用 `--cosmos-json` 和 `{"schemaVersion":1,"prompt":"以参考画面为起点生成短视频","numFrames":9}`，并通过 `resultFrom: { "node": "rigid", "port": "finalWorldState", "adapter": "world-state-to-cosmos3", "parameters": {} }` 绑定。PanAI 从原生末态的尺寸和姿态生成 `condition.png`，作为 Cosmos 3 图生视频首帧条件。作业归档条件帧、生成视频及原生末态来源摘要。物理状态查询仍读取原生求解作业。 [Diffusers Cosmos 3](https://huggingface.co/docs/diffusers/main/api/pipelines/cosmos3)
+Cosmos 3 可在同一世界版本中接收 Newton、Genesis、Drake 或 Chrono 的末态。下游节点使用 `--cosmos-json` 和 `{"schemaVersion":1,"prompt":"以参考画面为起点生成短视频","numFrames":9}`，并通过 `resultFrom: { "node": "rigid", "port": "finalWorldState", "adapter": "world-state-to-cosmos3", "parameters": {} }` 绑定。PanAI 从原生末态的尺寸和姿态生成 `condition.png`，作为 Cosmos 3 图生视频首帧条件。作业归档条件帧、生成视频及原生末态来源摘要。物理状态查询仍读取原生求解作业。 [Diffusers Cosmos 3](https://huggingface.co/docs/diffusers/main/api/pipelines/cosmos3)
+
+Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向该环境的解释器，通过 `--scene-json` 提交现有刚体场景，可使用同一资产查询、续算接口和末态端口。任务从 Conda 包记录读取运行时版本。 [Project Chrono 发行包](https://anaconda.org/projectchrono/pychrono)
 
 | 上游候选 | 已核实的整合路径 |
 |---|---|
 | PhysicsNeMo 2.3 | 将代理预测绑定到具名资产和有单位的场量，并用独立原生工况核算误差。 [官方发行](https://github.com/NVIDIA/physicsnemo/releases/tag/v2.3.0) |
 | preCICE 3.5 | 将时间窗、场量映射和迭代检查点接入现有 OpenFOAM／MFEM 流固链。现用 OpenFOAM Foundation 13 需要单独适配。 [发行资产](https://github.com/precice/precice/releases/expanded_assets/v3.5.0) · [适配器兼容说明](https://precice.org/adapter-openfoam-support) |
-| Project Chrono 10 | 复用刚体场景、动作和状态端口，调用官方 Python 多体推进。Linux CPython 3.12 使用独立 Conda 运行环境。 [正式包](https://anaconda.org/projectchrono/pychrono/files/manage?channel=release&sort=time&sort_order=desc) |
-| SOFA 26.06 | 用 SofaPython3 无 GUI 推进，回传绑定到世界资产的软体位移场。Linux 官方预构建使用 Python 3.12。 [发行资产](https://github.com/sofa-framework/sofa/releases/expanded_assets/v26.06.00) · [SofaPython3](https://sofapython3.readthedocs.io/en/latest/content/UsingThePlugin.html) |
+
+### SOFA 四面体弹性场
+
+将 `PANAI_SOFA_ELASTICITY_PYTHON` 指向可导入 SofaPython3 与 NumPy 的 Python 3.12 环境。以 [弹性试件](physical-ai/sofa-elasticity-example.json) 为输入提交 `sofa-elasticity --sofa-elasticity-json`。工作流将节点绑定到同名弹性试件资产，归档 SOFA 的时钟、网格和节点位移。后续 `field-probe` 节点可在同一世界坐标系按 `displacement` 查询，支持 `assetState()` 和 `assetStateSeries()`。 [SOFA 官方发行](https://github.com/sofa-framework/sofa/releases/tag/v26.06.00)
 
 ```sh
 ./panai-physical-world-engine physical-ai capabilities

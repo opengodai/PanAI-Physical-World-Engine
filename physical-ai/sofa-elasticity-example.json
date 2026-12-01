@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "sampleId": "specimen-a",
+  "positionsM": [[0, 0, 0], [0.1, 0, 0], [0, 0.1, 0], [0, 0, 0.2]],
+  "tetrahedra": [[0, 1, 2, 3]],
+  "fixedNodes": [0, 1, 2],
+  "loadNodes": [3],
+  "totalForceN": [0, 0, -0.1],
+  "youngPa": 100000,
+  "poisson": 0.3,
+  "densityKgM3": 1000,
+  "stepSeconds": 0.002,
+  "steps": 40
+}

@@ -27,11 +27,12 @@ VERSION = "@PROJECT_VERSION@"
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 TERMINAL = {"succeeded", "failed", "cancelled", "blocked"}
 WORLD_ADVANCE_MODES = {"newton": "verified-native-replay", "genesis-world": "verified-native-replay",
-                       "drake": "verified-native-replay",
+                       "drake": "verified-native-replay", "chrono": "verified-native-replay",
                        "coupled-world": "joint-checkpoint"}
 WORLD_TRACE_LIMIT = 8 * 1024 * 1024
 CONTINUUM_MODES = {"nonlinear", "contact", "structural-dynamics", "fatigue", "fracture", "multiphysics", "thermal-load"}
 PHYSICAL_AI = json.loads(Path(__file__).with_name("physical_ai_backends.json").read_bytes())
+SOFT_FIELD_BACKENDS = {key: spec["probeField"] for key, spec in PHYSICAL_AI.items() if "probeField" in spec}
 SPECIES = json.loads(Path(__file__).with_name("physical_ai_species.json").read_bytes())
 PHYSICAL_AI_MODES = set(PHYSICAL_AI)
 FIELD_SAMPLES = {"samples": {"schema": "panai.field-samples.v1", "file": "field-samples.json"}}
@@ -84,11 +85,11 @@ def validate_field_probe(node, nodes):
     if from_node not in node.get("dependsOn", []):
         raise ValueError("Field probe requires a continuum solver dependency")
     source = nodes[from_node]
-    soft = source.get("solver") == "soft-indentation"
+    soft = source.get("solver") in SOFT_FIELD_BACKENDS
     if soft:
         identifier(source.get("assetId"))
         if binding["field"] != "displacement":
-            raise ValueError("Soft indentation probes read the archived displacement field")
+            raise ValueError("Soft field probes read the archived displacement field")
         if "frameWindow" in binding:
             window = checked(binding["frameWindow"], ("firstFrame", "frameCount"))
             first, count = window["firstFrame"], window["frameCount"]
@@ -97,7 +98,7 @@ def validate_field_probe(node, nodes):
                 raise ValueError("Specify a valid zero-based soft field frame window")
     else:
         if source.get("solver") not in CONTINUUM_MODES or "frameWindow" in binding:
-            raise ValueError("Field probe requires a continuum solver dependency; frame windows apply to soft indentation")
+            raise ValueError("Field probe requires a continuum solver dependency; frame windows apply to soft fields")
         source_args = source.get("args")
         if (not isinstance(source_args, list) or len(source_args) != 2 or
                 any(not isinstance(arg, str) for arg in source_args)):
@@ -143,18 +144,19 @@ def artifact_digests(directory, filenames):
 def soft_field_source(work, source):
     receipt = receipt_path(work, source["resultArtifact"])
     directory = receipt.parent
-    limits = {"result.json": 65536, "indentation-mesh.json": 262144, "indentation-field.jsonl": 128 * 1024 * 1024}
+    spec = SOFT_FIELD_BACKENDS[source["solver"]]
+    limits = {"result.json": 65536, spec["mesh"]: 262144, spec["frames"]: 128 * 1024 * 1024}
     for name, limit in limits.items():
         path = (directory / name).resolve(strict=True)
         if path.parent != directory or not path.is_file() or path.stat().st_size > limit:
-            raise ValueError("Invalid or oversized soft indentation source files")
+            raise ValueError("Invalid or oversized soft field source files")
     digests = artifact_digests(directory, limits)
     report = json.loads(receipt.read_bytes())
-    if (not isinstance(report, dict) or report.get("backend") != "soft-indentation" or
+    if (not isinstance(report, dict) or report.get("backend") != source["solver"] or
             not isinstance(report.get("metrics"), dict) or report["metrics"].get("sampleId") != source["assetId"] or
             not isinstance(report.get("sha256"), dict) or
             any(report["sha256"].get(name) != digests[name] for name in limits if name != "result.json")):
-        raise ValueError("Soft indentation source hashes or world sample do not match the native receipt")
+        raise ValueError("Soft field hashes or world sample do not match the native receipt")
     return directory, list(limits), digests
 
 
@@ -707,7 +709,7 @@ def asset_state_catalog(store, job_id, query):
     entries = []
     for node in job["nodes"]:
         if node.get("solver") == "field-probe":
-            if probe_state_source(node, nodes) == "soft-indentation":
+            if probe_state_source(node, nodes) in SOFT_FIELD_BACKENDS:
                 entries.extend(catalog_state_sources(work, node,
                                [assets[asset_id] for asset_id in node["fieldProbe"]["assetIds"]], SOFT_VECTOR_STATE))
             else:
@@ -785,7 +787,7 @@ def query_asset_field(store, job_id, asset_id, query):
         raise FileNotFoundError("Asset is absent from the requested world revision")
     nodes = {node["id"]: node for node in job["nodes"]}
     candidates = [node for node in nodes.values() if node.get("solver") == "field-probe"
-                  and probe_state_source(node, nodes) != "soft-indentation"
+                  and probe_state_source(node, nodes) not in SOFT_FIELD_BACKENDS
                   and node["fieldProbe"]["field"] == quantity and asset_id in node["fieldProbe"]["assetIds"]
                   and (node_id is None or node["id"] == node_id)]
     response = {"worldRevision": revision, "jobId": job_id, "assetId": asset_id, "quantity": quantity}
@@ -845,7 +847,7 @@ def query_asset_state(store, job_id, asset_id, query, time_window=False, *, obse
     if quantity in SOFT_VECTOR_STATE["columns"]:
         nodes = {node["id"]: node for node in job["nodes"]}
         candidates.extend((node, SOFT_VECTOR_STATE) for node in nodes.values() if node.get("solver") == "field-probe"
-                          and probe_state_source(node, nodes) == "soft-indentation"
+                          and probe_state_source(node, nodes) in SOFT_FIELD_BACKENDS
                           and asset_id in node["fieldProbe"]["assetIds"] and (node_id is None or node["id"] == node_id))
     if not candidates:
         return {**response, "status": "unavailable"}
@@ -1800,7 +1802,7 @@ class Store:
     def solver_available(self, key):
         command = SOLVERS[key][0]
         if key == "field-probe":
-            return command in self.commands or self.solver_available("soft-indentation")
+            return command in self.commands or any(self.solver_available(key) for key in SOFT_FIELD_BACKENDS)
         if key in PHYSICAL_AI_MODES:
             return command in self.commands and self.physical_ai.get(key, {}).get("available") is True
         return bool(command and command in self.commands)
@@ -2825,14 +2827,16 @@ class Store:
                 world = self.world_for(job["projectId"]).read(job["worldRevision"])["world"]
                 points = world_probe_points(probe, world)
                 target_path = artifacts / ("field-probe-" + uuid.uuid4().hex)
-                soft_probe = source.get("solver") == "soft-indentation"
+                field_spec = SOFT_FIELD_BACKENDS.get(source.get("solver"))
+                soft_probe = field_spec is not None
                 if soft_probe:
                     source_path, names, digests = soft_field_source(work, source)
                     native_input = json.dumps({"sampleId": source["assetId"], "meshOrigin": probe["meshOrigin"],
                                                "worldRevision": job["worldRevision"], "sourceSha256": digests,
+                                               "meshSchema": field_spec["schema"],
                                                "points": points, "frameWindow": probe.get("frameWindow")})
-                    args = [str(source_path / "indentation-mesh.json"),
-                            str(source_path / "indentation-field.jsonl"), str(target_path)]
+                    args = [str(source_path / field_spec["mesh"]),
+                            str(source_path / field_spec["frames"]), str(target_path)]
                 else:
                     source_path = (work / source["args"][1]).resolve(strict=True)
                     if work.resolve() not in artifacts.parents or artifacts not in source_path.parents:

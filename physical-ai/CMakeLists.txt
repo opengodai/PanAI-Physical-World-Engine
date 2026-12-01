@@ -43,6 +43,7 @@ configure_file(garment_revision.py physical_ai_garment_revision.py COPYONLY)
 configure_file(garment_pattern.py physical_ai_garment_pattern.py COPYONLY)
 configure_file(myohub_elbow.py physical_ai_myohub_elbow.py COPYONLY)
 configure_file(soft_indentation.py physical_ai_soft_indentation.py COPYONLY)
+configure_file(sofa_elasticity.py physical_ai_sofa_elasticity.py COPYONLY)
 configure_file(myohub-elbow-assets.json myohub-elbow-assets.json COPYONLY)
 configure_file(cold_storage.py physical_ai_cold_storage.py COPYONLY)
 configure_file(food_thermal.py physical_ai_food_thermal.py COPYONLY)
@@ -137,6 +138,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_garment_pattern.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_myohub_elbow.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_soft_indentation.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_sofa_elasticity.py"
   "${CMAKE_CURRENT_BINARY_DIR}/myohub-elbow-assets.json"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_cold_storage.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_food_thermal.py"

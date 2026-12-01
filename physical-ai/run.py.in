@@ -47,13 +47,20 @@ def runtime(backend):
         manifest = json.loads(Path(__file__).with_name("myohub-elbow-assets.json").read_bytes())
         if not root.is_absolute() or not (root / manifest["model"]).is_file():
             return None, "Set PANAI_MYOHUB_ELBOW_MODEL_ROOT to the provisioned pinned MyoHub model directory"
+    if "condaDistribution" in spec or "versionModule" in spec:
+        worker = Path(__file__).with_name("physical_ai_tasks.py")
+        probe_args = [worker, backend, "--probe"]
+        failure = f"Cannot load the {spec['label']} runtime and its native libraries from {key}"
+    else:
+        probe_args = ["-c", PROBE, *modules]
+        failure = f"Required modules ({', '.join(modules)}) are unavailable in the {key} environment"
     try:
-        check = subprocess.run([candidate, "-I", "-B", "-c", PROBE, *modules],
+        check = subprocess.run([candidate, "-I", "-B", *probe_args],
                                capture_output=True, timeout=8, check=False)
     except (OSError, subprocess.TimeoutExpired):
         return None, f"{key} interpreter check failed"
     if check.returncode != 0:
-        return None, f"Required modules ({', '.join(modules)}) are unavailable in the {key} environment"
+        return None, failure
     return candidate, None
 
 
@@ -121,7 +128,8 @@ def main():
         worker_args.append(name)
     try:
         result = subprocess.run([executable, "-I", "-B", task, args.backend, device, *worker_args],
-                                cwd=output, timeout=900, check=False)
+                                cwd=output, timeout=900, check=False,
+                                stdout=sys.stderr if "versionModule" in spec else None)
     except (OSError, subprocess.TimeoutExpired) as error:
         report_coupled_recovery(args.backend, output)
         print(error, file=sys.stderr)

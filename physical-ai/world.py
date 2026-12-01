@@ -192,10 +192,57 @@ def drake_frames(_device, dt, steps, gravity, ground, bodies, actions):
         simulator.AdvanceTo((step + 1) * dt)
 
 
+def chrono_frames(_device, dt, steps, gravity, ground, bodies, actions):
+    import pychrono.core as chrono
+
+    system = chrono.ChSystemNSC()
+    system.SetGravitationalAcceleration(chrono.ChVector3d(0, 0, gravity))
+    system.SetCollisionSystemType(chrono.ChCollisionSystem.Type_BULLET)
+    # The scene admits boxes as small as 10 mm.
+    chrono.ChCollisionModel.SetDefaultSuggestedEnvelope(0.0001)
+    chrono.ChCollisionModel.SetDefaultSuggestedMargin(0.0001)
+    material = chrono.ChContactMaterialNSC()
+    material.SetFriction(0.5)
+    material.SetRestitution(0)
+
+    if ground:
+        # The top surface is z=0, with room for the bounded scene and its actions.
+        floor = chrono.ChBodyEasyBox(4096, 4096, 1, 1000, False, True, material)
+        floor.SetPos(chrono.ChVector3d(0, 0, -0.5))
+        floor.SetFixed(True)
+        system.Add(floor)
+
+    model = {}
+    for name, (size, position, density) in bodies.items():
+        rigid = chrono.ChBodyEasyBox(*size, density, False, True, material)
+        rigid.SetPos(chrono.ChVector3d(*position))
+        system.Add(rigid)
+        model[name] = rigid
+
+    def xyz(value):
+        return value.x, value.y, value.z
+
+    for step in range(steps + 1):
+        frame = {}
+        for name, rigid in model.items():
+            rotation = rigid.GetRot()
+            frame[name] = body_state(xyz(rigid.GetPos()), (rotation.e1, rotation.e2, rotation.e3, rotation.e0),
+                                     xyz(rigid.GetPosDt()), xyz(rigid.GetAngVelParent()))
+        yield frame
+        if step == steps:
+            break
+        for name, velocity in actions.get(step, {}).items():
+            model[name].SetPosDt(chrono.ChVector3d(*velocity))
+        system.DoStepDynamics(dt)
+        if not math.isclose(system.GetChTime(), (step + 1) * dt, rel_tol=1e-10, abs_tol=1e-12):
+            raise RuntimeError("Chrono did not advance the world clock")
+
+
 def run_job(backend, device, path):
     scene = load_scene(path)
     dt, steps, _, _, bodies, actions = scene
-    solver = {"newton": newton_frames, "genesis-world": genesis_frames, "drake": drake_frames}[backend]
+    solver = {"newton": newton_frames, "genesis-world": genesis_frames,
+              "drake": drake_frames, "chrono": chrono_frames}[backend]
     trace = Path("world-state.jsonl")
     with trace.open("x", encoding="utf-8") as stream:
         for step, frame in enumerate(solver(device, *scene)):

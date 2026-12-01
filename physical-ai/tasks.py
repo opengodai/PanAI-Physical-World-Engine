@@ -1,6 +1,7 @@
 """Provider-specific reference jobs, executed under the selected upstream runtime."""
 import csv
 import hashlib
+from importlib import import_module
 from importlib.metadata import version
 import json
 import math
@@ -137,10 +138,37 @@ def cosmos_inference(device):
     return {"model": checkpoint.name, "seed": 42, "width": 448, "height": 256, "files": ["scene.png"]}
 
 
+def runtime_version(spec):
+    if "distribution" in spec:
+        return version(spec["distribution"])
+    if "versionModule" in spec:
+        release = import_module(spec["versionModule"]).GetVersion()
+        if not isinstance(release, str) or not release.strip():
+            raise RuntimeError("The native runtime did not report a version")
+        return release
+    if "condaDistribution" in spec:
+        name = spec["condaDistribution"]
+        records = list((Path(sys.prefix) / "conda-meta").glob(f"{name}-*.json"))
+        if len(records) == 1:
+            metadata = json.loads(records[0].read_bytes())
+            release = metadata.get("version")
+            if metadata.get("name") == name and isinstance(release, str) and release:
+                if release != spec["requiredVersion"]:
+                    raise RuntimeError(f"{name} requires version {spec['requiredVersion']}")
+                return release
+        raise RuntimeError(f"Expected a Conda package record for {name} in the selected runtime")
+    return spec["implementationVersion"]
+
+
 if __name__ == "__main__":
     backend, device, *payload = sys.argv[1:]
     sys.argv[1:] = []
     spec = json.loads(Path(__file__).with_name("physical_ai_backends.json").read_bytes())[backend]
+    release = runtime_version(spec)
+    if device == "--probe":
+        for module in spec["modules"]:
+            import_module(module)
+        sys.exit(0)
     if payload:
         native = runpy.run_path(str(Path(__file__).with_name(spec["input"]["worker"])))
         result = native["run_job"](backend, device, Path(payload[0]))
@@ -150,7 +178,6 @@ if __name__ == "__main__":
     for name in result["files"]:
         with Path(name).open("rb") as stream:
             digests[name] = hashlib.file_digest(stream, "sha256").hexdigest()
-    release = version(spec["distribution"]) if "distribution" in spec else spec["implementationVersion"]
     receipt = {"backend": backend, "device": device, "version": release,
                "metrics": result, "sha256": digests}
     Path("result.json").write_text(json.dumps(receipt, indent=2, allow_nan=False) + "\n")

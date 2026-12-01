@@ -120,6 +120,25 @@ def write_checksums(root, target):
                 checksums.write(f"{hashlib.file_digest(entry, 'sha256').hexdigest()}  {path.relative_to(root).as_posix()}\n")
 
 
+def check_stable_version(label, repo, cpp_sdk, browser_version):
+    expected = re.fullmatch(r"v?([0-9]+\.[0-9]+\.[0-9]+)", label)
+    if expected is None:
+        return
+    paths = {
+        "CMake project": (repo / "CMakeLists.txt", r"\bproject\(PanAIPhysicalWorldEngine\s+VERSION\s+(\d+\.\d+\.\d+)\b"),
+        "C++ header": (cpp_sdk / "include/panai/panai-engine.hpp", r'\bengineVersion\[\]\s*=\s*"([^"]+)"'),
+        "C++ CMake package": (cpp_sdk / "lib/cmake/PanAIPhysicalWorldEngine/PanAIPhysicalWorldEngineConfigVersion.cmake",
+                              r'(?m)^set\(PACKAGE_VERSION\s+"([^"]+)"\)'),
+    }
+    versions = {"Browser SDK": browser_version}
+    for name, (path, pattern) in paths.items():
+        version = re.search(pattern, path.read_text(encoding="utf-8")) if path.is_file() else None
+        versions[name] = version[1] if version else None
+    for name, actual in versions.items():
+        if actual != expected[1]:
+            raise ValueError(f"{name} version {actual!r} does not match release version {expected[1]}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("repo", "runtime", "cpp_sdk", "browser_sdk", "output"):
@@ -158,6 +177,10 @@ def main():
         info = json.load(browser.extractfile("package/package.json"))
     if info.get("gitHead") != commit:
         parser.error("Browser SDK gitHead does not match the source commit")
+    try:
+        check_stable_version(args.label, args.repo, args.cpp_sdk, info.get("version"))
+    except ValueError as error:
+        parser.error(str(error))
     for component in (args.runtime, args.cpp_sdk):
         identity = component/"share/panai/SOURCE-COMMIT"
         if not identity.is_file() or identity.read_text().strip() != commit:

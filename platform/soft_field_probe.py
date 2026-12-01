@@ -1,4 +1,4 @@
-"""Read reference-coordinate displacement from archived MuJoCo tetrahedral fields."""
+"""Read reference-coordinate displacement from archived native tetrahedral fields."""
 
 import csv
 import hashlib
@@ -98,10 +98,11 @@ def query(mesh_file, field_file, request, destination):
         raise ValueError("Archived soft field exceeds the size limit")
     raw_mesh = mesh_file.read_bytes()
     source = request["sourceSha256"]
-    if hashlib.sha256(raw_mesh).hexdigest() != source["indentation-mesh.json"]:
+    if hashlib.sha256(raw_mesh).hexdigest() != source[mesh_file.name]:
         raise ValueError("Archived tetrahedral mesh failed SHA-256 verification")
     mesh = json.loads(raw_mesh)
-    if mesh["schema"] != "panai.soft-indentation-mesh.v1" or mesh["sampleId"] != request["sampleId"]:
+    schema = request.get("meshSchema", "panai.soft-indentation-mesh.v1")
+    if mesh["schema"] != schema or mesh["sampleId"] != request["sampleId"]:
         raise ValueError("The archived mesh must belong to the bound soft sample")
     points = locate_points(mesh, request["points"])
     window = request.get("frameWindow")
@@ -118,7 +119,7 @@ def query(mesh_file, field_file, request, destination):
             writer.writerow(("assetId", "frame", "timeSeconds", "displacementXM", "displacementYM",
                              "displacementZM", "displacementMagnitudeM", "deformedXM", "deformedYM",
                              "deformedZM", "cellVolumeRatio"))
-            for index, raw in stream_fields(field_file, source["indentation-field.jsonl"]):
+            for index, raw in stream_fields(field_file, source[field_file.name]):
                 source_count += 1
                 if index < first or count is not None and index >= first + count:
                     continue
