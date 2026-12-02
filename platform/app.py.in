@@ -266,9 +266,11 @@ def args_for_asset(node, args, world, *, defer_species=False):
     if model_kind:
         model_id = identifier(payload.get("modelId"))
         checksum = revision_id(payload.get("sourceSha256"))
+        entity_field = solver.get("worldModelBindingEntityField")
         maps = [binding for binding in world.get("modelBindings", []) if
                 binding["assetId"] == node["assetId"] and binding["kind"] == model_kind
-                and binding["modelId"] == model_id and binding["sourceSha256"] == checksum]
+                and binding["modelId"] == model_id and binding["sourceSha256"] == checksum
+                and (not entity_field or binding["entityId"] == payload.get(entity_field))]
         if len(maps) != 1:
             raise ValueError("Select one map model with the same asset, model ID and source SHA-256")
         evidence["modelBindings"] = maps

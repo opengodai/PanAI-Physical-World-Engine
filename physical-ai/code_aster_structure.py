@@ -118,6 +118,28 @@ print(json.dumps({"nodeCount":len(values),"maximumTranslationM":float(np.linalg.
 """
 
 
+def solve_structure(executable, deck, mesh, result, log_name):
+    temp = result.parent
+    env = dict(os.environ, OMP_NUM_THREADS="1", PATH=str(executable.parent) + os.pathsep + os.environ.get("PATH", os.defpath))
+    native = temp / "structure.export"
+    if any(character.isspace() for character in str(temp)):
+        raise ValueError("Code_Aster export requires a work path without whitespace")
+    native.write_text(f"P time_limit 90\nP memory_limit 1024\nP mpi_nbcpu 1\nP ncpus 1\n"
+                      f"F comm {deck} D 1\nF mmed {mesh} D 20\nF rmed {result} R 80\n", encoding="utf-8")
+    with Path(log_name).open("xb") as log:
+        process = subprocess.run([executable, "--no-mpi", "--workdir", temp / "work", native],
+                                 stdout=log, stderr=subprocess.STDOUT, env=env, timeout=110, check=False)
+    if process.returncode or not result.is_file() or not 1 <= result.stat().st_size <= 64 * 1024 * 1024:
+        raise ValueError("Code_Aster did not produce a valid structural displacement artifact")
+    readback = subprocess.check_output([executable.with_name("python"), "-I", "-B", "-c", READ_MED, result],
+                                      env=env, text=True, timeout=30)
+    native_log = Path(log_name).read_text(encoding="utf-8", errors="replace")
+    status = re.findall(r"DIAGNOSTIC JOB\s*:\s*([^\n]+)", native_log)
+    if not status:
+        raise ValueError("Code_Aster did not report a structural job diagnostic")
+    return {"nativeDiagnostic": status[-1].strip(), **json.loads(readback)}
+
+
 def run_job(_backend, _device, request):
     here = Path(__file__).parent
     world = runpy.run_path(str(here / "physical_ai_world.py"))
@@ -138,7 +160,6 @@ def run_job(_backend, _device, request):
     snapshot = runpy.run_path(str(here / "physical_ai_lidar_map.py"))["snapshot"]
     directory = Path(os.environ["PANAI_PHYSICAL_AI_PROJECT_ROOT"]) / "aster-inputs"
     executable = Path(os.environ.get("PANAI_CODE_ASTER_EXECUTABLE") or here / "run_aster")
-    env = dict(os.environ, OMP_NUM_THREADS="1", PATH=str(executable.parent) + os.pathsep + os.environ.get("PATH", os.defpath))
     log_name = "aster-structure.log"
     with tempfile.TemporaryDirectory(prefix=".aster-", dir=".") as folder:
         temp = Path(folder).resolve()
@@ -146,27 +167,11 @@ def run_job(_backend, _device, request):
         snapshot(directory, case["deckFile"], deck, case["deckSha256"], 65536)
         snapshot(directory, case["meshFile"], mesh, case["meshSha256"], 64 * 1024 * 1024)
         restricted_deck(deck.read_text(encoding="utf-8"))
-        native = temp / "structure.export"
-        if any(character.isspace() for character in str(temp)):
-            raise ValueError("Code_Aster export requires a work path without whitespace")
-        native.write_text(f"P time_limit 90\nP memory_limit 1024\nP mpi_nbcpu 1\nP ncpus 1\n"
-                          f"F comm {deck} D 1\nF mmed {mesh} D 20\nF rmed {result} R 80\n", encoding="utf-8")
-        with Path(log_name).open("xb") as log:
-            process = subprocess.run([executable, "--no-mpi", "--workdir", temp / "work", native],
-                                     stdout=log, stderr=subprocess.STDOUT, env=env, timeout=110, check=False)
-        if process.returncode or not result.is_file() or not 1 <= result.stat().st_size <= 64 * 1024 * 1024:
-            raise ValueError("Code_Aster did not produce a valid structural displacement artifact")
-        readback = subprocess.check_output([executable.with_name("python"), "-I", "-B", "-c", READ_MED, result],
-                                          env=env, text=True, timeout=30)
-        metrics = json.loads(readback)
+        metrics = solve_structure(executable, deck, mesh, result, log_name)
         for path in (deck, mesh, result):
             path.rename(path.name)
-    native_log = Path(log_name).read_text(encoding="utf-8", errors="replace")
-    status = re.findall(r"DIAGNOSTIC JOB\s*:\s*([^\n]+)", native_log)
-    if not status:
-        raise ValueError("Code_Aster did not report a structural job diagnostic")
     info = {"schema": "panai.aster-displacement-field.v1", "assetId": case["assetId"], "modelId": case["modelId"],
-            "frameId": case["frameId"], "sourceSha256": identity, "nativeDiagnostic": status[-1].strip(),
+            "frameId": case["frameId"], "sourceSha256": identity,
             "displacementFile": result.name, **metrics}
     receipt = "aster-displacement.json"
     Path(receipt).write_text(json.dumps(info, allow_nan=False), encoding="utf-8")

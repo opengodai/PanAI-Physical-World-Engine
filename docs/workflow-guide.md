@@ -61,6 +61,12 @@ Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向
 
 入口仅接受列入范围的直接命令、字面值和结果变量，固定 MED 输入与位移输出单元。原生位移场、输入快照、求解日志和诊断随作业归档。Ifc2CA 的 IFC 提取、网格生成和命令生成仍由其上游环境提供。 [Ifc2CA 官方分析模型](https://github.com/IfcOpenShell/analysis-models)
 
+### IFC 直梁自动分析与网格
+
+`ifc-aster-beam --ifc-aster-beam-json` 读取项目 `aster-inputs/` 下的原生 IFC。世界版本用 `kind: "ifc-structural-source"` 把源文件 SHA-256 与目标梁的 GlobalId 绑定到资产。设置 `PANAI_IFC_ASTER_BEAM_PYTHON` 为带 IfcOpenShell 和 NumPy 的 Python，设置 `PANAI_CODE_ASTER_EXECUTABLE` 为配备 MEDCoupling 的 Code_Aster 环境中的 `run_aster`。
+
+入口提取 `IfcBeam` 的双端点 `Axis`，核对父级放置和 IFC 长度单位。工况显式给出单元数、弹性模量、泊松比、矩形截面宽高和世界坐标下的末端力。PanAI 以轴线首端为固定端，生成梁分析模型与 MED 网格，调用 Code_Aster 求解并归档源 IFC 快照、命令和位移场。当前支持直轴矩形截面悬臂梁。 [IfcOpenShell 轴线接口](https://docs.ifcopenshell.org/autoapi/ifcopenshell/api/geometry/add_axis_representation/index.html)
+
 ### LiDAR 里程计与世界资产
 
 `lidar-odometry --lidar-odometry-json` 接收已经解码为 JSON 的 ROS 1／ROS 2 `nav_msgs/Odometry` 消息，每次可提交最多 120 条，并受工作流 JSON 大小限制。FAST-LIO 的原生定位节点发布这一消息类型。输入指定 `schemaVersion: 1`、`assetId`、`frameId`、`childFrameId`、`provenance: {kind, source}` 和 `messages`。 [FAST-LIO 位姿发布源码](https://github.com/hku-mars/FAST_LIO/blob/main/src/laserMapping.cpp)
