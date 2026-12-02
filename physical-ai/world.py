@@ -3,6 +3,7 @@ import json
 import math
 from pathlib import Path
 import re
+import runpy
 
 
 def record(value, required, optional=()):
@@ -241,11 +242,18 @@ def chrono_frames(_device, dt, steps, gravity, ground, bodies, actions):
 def run_job(backend, device, path):
     scene = load_scene(path)
     dt, steps, _, _, bodies, actions = scene
-    solver = {"newton": newton_frames, "genesis-world": genesis_frames,
-              "drake": drake_frames, "chrono": chrono_frames}[backend]
+    files = [path.name]
+    if backend == "gazebo":
+        native = runpy.run_path(str(Path(__file__).with_name("physical_ai_gazebo_world.py")))
+        frames = native["frames"](*scene, body_state)
+        files.append("gazebo-scene.sdf")
+    else:
+        solver = {"newton": newton_frames, "genesis-world": genesis_frames,
+                  "drake": drake_frames, "chrono": chrono_frames}[backend]
+        frames = solver(device, *scene)
     trace = Path("world-state.jsonl")
     with trace.open("x", encoding="utf-8") as stream:
-        for step, frame in enumerate(solver(device, *scene)):
+        for step, frame in enumerate(frames):
             stream.write(json.dumps({"step": step, "timeSeconds": step * dt, "bodies": frame},
                                     separators=(",", ":"), allow_nan=False) + "\n")
     final = "world-final-state.json"
@@ -256,4 +264,4 @@ def run_job(backend, device, path):
                   stream, separators=(",", ":"), allow_nan=False)
     return {"schemaVersion": 1, "steps": steps, "dtSeconds": dt, "bodyCount": len(bodies),
             "actionCount": sum(map(len, actions.values())), "finalBodies": frame,
-            "files": [path.name, trace.name, final]}
+            "files": [*files, trace.name, final]}

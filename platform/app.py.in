@@ -27,7 +27,7 @@ VERSION = "@PROJECT_VERSION@"
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 TERMINAL = {"succeeded", "failed", "cancelled", "blocked"}
 WORLD_ADVANCE_MODES = {"newton": "verified-native-replay", "genesis-world": "verified-native-replay",
-                       "drake": "verified-native-replay", "chrono": "verified-native-replay",
+                       "drake": "verified-native-replay", "chrono": "verified-native-replay", "gazebo": "verified-native-replay",
                        "coupled-world": "joint-checkpoint"}
 WORLD_TRACE_LIMIT = 8 * 1024 * 1024
 CONTINUUM_MODES = {"nonlinear", "contact", "structural-dynamics", "fatigue", "fracture", "multiphysics", "thermal-load"}

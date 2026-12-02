@@ -39,6 +39,14 @@ Cosmos 3 可在同一世界版本中接收 Newton、Genesis、Drake 或 Chrono �
 
 Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向该环境的解释器，通过 `--scene-json` 提交现有刚体场景，可使用同一资产查询、续算接口和末态端口。任务从 Conda 包记录读取运行时版本。 [Project Chrono 发行包](https://anaconda.org/projectchrono/pychrono)
 
+### Gazebo 刚体世界
+
+`gazebo --scene-json` 使用 Gazebo Sim 10.7 和 DART 执行 PanAI 的盒体场景。将 `PANAI_GAZEBO_PYTHON` 指向同时安装 `gz-sim-python` 和配套 `gz-math-python` 的 Conda 环境。原生 SDF、位姿、线速度、角速度和末态随作业归档，可用统一世界推进接口施加速度动作并续算。 [Gazebo Sim Python API](https://gazebosim.org/api/sim/10/python_interfaces.html)
+
+### MOOSE 瞬态热扩散
+
+`moose-heat --moose-heat-json` 用 MOOSE 对一维平板求解瞬态热扩散。将 `PANAI_MOOSE_EXECUTABLE` 指向 INL 官方运行时的 `moose-opt`，工况以 SI 单位给出板厚、热扩散率、初始和两端温度、探针位置及固定时间步。工作台可将工况绑定到热体或墙板资产。原生输入、日志和 CSV 随作业归档。查询物理量为 `temperature`，单位 K。 [MOOSE 官方运行时](https://mooseframework.inl.gov/getting_started/installation/moose_conda_binary.html)
+
 ### LiDAR 里程计与世界资产
 
 `lidar-odometry --lidar-odometry-json` 接收已经解码为 JSON 的 ROS 1／ROS 2 `nav_msgs/Odometry` 消息，每次可提交最多 120 条，并受工作流 JSON 大小限制。FAST-LIO 的原生定位节点发布这一消息类型。输入指定 `schemaVersion: 1`、`assetId`、`frameId`、`childFrameId`、`provenance: {kind, source}` 和 `messages`。 [FAST-LIO 位姿发布源码](https://github.com/hku-mars/FAST_LIO/blob/main/src/laserMapping.cpp)
