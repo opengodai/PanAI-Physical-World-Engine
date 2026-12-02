@@ -55,6 +55,12 @@ Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向
 
 `code-aster-heat --code-aster-heat-json` 在原生矩形网格上求解二维稳态导热。绑定热体资产，输入板面长度、宽度、两个方向的单元数、导热率和两侧定温。配置 `PANAI_CODE_ASTER_EXECUTABLE` 为隔离环境的 `run_aster`。已用 18.1.11 开发版核对节点坐标和解析温度。结果端口提供原生版本、误差与温度场 CSV 引用。当前工况使用引擎生成的平板网格。 [Code_Aster 同版本算例](https://gitlab.com/codeaster/src/-/raw/18.1.11/astest/tpla06a.comm)
 
+### Ifc2CA 结构工况求解
+
+`code-aster-structure --code-aster-structure-json` 执行已由 Ifc2CA 生成的线弹性 `.comm` 与 MED 网格。配置与 `run_aster` 同目录的 Python 和 MEDCoupling。将两份源文件放入项目的 `aster-inputs/`，绑定 `kind: "aster-structure"` 的世界模型。模型摘要为小写命令 SHA-256 字符串和小写网格 SHA-256 字符串拼接后的 SHA-256。工况另带 `deckFile`、`deckSha256`、`meshFile`、`meshSha256`、`sourceSha256`、`modelId`、`assetId` 和 `frameId`。
+
+入口仅接受列入范围的直接命令、字面值和结果变量，固定 MED 输入与位移输出单元。原生位移场、输入快照、求解日志和诊断随作业归档。Ifc2CA 的 IFC 提取、网格生成和命令生成仍由其上游环境提供。 [Ifc2CA 官方分析模型](https://github.com/IfcOpenShell/analysis-models)
+
 ### LiDAR 里程计与世界资产
 
 `lidar-odometry --lidar-odometry-json` 接收已经解码为 JSON 的 ROS 1／ROS 2 `nav_msgs/Odometry` 消息，每次可提交最多 120 条，并受工作流 JSON 大小限制。FAST-LIO 的原生定位节点发布这一消息类型。输入指定 `schemaVersion: 1`、`assetId`、`frameId`、`childFrameId`、`provenance: {kind, source}` 和 `messages`。 [FAST-LIO 位姿发布源码](https://github.com/hku-mars/FAST_LIO/blob/main/src/laserMapping.cpp)

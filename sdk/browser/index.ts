@@ -17,7 +17,7 @@ export type BackendAvailability = 'cpu' | 'cuda' | 'unavailable'
 export type JobState = 'queued' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled' | 'blocked'
 
 export type SolverId = 'linear-elasticity' | 'casting-thermal' | 'rigid-body-dynamics' | 'nonlinear' | 'lidar-odometry' | 'gazebo' | 'gazebo-imu' |
-  'contact' | 'structural-dynamics' | 'fatigue' | 'fracture' | 'multiphysics' | 'thermal-load' | 'fluid-structure' | 'field-probe' | 'lidar-map' | 'moose-heat' | 'code-aster-heat' |
+  'contact' | 'structural-dynamics' | 'fatigue' | 'fracture' | 'multiphysics' | 'thermal-load' | 'fluid-structure' | 'field-probe' | 'lidar-map' | 'moose-heat' | 'code-aster-heat' | 'code-aster-structure' |
   'casting-optimization' | 'isaac-sim' | 'isaac-lab' | 'newton' | 'genesis-world' | 'drake' | 'chrono' | 'fmi-tank' | 'coupled-world' | 'sofa-elasticity' | 'physicsnemo-groundwater' |
   'mujoco-playground' | 'cosmos' | 'fmi' | 'sumo' | 'vehicle-energy' | 'ev-charging' | 'rail' | 'rail-fleet' | 'station-crowd' | 'marine-voyage' | 'flight-dynamics' | 'satellite-orbit' | 'building-thermal' | 'power-grid' | 'heat-exchanger' | 'textile-drying' | 'cold-storage' | 'borehole-geology' | 'groundwater' | 'circuit-transient' | 'digital-input' | 'aquacrop' | 'fao56-weather' | 'irrigation-search' | 'operations' | 'water-oxygen' | 'animal-cohort' | 'tank-loop' | 'hydraulic-network' | 'water-world' | 'water-world-search' | 'battery' | 'battery-sizing' | 'powered-water' | 'calphad' | 'weather-grid' | 'solar-pv' | 'wind-power' | 'port-tide' | 'shore-power' | 'quay-crane' | 'rail-power-replay' | 'rail-fleet-power-replay' | ForestrySolverId | 'orchard-phenology' | 'orchard-root-zone' | 'board-thermal' | 'fluid-manifold' | 'hydraulic-heat' | 'thermal-buffer' | 'auxiliary-heat' | 'mujoco-cloth' | 'mujoco-garment' | 'garment-inspection' | 'garment-revision' | 'myohub-elbow' | 'myohub-elbow-inverse' | 'soft-indentation' | 'mushroom-room' | 'spacecraft-thermal' | 'coastal-wave' | 'geodesic-coastal-wave'
 
@@ -43,6 +43,18 @@ export interface GazeboImuInput {
       readonly setVelocityMps: readonly [number, number, number]
     }[]
   }
+}
+
+export interface CodeAsterStructureInput {
+  readonly schemaVersion: 1
+  readonly assetId: string
+  readonly modelId: string
+  readonly frameId: string
+  readonly sourceSha256: string
+  readonly deckFile: string
+  readonly deckSha256: string
+  readonly meshFile: string
+  readonly meshSha256: string
 }
 
 export interface CodeAsterHeatInput {

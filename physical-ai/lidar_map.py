@@ -14,27 +14,27 @@ import tempfile
 MAX_MAP_BYTES = 128 * 1024 * 1024
 
 
-def snapshot(project, filename, destination, expected):
-    root = os.open(project / "lidar-inputs", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+def snapshot(directory, filename, destination, expected, maximum=MAX_MAP_BYTES):
+    root = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         file = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root)
     finally:
         os.close(root)
     with os.fdopen(file, "rb") as source:
         status = os.fstat(source.fileno())
-        if not stat.S_ISREG(status.st_mode) or not 1 <= status.st_size <= MAX_MAP_BYTES:
-            raise ValueError("Map must be a regular file of at most 128 MiB")
+        if not stat.S_ISREG(status.st_mode) or not 1 <= status.st_size <= maximum:
+            raise ValueError("Input must be a bounded regular file")
         digest = hashlib.sha256()
         length = 0
         with destination.open("xb") as output:
             while block := source.read(1024 * 1024):
                 length += len(block)
-                if length > MAX_MAP_BYTES:
-                    raise ValueError("Map exceeds the archived byte limit")
+                if length > maximum:
+                    raise ValueError("Input exceeds its archived byte limit")
                 digest.update(block)
                 output.write(block)
     if length != status.st_size or digest.hexdigest() != expected:
-        raise ValueError("Map bytes do not match the selected world model SHA-256")
+        raise ValueError("Input bytes do not match the selected world model SHA-256")
     return length
 
 
@@ -71,7 +71,7 @@ def run_job(_backend, _device, request):
     preview = Path("map-preview.glb")
     with tempfile.TemporaryDirectory(prefix=".lidar-map-", dir=".") as directory:
         source, glb = Path(directory) / archived, Path(directory) / preview
-        length = snapshot(project, filename, source, expected)
+        length = snapshot(project / "lidar-inputs", filename, source, expected)
         args = [executable, *(["--mesh"] if kind == "triangle-mesh" else []), source, glb]
         conversion = subprocess.run(args, capture_output=True, text=True, timeout=90, check=False)
         if conversion.returncode != 0:

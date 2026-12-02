@@ -8,6 +8,7 @@ configure_file(lidar_odometry.py physical_ai_lidar_odometry.py COPYONLY)
 configure_file(lidar_map.py physical_ai_lidar_map.py COPYONLY)
 configure_file(moose_heat.py physical_ai_moose_heat.py COPYONLY)
 configure_file(code_aster_heat.py physical_ai_code_aster_heat.py COPYONLY)
+configure_file(code_aster_structure.py physical_ai_code_aster_structure.py COPYONLY)
 configure_file(cosmos3.py physical_ai_cosmos3.py COPYONLY)
 configure_file(fmi.py physical_ai_fmi.py COPYONLY)
 configure_file(fmi_tank.py physical_ai_fmi_tank.py COPYONLY)
@@ -110,6 +111,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_lidar_map.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_moose_heat.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_code_aster_heat.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_code_aster_structure.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_cosmos3.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_fmi.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_fmi_tank.py"
