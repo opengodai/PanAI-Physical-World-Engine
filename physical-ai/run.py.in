@@ -127,8 +127,9 @@ def main():
         Path(output, name).write_bytes(job.encode("utf-8"))
         worker_args.append(name)
     try:
+        env = dict(os.environ, PANAI_PHYSICAL_AI_PROJECT_ROOT=str(Path.cwd()))
         result = subprocess.run([executable, "-I", "-B", task, args.backend, device, *worker_args],
-                                cwd=output, timeout=900, check=False,
+                                cwd=output, env=env, timeout=900, check=False,
                                 stdout=sys.stderr if "versionModule" in spec else None)
     except (OSError, subprocess.TimeoutExpired) as error:
         report_coupled_recovery(args.backend, output)

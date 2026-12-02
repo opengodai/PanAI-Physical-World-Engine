@@ -8,7 +8,7 @@
 | 交通与物流 | [道路驾驶循环](#道路驾驶循环与车辆电耗) · [远洋航程](#远洋航程与泊位作业) · [电气化铁路](#电气化铁路运行与站务) |
 | 建筑、能源与工业 | [建筑热区](#ifc-建筑热区与逐时负荷) · [配电与储能](#配电网络与储能调度) · [工业换热](#工业换热与余热回收) |
 | 水、农业与自然环境 | [裂隙渗流](#地层与裂隙渗流) · [PhysicsNeMo 地下水代理](#physicsnemo-地下水代理) · [作物用水](#气象驱动的作物用水) · [水箱与池体](#水箱与池体联合运行) |
-| 项目与调用 | [LiDAR 里程计](#lidar-里程计与世界资产) · [项目世界与观测](#项目世界与观测) · [调用示例](#调用示例) |
+| 项目与调用 | [LiDAR 里程计](#lidar-里程计与世界资产) · [点云与网格地图](#lidar-点云与网格地图) · [项目世界与观测](#项目世界与观测) · [调用示例](#调用示例) |
 
 ### 物理 AI 后端
 
@@ -53,6 +53,31 @@ uv run --script scripts/rosbag-odometry-to-panai.py recording.bag /Odometry sens
 ```
 
 实时传感器驱动、里程计求解和点云建图由上游运行环境提供。
+
+### LiDAR 点云与网格地图
+
+将原始地图放到项目的 `lidar-inputs/` 目录。世界版本为该资产保存一个 `kind: "lidar-map"` 的 `modelBindings` 条目，记录 `modelId`、`assetId` 和 `sourceSha256`。工作台添加 `lidar-map` 节点，通过 `--lidar-map-json` 提交下列内容。项目原点必须与地图坐标系一致。
+
+```json
+{
+  "schemaVersion": 1,
+  "assetId": "scanner-a",
+  "modelId": "scan-a",
+  "frameId": "camera_init",
+  "sourceFile": "scan-a.pcd",
+  "sourceSha256": "用源文件的 64 位小写 SHA-256 替换",
+  "geometryKind": "point-cloud",
+  "provenance": {"kind": "synthetic", "source": "indoor simulator"}
+}
+```
+
+点云可使用 PCD 或 PLY。ImMesh 可直接导出 PLY 三角网格，导入时选择 `triangle-mesh`。同一入口也接受从重建流程导出的 PLY 表面几何。构建使用 Open3D，开发构建可通过 `PANAI_LIDAR_MAP_EXECUTABLE` 指定 `bim-open3d`。作业保存原始字节、GLB 预览和带摘要的地图回执。 [ImMesh 导出说明](https://github.com/hku-mars/ImMesh#62-export-the-reconstructed-mesh-result-to-disk)
+
+对 MARSIM 等上游仿真器已记录的 `PointCloud2` 可使用 [ROS 点云转换脚本](../scripts/rosbag-cloud-to-pcd.py) 导出一帧 PCD。命令验证原始坐标系，保留米制 XYZ，把原始时间和剔除的非有限点数量输出到标准错误。传感器局部坐标的扫描须先由上游转换至项目世界原点。 [MARSIM](https://github.com/hku-mars/MARSIM)
+
+```sh
+uv run --script scripts/rosbag-cloud-to-pcd.py simulation.bag /cloud --frame camera_init > scan-a.pcd
+```
 
 ### SOFA 四面体弹性场
 

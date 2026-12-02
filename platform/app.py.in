@@ -260,8 +260,18 @@ def args_for_asset(node, args, world, *, defer_species=False):
     if origin_field:
         origin = world["referenceFrame"]["origin"]
         if payload.get(origin_field) != origin:
-            raise ValueError("Odometry parent frame must match the selected world origin")
+            raise ValueError("The input frame must match the selected world origin")
         evidence["referenceFrame"] = origin
+    model_kind = solver.get("worldModelBindingKind")
+    if model_kind:
+        model_id = identifier(payload.get("modelId"))
+        checksum = revision_id(payload.get("sourceSha256"))
+        maps = [binding for binding in world.get("modelBindings", []) if
+                binding["assetId"] == node["assetId"] and binding["kind"] == model_kind
+                and binding["modelId"] == model_id and binding["sourceSha256"] == checksum]
+        if len(maps) != 1:
+            raise ValueError("Select one map model with the same asset, model ID and source SHA-256")
+        evidence["modelBindings"] = maps
     spaces = [binding for binding in world.get("modelBindings", [])
               if binding["assetId"] == node["assetId"] and binding["kind"] == "ifc-space"]
     if node["solver"] == "building-thermal" and spaces:
@@ -2631,7 +2641,7 @@ class Store:
                     raise ValueError("This backend requires multi-asset bindings")
                 if PHYSICAL_AI[solver].get("worldOriginField") and (
                         "assetId" not in node or "inputFrom" in node or "assetBindings" in node):
-                    raise ValueError("Odometry requires an explicit world asset and inline pose messages")
+                    raise ValueError("The spatial import requires an explicit world asset and inline JSON")
                 if "assetBindings" not in node:
                     declared = declared_asset_group(node, node.get("args", []))
                     if declared:
