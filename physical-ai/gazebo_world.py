@@ -3,10 +3,11 @@
 import math
 import os
 from pathlib import Path
+import threading
 import uuid
 
 
-def box_xml(name, size, position, density=None):
+def box_xml(name, size, position, density=None, imu=False):
     x, y, z = size
     dimensions = " ".join(str(v) for v in size)
     pose = " ".join(str(v) for v in position)
@@ -18,37 +19,60 @@ def box_xml(name, size, position, density=None):
     else:
         properties = ""
     static = "true" if density is None else "false"
+    sensor = ('<sensor name="imu" type="imu"><always_on>true</always_on>'
+              '<update_rate>0</update_rate><topic>/panai/imu</topic></sensor>') if imu else ""
     return (f'<model name="{name}"><static>{static}</static><pose>{pose} 0 0 0</pose>'
             f'<link name="body">{properties}<collision name="box"><geometry><box>'
-            f'<size>{dimensions}</size></box></geometry></collision></link></model>')
+            f'<size>{dimensions}</size></box></geometry></collision>{sensor}</link></model>')
 
 
-def frames(dt, steps, gravity, ground, bodies, actions, body_state):
+def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=None, imu_samples=None):
     os.environ.update(GZ_IP="127.0.0.1", GZ_PARTITION="panai-" + uuid.uuid4().hex)
     os.environ.pop("GZ_RELAY", None)
     from gz.math import Vector3d
     from gz.sim import Link, Model, TestFixture, World, world_entity
 
     names = {body: f"body_{index}" for index, body in enumerate(bodies)}
-    models = [box_xml(names[body], size, position, density)
+    models = [box_xml(names[body], size, position, density, imu=body == imu_body)
               for body, (size, position, density) in bodies.items()]
     if ground:
         models.append(box_xml("ground", (4096, 4096, 1), (0, 0, -.5)))
+    plugin = '<plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>' if imu_body else ""
+    playback_rate = 0.25 if imu_body else 0
     path = Path("gazebo-scene.sdf").resolve()
     path.write_text(
         f"""<sdf version="1.10"><world name="panai">
-          <physics name="fixed" type="dart"><max_step_size>{dt}</max_step_size><real_time_factor>0</real_time_factor></physics>
+          <physics name="fixed" type="dart"><max_step_size>{dt}</max_step_size><real_time_factor>{playback_rate}</real_time_factor></physics>
           <gravity>0 0 {gravity}</gravity>
           <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+          {plugin}
           {"".join(models)}
         </world></sdf>""", encoding="utf-8")
     initial = {name: body_state(position, (0, 0, 0, 1), (0, 0, 0), (0, 0, 0))
                for name, (_, position, _) in bodies.items()}
     fixture = TestFixture(str(path))
     links, samples, errors = {}, [initial], []
+    sensor_signal = threading.Condition()
+    transport = None
+    if imu_body is not None:
+        from gz.msgs.imu_pb2 import IMU
+        from gz.transport import Node
 
-    def before(_info, ecm):
-        if errors:
+        def receive(message):
+            stamp = message.header.stamp
+            q, w, a = message.orientation, message.angular_velocity, message.linear_acceleration
+            with sensor_signal:
+                if len(imu_samples) <= steps + 1:
+                    imu_samples.append((stamp.sec * 1_000_000_000 + stamp.nsec,
+                                        (q.x, q.y, q.z, q.w), (w.x, w.y, w.z), (a.x, a.y, a.z)))
+                sensor_signal.notify_all()
+
+        transport = Node()
+        if transport.subscribe(IMU, "/panai/imu", receive) is False:
+            raise RuntimeError("Gazebo could not subscribe to its native IMU")
+
+    def before(info, ecm):
+        if errors or info.paused:
             return
         try:
             if not links:
@@ -68,7 +92,7 @@ def frames(dt, steps, gravity, ground, bodies, actions, body_state):
             errors.append(str(error))
 
     def after(info, ecm):
-        if errors:
+        if errors or info.paused:
             return
         try:
             if not math.isclose(info.sim_time.total_seconds(), len(samples) * dt, rel_tol=1e-8, abs_tol=1e-6):
@@ -92,4 +116,9 @@ def frames(dt, steps, gravity, ground, bodies, actions, body_state):
     server = fixture.server()
     if not server.run(True, steps, False) or errors or len(samples) != steps + 1:
         raise RuntimeError(errors[0] if errors else "Gazebo did not finish every requested step")
+    if transport is not None:
+        with sensor_signal:
+            sensor_signal.wait_for(lambda: bool(imu_samples) and imu_samples[-1][0] >=
+                                  round((steps - 1) * dt * 1_000_000_000), timeout=2.)
+        transport.unsubscribe("/panai/imu")
     return samples

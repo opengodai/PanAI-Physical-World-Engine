@@ -3,9 +3,11 @@ configure_file(run.py.in panai-physical-ai @ONLY)
 configure_file(tasks.py physical_ai_tasks.py COPYONLY)
 configure_file(world.py physical_ai_world.py COPYONLY)
 configure_file(gazebo_world.py physical_ai_gazebo_world.py COPYONLY)
+configure_file(gazebo_imu.py physical_ai_gazebo_imu.py COPYONLY)
 configure_file(lidar_odometry.py physical_ai_lidar_odometry.py COPYONLY)
 configure_file(lidar_map.py physical_ai_lidar_map.py COPYONLY)
 configure_file(moose_heat.py physical_ai_moose_heat.py COPYONLY)
+configure_file(code_aster_heat.py physical_ai_code_aster_heat.py COPYONLY)
 configure_file(cosmos3.py physical_ai_cosmos3.py COPYONLY)
 configure_file(fmi.py physical_ai_fmi.py COPYONLY)
 configure_file(fmi_tank.py physical_ai_fmi_tank.py COPYONLY)
@@ -103,9 +105,11 @@ endif()
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_world.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gazebo_world.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gazebo_imu.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_lidar_odometry.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_lidar_map.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_moose_heat.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_code_aster_heat.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_cosmos3.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_fmi.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_fmi_tank.py"

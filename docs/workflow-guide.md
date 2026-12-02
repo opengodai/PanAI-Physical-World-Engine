@@ -47,6 +47,14 @@ Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向
 
 `moose-heat --moose-heat-json` 用 MOOSE 对一维平板求解瞬态热扩散。将 `PANAI_MOOSE_EXECUTABLE` 指向 INL 官方运行时的 `moose-opt`，工况以 SI 单位给出板厚、热扩散率、初始和两端温度、探针位置及固定时间步。工作台可将工况绑定到热体或墙板资产。原生输入、日志和 CSV 随作业归档。查询物理量为 `temperature`，单位 K。 [MOOSE 官方运行时](https://mooseframework.inl.gov/getting_started/installation/moose_conda_binary.html)
 
+### Gazebo 原生 IMU
+
+`gazebo-imu --gazebo-imu-json` 在同名世界刚体上安装 Gazebo 原生 IMU。工况包含 `schemaVersion: 1`、`assetId` 和刚体 `scene`。将 `PANAI_GAZEBO_IMU_PYTHON` 指向 Gazebo Sim 10.7 环境，并提供匹配的 Gazebo 消息和传输绑定。作业通过本机回环接收仿真消息，保留原生时间戳、姿态、角速度和比力。工作台可按仿真时间查询 `specific-force-x/y/z` 和 `angular-velocity-x/y/z`。 [Gazebo 原生传感器](https://gazebosim.org/docs/jetty/sensors/)
+
+### Code_Aster 稳态导热场
+
+`code-aster-heat --code-aster-heat-json` 在原生矩形网格上求解二维稳态导热。绑定热体资产，输入板面长度、宽度、两个方向的单元数、导热率和两侧定温。配置 `PANAI_CODE_ASTER_EXECUTABLE` 为隔离环境的 `run_aster`。已用 18.1.11 开发版核对节点坐标和解析温度。结果端口提供原生版本、误差与温度场 CSV 引用。当前工况使用引擎生成的平板网格。 [Code_Aster 同版本算例](https://gitlab.com/codeaster/src/-/raw/18.1.11/astest/tpla06a.comm)
+
 ### LiDAR 里程计与世界资产
 
 `lidar-odometry --lidar-odometry-json` 接收已经解码为 JSON 的 ROS 1／ROS 2 `nav_msgs/Odometry` 消息，每次可提交最多 120 条，并受工作流 JSON 大小限制。FAST-LIO 的原生定位节点发布这一消息类型。输入指定 `schemaVersion: 1`、`assetId`、`frameId`、`childFrameId`、`provenance: {kind, source}` 和 `messages`。 [FAST-LIO 位姿发布源码](https://github.com/hku-mars/FAST_LIO/blob/main/src/laserMapping.cpp)
