@@ -256,6 +256,12 @@ def args_for_asset(node, args, world, *, defer_species=False):
     if defer_species:
         definition = {**definition, "speciesField": None}
     evidence = bind_asset(node, definition, world, payload)
+    origin_field = solver.get("worldOriginField")
+    if origin_field:
+        origin = world["referenceFrame"]["origin"]
+        if payload.get(origin_field) != origin:
+            raise ValueError("Odometry parent frame must match the selected world origin")
+        evidence["referenceFrame"] = origin
     spaces = [binding for binding in world.get("modelBindings", [])
               if binding["assetId"] == node["assetId"] and binding["kind"] == "ifc-space"]
     if node["solver"] == "building-thermal" and spaces:
@@ -725,7 +731,8 @@ def asset_state_catalog(store, job_id, query):
 def catalog_state_sources(work, node, assets, spec):
     entry = {"nodeId": node["id"], "nodeState": node["state"], "solver": node["solver"],
              "timeKind": spec["timeKind"],
-             "timeBasis": spec["timeBasis"], "referenceFrame": spec["referenceFrame"],
+             "timeBasis": spec["timeBasis"],
+             "referenceFrame": node.get("asset", {}).get("referenceFrame", spec["referenceFrame"]),
              "quantities": [{"quantity": name, "unit": unit} for name, (_, unit) in spec["columns"].items()],
              "series": [], "availability": "node-unavailable"}
     field = spec.get("valueShape") == "vector3"
@@ -878,7 +885,8 @@ def query_asset_state(store, job_id, asset_id, query, time_window=False, *, obse
     if interval and design != (design_day is not None):
         raise ValueError("Select designDay for design-day jobs and omit it for annual jobs")
     response.update(unit=spec["columns"][quantity][1], source=source,
-                    timeBasis=spec["timeBasis"], referenceFrame=spec["referenceFrame"])
+                    timeBasis=spec["timeBasis"],
+                    referenceFrame=node.get("asset", {}).get("referenceFrame", spec["referenceFrame"]))
     selectors = tuple((name, response[name]) for name in ("spaceGlobalId", "designDay") if name in response)
     if spec.get("assetColumn"):
         selectors = (("assetId", asset_id),)
@@ -2621,6 +2629,9 @@ class Store:
                         compile_declaration(fmi_input, resuming=resuming)
                 if PHYSICAL_AI[solver].get("worldAssets") and "assetBindings" not in node:
                     raise ValueError("This backend requires multi-asset bindings")
+                if PHYSICAL_AI[solver].get("worldOriginField") and (
+                        "assetId" not in node or "inputFrom" in node or "assetBindings" in node):
+                    raise ValueError("Odometry requires an explicit world asset and inline pose messages")
                 if "assetBindings" not in node:
                     declared = declared_asset_group(node, node.get("args", []))
                     if declared:

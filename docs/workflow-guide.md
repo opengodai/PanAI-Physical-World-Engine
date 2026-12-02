@@ -8,7 +8,7 @@
 | 交通与物流 | [道路驾驶循环](#道路驾驶循环与车辆电耗) · [远洋航程](#远洋航程与泊位作业) · [电气化铁路](#电气化铁路运行与站务) |
 | 建筑、能源与工业 | [建筑热区](#ifc-建筑热区与逐时负荷) · [配电与储能](#配电网络与储能调度) · [工业换热](#工业换热与余热回收) |
 | 水、农业与自然环境 | [裂隙渗流](#地层与裂隙渗流) · [PhysicsNeMo 地下水代理](#physicsnemo-地下水代理) · [作物用水](#气象驱动的作物用水) · [水箱与池体](#水箱与池体联合运行) |
-| 项目与调用 | [项目世界与观测](#项目世界与观测) · [调用示例](#调用示例) |
+| 项目与调用 | [LiDAR 里程计](#lidar-里程计与世界资产) · [项目世界与观测](#项目世界与观测) · [调用示例](#调用示例) |
 
 ### 物理 AI 后端
 
@@ -38,6 +38,21 @@ Linux 默认构建 `physical-ai` 入口。工作台根据启动进程的运行�
 Cosmos 3 可在同一世界版本中接收 Newton、Genesis、Drake 或 Chrono 的末态。下游节点使用 `--cosmos-json` 和 `{"schemaVersion":1,"prompt":"以参考画面为起点生成短视频","numFrames":9}`，并通过 `resultFrom: { "node": "rigid", "port": "finalWorldState", "adapter": "world-state-to-cosmos3", "parameters": {} }` 绑定。PanAI 从原生末态的尺寸和姿态生成 `condition.png`，作为 Cosmos 3 图生视频首帧条件。作业归档条件帧、生成视频及原生末态来源摘要。物理状态查询仍读取原生求解作业。 [Diffusers Cosmos 3](https://huggingface.co/docs/diffusers/main/api/pipelines/cosmos3)
 
 Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向该环境的解释器，通过 `--scene-json` 提交现有刚体场景，可使用同一资产查询、续算接口和末态端口。任务从 Conda 包记录读取运行时版本。 [Project Chrono 发行包](https://anaconda.org/projectchrono/pychrono)
+
+### LiDAR 里程计与世界资产
+
+`lidar-odometry --lidar-odometry-json` 接收已经解码为 JSON 的 ROS 1／ROS 2 `nav_msgs/Odometry` 消息，每次可提交最多 120 条，并受工作流 JSON 大小限制。FAST-LIO 的原生定位节点发布这一消息类型。输入指定 `schemaVersion: 1`、`assetId`、`frameId`、`childFrameId`、`provenance: {kind, source}` 和 `messages`。 [FAST-LIO 位姿发布源码](https://github.com/hku-mars/FAST_LIO/blob/main/src/laserMapping.cpp)
+
+在工作台将节点绑定到同一 ID 的机器人、刚体或传感器资产。消息父坐标系必须与项目的本地世界原点一致。结果中的 `lidar-pose-series.json` 保存原始秒和纳秒、米制位置和 XYZW 四元数。通过 `assetState()` 或 `assetStateSeries()` 查询 `position-x`、`position-y`、`position-z` 和 `orientation-qx` 至 `orientation-qw`。查询时间从 `originStamp` 起算，省略时采用首条消息时间。作业归档输入和结果并计算 SHA-256。
+
+[ROS 袋转换脚本](../scripts/rosbag-odometry-to-panai.py) 可离线读取 ROS 1／2 袋文件中的里程计位姿。工作流较长时用 `--skip` 和 `--limit` 分段，同一话题的各段沿用首帧时间。以下命令将一个合成袋文件中的 `/Odometry` 话题导出为工况。 [Rosbags 高层读取 API](https://ternaris.gitlab.io/rosbags/topics/highlevel.html)
+
+```sh
+uv run --script scripts/rosbag-odometry-to-panai.py recording.bag /Odometry sensor-a \
+  --kind synthetic --source bench-test --limit 120 > odometry.json
+```
+
+实时传感器驱动、里程计求解和点云建图由上游运行环境提供。
 
 ### SOFA 四面体弹性场
 
