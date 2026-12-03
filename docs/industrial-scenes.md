@@ -1,0 +1,33 @@
+# 重型机械制造与算力芯片设计
+
+## 重型减速箱壳体铸后冷却
+
+[壳体算例](../casting/gearbox_housing.py)由轴承座、加强筋、安装脚、开口法兰及浇排口组成。PanAI 重开 STEP，读回 **1 个实体、135 个面**和 **23.07 L** 的实体体积。Gmsh 生成 **65,191 个四面体**，网格体积与 STEP 相差约 **0.052%**。
+
+冷却工况将型腔设为初始满载、金属初温 1,520 K，采用 300 K 环境和 650 W/(m²·K) 的有效换热系数。材料参数是本算例的输入。动图显示 3 s、15 s 和 35 s 的原生温度场。35 s 时体积平均温度为 **1,382.7 K**，体积加权液相率为 **26.1%**。当前工况用于检验铸后温度与凝固演化，填充过程、材料标定和缩孔预测各有独立的验证要求。
+
+```sh
+python casting/gearbox_housing.py gearbox.step
+panai-physical-world-engine cad inspect gearbox.step
+panai-physical-world-engine casting-mesh gearbox.step 22 Y -260 gearbox.msh --vent Y 248
+printf '%s\n' '7100 620 35 1400 1480 220000' > iron.txt
+for time in 3 15 35; do
+  panai-physical-world-engine casting-thermal gearbox.msh "cool-${time}s" \
+    3 1520 300 650 "$time" .01 iron.txt
+done
+```
+
+运行需要 CadQuery、OCCT、Gmsh 和已启用 MFEM 的 PanAI 引擎。每个冷却目录包含 `model.mesh`、`temperature.gf`、`liquid-fraction.gf` 和 `cooling.csv`。
+
+## 算力芯片 INT8 矩阵计算单元
+
+[RTL](../hdl/systolic-int8.sv)实现 4×4 脉动阵列。两组有符号 INT8 操作数分别从西侧和北侧输入，每拍经过一个处理单元。数据有效位随操作数传播，处理单元进行乘法和 INT32 累加。
+
+PanAI 调用 Verilator 跑了 **4 组 4×4 矩阵乘法**，覆盖负数、INT8 边界、全零及单位矩阵。独立矩阵计算对 **640 个周期与单元组合**逐项核对累加值与有效位。动图读取同一作业的逐拍日志，描绘逻辑数据流与实际累加值。本例验收到 RTL 功能仿真，综合、物理版图和工艺指标另行验证。
+
+```sh
+panai-physical-world-engine hdl verilator "$VERILATOR" tb int8-run \
+  hdl/systolic-int8.sv hdl/systolic-int8-tb.sv
+```
+
+运行目录保留 `compile.log`、`simulation.log` 和 `result.json`。逐拍记录以 `TILE` 开头，输入记录以 `INPUT` 开头。
