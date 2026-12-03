@@ -44,17 +44,17 @@ PanAI 从维基共享资源的 **31 张实拍照片**中注册了 **30 个视角
 
 ## 专业场景
 
-### 重型机械制造 · 减速箱壳体铸后冷却
+### 重型机械制造 · 矿用带式输送机驱动站总装
 
-[![减速箱壳体的原生三维几何与 3 秒、15 秒、35 秒的铸后温度场](docs/images/panai-heavy-gearbox.gif)](docs/industrial-scenes.md#重型减速箱壳体铸后冷却)
+[![矿用带式输送机驱动站按工序显示床身、轴承及滚筒、电机和减速箱、传送带与护栏](docs/images/panai-conveyor-drive.gif)](docs/industrial-scenes.md#矿用带式输送机驱动站总装)
 
-PanAI 重开带轴承座、加强筋与安装脚的 STEP 壳体，生成 **65,191 个四面体**，再计算铸后温度和液相率。35 秒时体积平均温度为 **1,382.7 K**，液相率为 **26.1%**。 [几何、工况与复现](docs/industrial-scenes.md#重型减速箱壳体铸后冷却)
+总装包含焊接床身、驱动及回程滚筒、轴承、托辊、驱动电机与联轴器、减速箱、**760 mm 输送带**和护栏。PanAI 从整机 STEP 重开核对 **97 个实体部件**，动图按五个装配阶段显示同一总装。减速箱铸后冷却作为零件工序单独保留。 [整机总装与零件工序](docs/industrial-scenes.md#矿用带式输送机驱动站总装)
 
-### 算力芯片设计 · INT8 脉动阵列
+### CPU / GPU / TPU 算力芯片架构设计
 
-[![4×4 INT8 阵列逐拍显示活跃乘加单元和有符号累加值](docs/images/panai-int8-systolic.gif)](docs/industrial-scenes.md#算力芯片-int8-矩阵计算单元)
+[![RISC-V CPU 指令流、8 通道 GPU SIMT 分支掩码和 8×8 TPU 类张量阵列的原生 RTL 日志回放](docs/images/panai-cpu-gpu-tpu.gif)](docs/industrial-scenes.md#cpu--gpu--tpu-算力架构)
 
-PanAI 对 **4×4 INT8 乘加阵列**运行 RTL 仿真。动图按原生日志回放数据流与 INT32 累加值，四组矩阵的 **640 个逐拍单元检查**全部通过。 [RTL、测试平台与复现](docs/industrial-scenes.md#算力芯片-int8-矩阵计算单元)
+同一场景并排运行三种 RTL 参考架构。CPU 执行 **RV32I 指令子集**，含算术、访存与分支。GPU 以 **8 通道 SIMT** 执行分流和掩码运算。TPU 类张量单元用 **8×8 INT8 脉动阵列**执行矩阵乘法，每拍读回 INT32 部分和。 [设计源码、原生日志与验证边界](docs/industrial-scenes.md#cpu--gpu--tpu-算力架构)
 
 <p align="center">
   <a href="https://www.fueleconomy.gov/feg/noframes/47620.shtml"><img src="docs/images/panai-jeep-gladiator.gif" width="48%" alt="吉普角斗士双排座皮卡外观模型，结合公开城市驾驶循环显示目标车速与折算距离。"></a>
