@@ -30,15 +30,18 @@ Gazebo 推进载体位姿，Open3D 输出随体相机深度。PanAI 用上一帧
 
 ### 工程与跨领域工作流
 
-| IFC 与 WebXR | CAD 到 CAM | 双卡 CUDA 铸造 |
-|---|---|---|
-| [![浏览器查看从 IFC 导出的底板模型](docs/images/ifc-xr-preview.png)](docs/verification-guide.md#ifc-模型与-xr-查看器) | [![STEP 工件轮廓与刀具接触路径](docs/images/cad-cam-contact-paths.png)](docs/verification-guide.md#跨模块工作流) | [![两个炉次的充型率和同机 CPU 与双卡 CUDA 的耗时](docs/images/s2-two-lots.png)](docs/verification-guide.md#s2-双卡铸造) |
-| 原生 IFC 转 GLB 后，在 Chromium 中打开模型。 | 识别带孔工件，生成 16 段共 200 个刀具接触点。 | 两个炉次均完成充型和凝固，图中列出同机测量结果。 |
-
-| 非线性结构 | KiCad 与精确 CAD | 建筑能源决策 |
-|---|---|---|
-| [![有限变形拉伸的截面、节点位移和应变能](docs/images/v030-nonlinear-benchmark.png)](docs/verification-guide.md#v030-求解器与工作台) | [![KiCad 板体 STEP 重读后的轮廓和实体检查](docs/images/kicad-step-readback.png)](docs/verification-guide.md#kicad-板体与-c-sdk-原生-ifc) | [![EnergyPlus 工况中四种供热策略的用电与供能缺口](docs/images/panai-energy-decision.png)](docs/workflow-guide.md#热泵耗电与电池供电) |
-| Neo-Hookean 试件的位移场与载荷步结果。 | PCB 导出 STEP 后重开，确认实体数和体积。 | 比较两个设计日下的供热和电池策略。 |
+<table>
+  <tr>
+    <td width="33%" valign="top"><a href="docs/verification-guide.md#ifc-模型与-xr-查看器"><img src="docs/images/panai-ifc-gallery.jpg" width="320" alt="从 IFC 导出的 GLB 底板与边长标注"></a><br><strong>IFC 与 WebXR</strong><br>从 PanAI 导出的 GLB 读取底板几何，可在 WebXR 查看器中打开。</td>
+    <td width="33%" valign="top"><a href="docs/verification-guide.md#跨模块工作流"><img src="docs/images/panai-cam-gallery.gif" width="320" alt="沿 STEP 工件表面的归档刀具接触点移动"></a><br><strong>CAD 到 CAM</strong><br>橙色标记按顺序回放 120 个刀具接触点。</td>
+    <td width="33%" valign="top"><a href="docs/verification-guide.md#s2-双卡铸造"><img src="docs/images/panai-casting-gallery.jpg" width="320" alt="两个铸造工况在 1.3 秒时的充型单元和充型率"></a><br><strong>铸造充型</strong><br>两个炉次在 1.3 秒时的单元分布。青色标出金属体积分数低于 90% 的单元。</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><a href="docs/verification-guide.md#v030-求解器与工作台"><img src="docs/images/panai-structural-gallery.gif" width="320" alt="MFEM 试件从初态拉伸到自由端位移 25 毫米"></a><br><strong>非线性结构</strong><br>按归档载荷步插值回放，Neo-Hookean 试件自由端位移达到 25 mm。</td>
+    <td width="33%" valign="top"><a href="docs/verification-guide.md#kicad-板体与-c-sdk-原生-ifc"><img src="docs/images/panai-pcb-gallery.jpg" width="320" alt="STEP 板体上叠加 KiCad 源文件的焊盘和铜线"></a><br><strong>KiCad 与精确 CAD</strong><br>在回读的 STEP 板体上叠加源文件中的焊盘和走线。</td>
+    <td width="33%" valign="top"><a href="docs/workflow-guide.md#热泵耗电与电池供电"><img src="docs/images/panai-energy-gallery.jpg" width="320" alt="EnergyPlus 热区及冬夏设计日逐时热泵用电"></a><br><strong>建筑热区与能源</strong><br>线框取自 EnergyPlus 热区边界，柱高对应冬、夏设计日的逐时用电。</td>
+  </tr>
+</table>
 
 ## 引擎能力
 
