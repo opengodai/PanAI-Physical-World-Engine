@@ -18,11 +18,15 @@
 
 ## 六轴联动加工
 
-[![六轴机床的 X 横滑台、Y 龙门、Z 滑枕、A/B 摆头和 C 转台联动，随后切入曲面型腔的加工近景](docs/images/panai-six-axis-machine-motion.gif)](cam/six-axis-demo.py)
+[![PanAI 六轴机床铣去字母周围的材料，最终留下凸起的 PanAI 浮雕](docs/images/panai-six-axis-machine-motion.gif)](cam/six-axis-demo.py)
 
-PanAI 的加工算例按 **X/Y/Z/A/B/C** 六轴位姿计算刀具相对工件的运动，逐步更新剩余坯料并归档加工轨迹。曲面型腔算例共检查 2,039 个姿态。0.50 mm 体素估算去料 **9,742.6 mm³**，改用 0.25 mm 体素后结果相差 **0.36%**。
+PanAI 按 **X/Y/Z/A/B/C** 六轴位姿计算刀具相对工件的运动，在 **60 × 44 × 16 mm** 坯料上铣低字母周围的材料，留下名义高度 **3 mm** 的「PanAI」浮雕。成品近景直接使用模拟剩余坯料。0.25 mm 体素算例检查了 **50,803 个刀具姿态**，估算去料 **6,558.0 mm³**，与 0.50 mm 体素结果相差 **0.03%**。
 
-可用 Python 和 NumPy 运行 [六轴体素加工算例](cam/six-axis-demo.py)，输出六轴位姿、逐帧毛坯和累计去料量。算例采用自定义虚拟机床坐标，实机控制器验证与加工验收须另行完成。
+可用 Python 和 NumPy 复现 [浮雕加工算例](cam/six-axis-demo.py)。输出含六轴位姿、逐帧毛坯和累计去料量，采用虚拟机床坐标。
+
+```sh
+python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
+```
 
 ## 仿真与验收画廊
 
