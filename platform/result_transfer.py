@@ -27,6 +27,41 @@ def fixed_grams(kilograms):
     return int((kilograms * 1000).to_integral_value(rounding=ROUND_HALF_UP))
 
 
+def immesh_to_gazebo_config(parameters, target):
+    record(parameters, ())
+    record(target, ("schemaVersion", "assetId", "modelId", "frameId", "meshFrameId", "meshToWorld", "scene"))
+    return ()
+
+
+def immesh_to_gazebo_transfer(source, target, parameters):
+    immesh_to_gazebo_config(parameters, target)
+    record(source, ("schema", "assetId", "frameId", "engine", "vertices", "triangles", "meshFile"))
+    if (source["schema"] != "panai.immesh-mesh.v1" or source["engine"] != "ImMesh"
+            or source["assetId"] != target["assetId"] or source["frameId"] != target["meshFrameId"]
+            or source["meshFile"] != "immesh-mesh.ply"):
+        raise ValueError("The archived ImMesh mesh does not match the requested asset and mesh frame")
+    integer(source["vertices"], 3, 500_000)
+    integer(source["triangles"], 1, 2_000_000)
+    return dict(target), {"meshFrameId": source["frameId"], "vertices": source["vertices"],
+                          "triangles": source["triangles"]}
+
+
+def gazebo_mesh_to_gaussian_config(parameters, target):
+    record(parameters, ())
+    record(target, ("schemaVersion", "assetId", "modelId", "frameId", "sourceFile", "sourceSha256",
+                    "gaussianToWorld", "camera"))
+    return ()
+
+
+def gazebo_mesh_to_gaussian_transfer(source, target, parameters):
+    gazebo_mesh_to_gaussian_config(parameters, target)
+    if (source.get("schema") != "panai.gazebo-static-mesh.v1" or source.get("assetId") != target["assetId"]
+            or source.get("frameId") != target["frameId"] or source.get("sourceMeshFile") != "collision-source.ply"):
+        raise ValueError("The Gazebo scene and Gaussian camera must refer to the same world frame and asset")
+    transform = record(source.get("meshToWorld"), ("positionM", "orientationXyzw"))
+    return {**target, "rigidObservation": {"meshToWorld": transform}}, {"frameId": source["frameId"]}
+
+
 def cosmos_world_config(parameters, target):
     record(parameters, ())
     record(target, ("schemaVersion", "prompt"), ("seed", "numFrames"))
@@ -4476,6 +4511,8 @@ RESULT_ADAPTERS = {"harvest-batches": (harvest_config, harvest_batches),
                    "voyage-to-berth": (arrival_config, marine_to_berth),
                    "fmi-network-resume": (fmi_resume_config, fmi_resume_transfer),
                    "world-state-to-cosmos3": (cosmos_world_config, cosmos_world_transfer),
+                   "immesh-to-gazebo": (immesh_to_gazebo_config, immesh_to_gazebo_transfer),
+                   "gazebo-mesh-to-gaussian": (gazebo_mesh_to_gaussian_config, gazebo_mesh_to_gaussian_transfer),
                    "cross-solver-resume": (cross_solver_resume_config, cross_solver_resume_transfer),
                    "coupled-world-resume": (coupled_world_resume_config, coupled_world_resume_transfer),
                    "tide-to-berth": (tide_berth_config, tide_to_berth),

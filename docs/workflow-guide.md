@@ -43,6 +43,23 @@ Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向
 
 `gazebo --scene-json` 使用 Gazebo Sim 10.7 和 DART 执行 PanAI 的盒体场景。将 `PANAI_GAZEBO_PYTHON` 指向同时安装 `gz-sim-python` 和配套 `gz-math-python` 的 Conda 环境。原生 SDF、位姿、线速度、角速度和末态随作业归档，可用统一世界推进接口施加速度动作并续算。 [Gazebo Sim Python API](https://gazebosim.org/api/sim/10/python_interfaces.html)
 
+### Gazebo 重建网格碰撞
+
+`gazebo-mesh --gazebo-mesh-json` 将重建 PLY 用作静态碰撞体，并执行同场景中的动态盒体与速度动作。工况提供 `schemaVersion: 1`、`assetId`、`modelId`、`frameId`、`meshFrameId`、`meshToWorld` 和现有刚体 `scene`。`frameId` 匹配世界原点，`meshToWorld` 用米制 `positionM` 和单位四元数 `orientationXyzw` 将网格坐标变换到世界坐标。网格与世界已经对齐时使用零平移和单位旋转。
+
+- **归档网格。** 将 ImMesh、带网格输出的 FAST-LIVO2 或 MARSIM 作业作为依赖，并配置 `resultFrom: {"node":"mapping","port":"mesh","adapter":"immesh-to-gazebo","parameters":{}}`。两节点绑定同一世界资产，`meshFrameId` 匹配上游 PLY 回执。PanAI 读取原作业归档并核对 SHA-256。
+- **已登记网格。** 将 PLY 放到项目的 `lidar-inputs/`，以 PLY 的 SHA-256 绑定 `lidar-map` 世界模型，在工况中填写 `sourceFile` 与 `sourceSha256`。
+
+`PANAI_GAZEBO_MESH_PYTHON` 指向 Gazebo Sim 10.7 环境。`PANAI_LIDAR_MAP_EXECUTABLE` 可指定同版本构建的 `bim-open3d`。Open3D 导出给 Gazebo 的 OBJ，作业归档源 PLY、OBJ、SDF、变换和刚体时序。碰撞网格端口与刚体末态端口可独立读取。当前入口覆盖静态重建网格，原生碰撞验证与带网格的跨作业续算待做。 [Gazebo 网格格式](https://gazebosim.org/api/common/6/MeshManager_8hh.html)
+
+### Gaussian 世界观测
+
+`gaussian-observation --gaussian-observation-json` 用 Open3D 0.20.0 Vulkan 渲染器输出 `observation-rgb.png` 和米制视空间深度 `observation-depth.pfm`。将 Gaussian PLY 或 SPLAT 放入项目的 `lidar-inputs/`，以源文件 SHA-256 登记为 `gaussian-scene` 世界模型。工况字段为 `schemaVersion: 1`、`assetId`、`modelId`、`frameId`、`sourceFile`、`sourceSha256`、`gaussianToWorld` 和 `camera`。`gaussianToWorld` 提供米制 `positionM` 和 `orientationXyzw`。相机提供 `width`、`height`、世界坐标 `eyeM`、`targetM`、`up`、垂直视角 `fovYDeg` 及米制裁剪距离 `nearM`、`farM`。
+
+将碰撞作业设为上游依赖，再配置 `resultFrom: {"node":"physics","port":"collisionMesh","adapter":"gazebo-mesh-to-gaussian","parameters":{}}`，即可将归档静态网格和刚体末态送入同一相机。相机、源模型和刚体状态共用世界坐标系，输出回执保留物理时刻和源网格摘要。
+
+构建时启用 `ARCHGPT_BUILD_OPEN3D` 与 `PANAI_BUILD_GAUSSIAN_OBSERVATION`，并使用包含 Vulkan GUI 渲染器的 Open3D C++ SDK。配置 `PANAI_OPEN3D_RESOURCE_DIR` 指向 SDK 的渲染资源目录。可通过 `PANAI_GAUSSIAN_EXECUTABLE` 指定 `panai-open3d-gaussian` 的绝对路径。当前交付覆盖渲染接入，原生场景渲染待验证。 [Open3D 0.20.0 Gaussian 渲染](https://github.com/isl-org/Open3D/releases/tag/v0.20.0)
+
 ### MARSIM LiDAR 扫描
 
 在 Linux amd64 环境中，从仓库根目录运行 `bash scripts/build-lidar-native.sh` 可构建四个 LiDAR 后端共用的 Noetic 容器环境。脚本使用固定上游提交，默认将产物写入 `build-lidar-native/`，并打印需要设置的运行时路径。已准备本地镜像时，可通过 `PANAI_LIDAR_NATIVE_IMAGE` 复用。项目源文件与构建环境分开存放，作业容器使用隔离网络。

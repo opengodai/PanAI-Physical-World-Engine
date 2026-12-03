@@ -241,7 +241,6 @@ def chrono_frames(_device, dt, steps, gravity, ground, bodies, actions):
 
 def run_job(backend, device, path):
     scene = load_scene(path)
-    dt, steps, _, _, bodies, actions = scene
     files = [path.name]
     if backend == "gazebo":
         native = runpy.run_path(str(Path(__file__).with_name("physical_ai_gazebo_world.py")))
@@ -251,6 +250,11 @@ def run_job(backend, device, path):
         solver = {"newton": newton_frames, "genesis-world": genesis_frames,
                   "drake": drake_frames, "chrono": chrono_frames}[backend]
         frames = solver(device, *scene)
+    return archive_world(scene, frames, files)
+
+
+def archive_world(scene, frames, files):
+    dt, steps, _, _, bodies, actions = scene
     trace = Path("world-state.jsonl")
     with trace.open("x", encoding="utf-8") as stream:
         for step, frame in enumerate(frames):

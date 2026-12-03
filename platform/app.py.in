@@ -263,7 +263,14 @@ def args_for_asset(node, args, world, *, defer_species=False):
             raise ValueError("The input frame must match the selected world origin")
         evidence["referenceFrame"] = origin
     model_kind = solver.get("worldModelBindingKind")
-    if model_kind:
+    mesh_transfer = (node.get("solver") == "gazebo-mesh"
+                     and node.get("resultFrom", {}).get("adapter") == "immesh-to-gazebo")
+    if node.get("solver") == "gazebo-mesh" and "archivedMesh" in payload and not mesh_transfer:
+        raise ValueError("Select the archived mesh through resultFrom")
+    if (node.get("solver") == "gaussian-observation" and "rigidObservation" in payload
+            and node.get("resultFrom", {}).get("adapter") != "gazebo-mesh-to-gaussian"):
+        raise ValueError("Select the archived simulation through resultFrom")
+    if model_kind and not mesh_transfer:
         model_id = identifier(payload.get("modelId"))
         checksum = revision_id(payload.get("sourceSha256"))
         entity_field = solver.get("worldModelBindingEntityField")
@@ -400,7 +407,7 @@ def coupled_recovery_artifact(work, relative, expected):
     return state
 
 
-def artifact_json(work, source, name, limit=65536, *, binary=False):
+def artifact_location(work, source, name, limit, *, exact_name=False):
     if source["solver"] == "field-probe":
         relative = Path(source["resultArtifact"])
         if (len(relative.parts) != 3 or relative.parts[0] != "artifacts" or
@@ -420,15 +427,28 @@ def artifact_json(work, source, name, limit=65536, *, binary=False):
     if expected is None:
         raise ValueError(f"The source run did not publish {name}")
     path = (receipt_file.parent / name).resolve(strict=True)
-    if path.parent != receipt_file.parent:
+    if path.parent != receipt_file.parent or (exact_name and path.name != name):
         raise ValueError("Input artifact must stay in its source run")
+    return path, {"fromNode": source["id"], "sha256": expected,
+                  "path": path.relative_to(work.resolve()).as_posix()}, limit
+
+
+def artifact_json(work, source, name, limit=65536, *, binary=False):
+    path, reference, limit = artifact_location(work, source, name, limit)
     with path.open("rb") as stream:
         contents = stream.read(limit + 1)
     if (len(contents) > limit or b"\x00" in contents or
-            hashlib.sha256(contents).hexdigest() != expected):
+            hashlib.sha256(contents).hexdigest() != reference["sha256"]):
         raise ValueError("Input artifact is too large, invalid or has changed")
-    return (contents if binary else contents.decode("utf-8")), {
-        "fromNode": source["id"], "sha256": expected, "path": path.relative_to(work.resolve()).as_posix()}
+    return (contents if binary else contents.decode("utf-8")), reference
+
+
+def mesh_artifact_reference(work, source, name):
+    path, reference, limit = artifact_location(work, source, name, 128 * 1024 * 1024, exact_name=True)
+    if not path.is_file() or not 1 <= path.stat().st_size <= limit:
+        raise ValueError("Invalid source mesh artifact")
+    revision_id(reference["sha256"])
+    return reference
 
 
 def artifact_input(work, source):
@@ -1027,6 +1047,13 @@ def result_port(node, nodes):
 def validate_json_binding(node, upstream, port, binding, target):
     validate, _ = RESULT_ADAPTERS[binding["adapter"]]
     config = validate(binding["parameters"], target)
+    if binding["adapter"] == "immesh-to-gazebo" and (
+            upstream.get("solver") not in {"immesh", "marsim", "fast-livo2"}
+            or identifier(node.get("assetId")) != upstream.get("assetId")):
+        raise ValueError("The reconstruction and collision model must bind the same world asset")
+    if binding["adapter"] == "gazebo-mesh-to-gaussian" and (
+            upstream.get("solver") != "gazebo-mesh" or identifier(node.get("assetId")) != upstream.get("assetId")):
+        raise ValueError("The Gazebo and Gaussian jobs must bind the same world asset")
     if binding["adapter"] == "world-state-to-cosmos3" and WORLD_ADVANCE_MODES.get(upstream.get("solver")) != "verified-native-replay":
         raise ValueError("Cosmos 3 world conditioning requires an archived native rigid scene")
     if binding["adapter"] == "fmi-network-resume":
@@ -2959,6 +2986,19 @@ class Store:
                         template, result, replay_evidence = electrical_replay_snapshot(
                             work, source, node, nodes, result, port["schema"], port.get("sharedGridSupply", False))
                     effective, transfer = transform(result, template, binding["parameters"])
+                    if binding["adapter"] == "immesh-to-gazebo":
+                        mesh_reference = mesh_artifact_reference(work, source, "immesh-mesh.ply")
+                        effective["archivedMesh"] = {"path": mesh_reference["path"], "sha256": mesh_reference["sha256"]}
+                        transfer["meshArtifact"] = mesh_reference
+                    if binding["adapter"] == "gazebo-mesh-to-gaussian":
+                        mesh_reference = mesh_artifact_reference(work, source, "collision-source.ply")
+                        if mesh_reference["sha256"] != result.get("sourceSha256"):
+                            raise ValueError("Gazebo collision geometry no longer matches its scene receipt")
+                        state, state_reference = artifact_json(work, source, "world-final-state.json")
+                        effective["rigidObservation"].update(path=mesh_reference["path"],
+                                                             sha256=mesh_reference["sha256"],
+                                                             worldState=json.loads(state))
+                        transfer.update(meshArtifact=mesh_reference, worldStateArtifact=state_reference)
                     if binding["adapter"] == "elbow-forward-to-inverse":
                         effective["forwardEvidence"]["sourceArtifactSha256"] = reference["sha256"]
                     transfer.update(replay_evidence)

@@ -43,12 +43,39 @@ void preview_mesh(const char* input, const char* output) {
              mesh.HasVertexColors() ? colors(mesh.vertex_colors_) : std::vector<bim::Point>{});
 }
 
+void collision_mesh(const char* input, const char* output) {
+    open3d::geometry::TriangleMesh mesh;
+    if (!open3d::io::ReadTriangleMesh(input, mesh) || mesh.vertices_.size() < 3 ||
+        mesh.vertices_.size() > bim::vertex_limit || mesh.triangles_.empty() ||
+        mesh.triangles_.size() > bim::index_limit / 3)
+        throw std::runtime_error("Invalid collision mesh size");
+    for (const auto& vertex : mesh.vertices_) {
+        if (!vertex.allFinite() || vertex.cwiseAbs().maxCoeff() > 10000.)
+            throw std::runtime_error("Collision mesh coordinates exceed the supported local bounds");
+    }
+    for (const auto& triangle : mesh.triangles_) {
+        if (triangle.minCoeff() < 0 || static_cast<std::size_t>(triangle.maxCoeff()) >= mesh.vertices_.size())
+            throw std::runtime_error("Collision triangle index is out of range");
+    }
+    mesh.RemoveDegenerateTriangles();
+    if (mesh.triangles_.empty() ||
+        !open3d::io::WriteTriangleMesh(output, mesh, true, false, false, false, false))
+        throw std::runtime_error("Could not write an OBJ collision surface");
+    std::cout << "{\"engine\":\"Open3D\",\"vertices\":" << mesh.vertices_.size()
+              << ",\"triangles\":" << mesh.triangles_.size() << "}\n";
+}
+
 }
 
 int main(int argc, char** argv) {
     const bool mesh = argc == 4 && std::string_view(argv[1]) == "--mesh";
-    if (argc != 3 && !mesh) return 64;
+    const bool collision = argc == 4 && std::string_view(argv[1]) == "--collision-obj";
+    if (argc != 3 && !mesh && !collision) return 64;
     try {
+        if (collision) {
+            collision_mesh(argv[2], argv[3]);
+            return 0;
+        }
         if (mesh) {
             preview_mesh(argv[2], argv[3]);
             return 0;

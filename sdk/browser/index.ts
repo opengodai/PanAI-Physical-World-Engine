@@ -16,7 +16,7 @@ export type MeshBooleanOperation = 'union' | 'intersection' | 'subtract'
 export type BackendAvailability = 'cpu' | 'cuda' | 'unavailable'
 export type JobState = 'queued' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled' | 'blocked'
 
-export type SolverId = 'linear-elasticity' | 'casting-thermal' | 'rigid-body-dynamics' | 'nonlinear' | 'lidar-odometry' | 'marsim' | 'fast-livo2' | 'immesh' | 'balm' | 'gazebo' | 'gazebo-imu' | 'carla' | 'ifc-aster-beam' |
+export type SolverId = 'linear-elasticity' | 'casting-thermal' | 'rigid-body-dynamics' | 'nonlinear' | 'lidar-odometry' | 'marsim' | 'fast-livo2' | 'immesh' | 'balm' | 'gazebo' | 'gazebo-mesh' | 'gaussian-observation' | 'gazebo-imu' | 'carla' | 'ifc-aster-beam' |
   'contact' | 'structural-dynamics' | 'fatigue' | 'fracture' | 'multiphysics' | 'thermal-load' | 'fluid-structure' | 'field-probe' | 'lidar-map' | 'moose-heat' | 'code-aster-heat' | 'code-aster-structure' |
   'casting-optimization' | 'isaac-sim' | 'isaac-lab' | 'newton' | 'genesis-world' | 'drake' | 'chrono' | 'fmi-tank' | 'coupled-world' | 'sofa-elasticity' | 'physicsnemo-groundwater' |
   'mujoco-playground' | 'cosmos' | 'fmi' | 'sumo' | 'vehicle-energy' | 'ev-charging' | 'rail' | 'rail-fleet' | 'station-crowd' | 'marine-voyage' | 'flight-dynamics' | 'satellite-orbit' | 'building-thermal' | 'power-grid' | 'heat-exchanger' | 'textile-drying' | 'cold-storage' | 'borehole-geology' | 'groundwater' | 'circuit-transient' | 'digital-input' | 'aquacrop' | 'fao56-weather' | 'irrigation-search' | 'operations' | 'water-oxygen' | 'animal-cohort' | 'tank-loop' | 'hydraulic-network' | 'water-world' | 'water-world-search' | 'battery' | 'battery-sizing' | 'powered-water' | 'calphad' | 'weather-grid' | 'solar-pv' | 'wind-power' | 'port-tide' | 'shore-power' | 'quay-crane' | 'rail-power-replay' | 'rail-fleet-power-replay' | ForestrySolverId | 'orchard-phenology' | 'orchard-root-zone' | 'board-thermal' | 'fluid-manifold' | 'hydraulic-heat' | 'thermal-buffer' | 'auxiliary-heat' | 'mujoco-cloth' | 'mujoco-garment' | 'garment-inspection' | 'garment-revision' | 'myohub-elbow' | 'myohub-elbow-inverse' | 'soft-indentation' | 'mushroom-room' | 'spacecraft-thermal' | 'coastal-wave' | 'geodesic-coastal-wave'
@@ -575,7 +575,7 @@ export interface WorkflowNode {
 }
 
 export type ResultTransfer = HarvestResultTransfer | TankResumeResultTransfer | WaterIrrigationResultTransfer | FmiNetworkResumeTransfer |
-  CosmosWorldStateTransfer |
+  CosmosWorldStateTransfer | ImMeshToGazeboTransfer | GazeboMeshToGaussianTransfer |
   CrossSolverResumeTransfer | CoupledWorldResumeTransfer |
   OrbitArrayBatteryTransfer | OrbitIrradianceThermalTransfer | SpacecraftHeaterBatteryTransfer | SpacecraftCutoffThermalTransfer |
   SpacecraftSharedBusTransfer | BatterySelectionTransfer |
@@ -614,6 +614,20 @@ export interface CosmosWorldStateTransfer {
   readonly node: string
   readonly port: 'finalWorldState'
   readonly adapter: 'world-state-to-cosmos3'
+  readonly parameters: Readonly<Record<string, never>>
+}
+
+export interface ImMeshToGazeboTransfer {
+  readonly node: string
+  readonly port: 'mesh'
+  readonly adapter: 'immesh-to-gazebo'
+  readonly parameters: Readonly<Record<string, never>>
+}
+
+export interface GazeboMeshToGaussianTransfer {
+  readonly node: string
+  readonly port: 'collisionMesh'
+  readonly adapter: 'gazebo-mesh-to-gaussian'
   readonly parameters: Readonly<Record<string, never>>
 }
 

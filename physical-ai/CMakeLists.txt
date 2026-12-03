@@ -3,6 +3,8 @@ configure_file(run.py.in panai-physical-ai @ONLY)
 configure_file(tasks.py physical_ai_tasks.py COPYONLY)
 configure_file(world.py physical_ai_world.py COPYONLY)
 configure_file(gazebo_world.py physical_ai_gazebo_world.py COPYONLY)
+configure_file(gazebo_mesh.py physical_ai_gazebo_mesh.py COPYONLY)
+configure_file(gaussian_observation.py physical_ai_gaussian_observation.py COPYONLY)
 configure_file(gazebo_imu.py physical_ai_gazebo_imu.py COPYONLY)
 configure_file(carla_vehicle.py physical_ai_carla_vehicle.py COPYONLY)
 configure_file(lidar_odometry.py physical_ai_lidar_odometry.py COPYONLY)
@@ -129,6 +131,8 @@ endif()
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_world.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gazebo_world.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gazebo_mesh.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gaussian_observation.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gazebo_imu.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_carla_vehicle.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_lidar_odometry.py"

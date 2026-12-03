@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import threading
 import uuid
+from xml.sax.saxutils import escape
 
 
 def box_xml(name, size, position, density=None, imu=False):
@@ -26,7 +27,7 @@ def box_xml(name, size, position, density=None, imu=False):
             f'<size>{dimensions}</size></box></geometry></collision>{sensor}</link></model>')
 
 
-def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=None, imu_samples=None):
+def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=None, imu_samples=None, collision_mesh=None):
     os.environ.update(GZ_IP="127.0.0.1", GZ_PARTITION="panai-" + uuid.uuid4().hex)
     os.environ.pop("GZ_RELAY", None)
     from gz.math import Vector3d
@@ -37,6 +38,14 @@ def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=Non
               for body, (size, position, density) in bodies.items()]
     if ground:
         models.append(box_xml("ground", (4096, 4096, 1), (0, 0, -.5)))
+    if collision_mesh is not None:
+        mesh_path, position, orientation = collision_mesh
+        pose = " ".join(map(str, (*position, *orientation)))
+        uri = escape(Path(mesh_path).resolve().as_uri())
+        models.append(f'<model name="world_collision_mesh"><static>true</static>'
+                      f'<pose rotation_format="quat_xyzw">{pose}</pose><link name="surface">'
+                      f'<collision name="mesh"><geometry><mesh><uri>{uri}</uri></mesh></geometry>'
+                      f'</collision></link></model>')
     plugin = '<plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>' if imu_body else ""
     playback_rate = 0.25 if imu_body else 0
     path = Path("gazebo-scene.sdf").resolve()
@@ -77,6 +86,10 @@ def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=Non
         try:
             if not links:
                 world = World(world_entity(ecm))
+                if collision_mesh is not None:
+                    collider = Model(world.model_by_name(ecm, "world_collision_mesh"))
+                    if not Link(collider.canonical_link(ecm)).valid(ecm):
+                        raise RuntimeError("Gazebo did not create the static collision mesh link")
                 for body, model in names.items():
                     entity = world.model_by_name(ecm, model)
                     link = Link(Model(entity).canonical_link(ecm))
