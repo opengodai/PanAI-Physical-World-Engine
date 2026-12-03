@@ -30,13 +30,11 @@ python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
 
 ## 仿真与验收画廊
 
-### 柔性机翼风洞试验
+### F-47 参考整机展示
 
-[![PanAI 重建 Technion Pre-Pazy 风洞试件，显示随风速增加的计算翼形、翼尖位移及风洞测量点](docs/images/panai-pazy-wing.gif)](cae/advanced/pazy_wing_demo.py)
+[![以公开 F-47 艺术渲染为参考制作的整机外观概念动画，镜头同时展示机头、双翼和后机身](docs/images/panai-f47-concept.gif)](docs/images/panai-f47-concept.gif)
 
-风洞场景按 **Technion Pre-Pazy** 实物试件重建。机翼采用 **NACA 0018** 截面、**550 mm** 翼展与 **100 mm** 弦长。外观参照试件照片重建翼肋、主梁、薄膜蒙皮和安装座。 [NASA 几何与试验配置](https://nescacademy.nasa.gov/workshops/AePW3/public/wg/largedeflection)
-
-PanAI 用带蒙皮的翼尖加载试验估计等效弯曲刚度，再按给定风速和迎角计算展向升力与非线性静平衡。动画切换各风速下的静平衡构形。风洞位移点单独用于对照，**12 个有风测点的翼尖位移 RMSE 为 26.1 mm**。在 **7°、55 m/s** 下，预测 **199.4 mm**，实测 **255.1 mm**。该结果采用准静态降阶模型，适用范围为静态弯曲估计。 [PanAI 算例入口](cae/advanced/pazy_wing_demo.py) · [Technion 测量数据及 ODbL 授权](https://github.com/ngoiz/pazy-aepw3-results/tree/v1.0)
+依据美国空军公开的 F‑47 艺术渲染制作整机外观概念模型。机库镜头从斜前方移到高位侧视，全程保留机头、座舱、两侧机翼、起落架和后机身。未公开视角的外形采用视觉推定，动画用于外观展示。 [美空军公开概念图](https://www.edwards.af.mil/News/Photos/Art/igphoto/2003675237/)
 
 ### 北京天坛祈年殿实景重建
 
@@ -70,6 +68,7 @@ PanAI 在 WGS84 世界中登记国际空间站（NORAD 25544），从 **2026 年
 |---|---|
 | 世界推进与物理交互 | [深度反馈停车](docs/workflow-guide.md#由深度观测推进世界) · [OpenUSD 关节限位](docs/workflow-guide.md#导入-openusd-物理场景) · [批量世界推进](docs/workflow-guide.md#newton-批量世界轨迹) · [刚柔压入](docs/workflow-guide.md#三维软体压入) |
 | 流固耦合 | [柔性片输入](cae/advanced/fsi_vane_demo.py) · [界面迭代与续算](cae/advanced/README.md#双向流固耦合) |
+| 气动弹性 | [Technion Pre-Pazy 准静态弯曲算例](cae/advanced/pazy_wing_demo.py) · [风洞测量数据](https://github.com/ngoiz/pazy-aepw3-results/tree/v1.0) |
 | 结构与制造 | [IFC 直梁求解](docs/workflow-guide.md#ifc-直梁自动分析与网格) · [CAD 到 CAM](docs/verification-guide.md#跨模块工作流) · [铸造充型](docs/verification-guide.md#s2-双卡铸造) · [非线性结构](docs/verification-guide.md#v030-求解器与工作台) |
 | 建筑能源与电子 | [IFC 热区与逐时负荷](docs/workflow-guide.md#ifc-建筑热区与逐时负荷) · [KiCad 板体](docs/verification-guide.md#kicad-板体与-c-sdk-原生-ifc) · [电路与温升](docs/workflow-guide.md#器件与电路板温升) · [RTL 验证](docs/engine-guide.md#设计工程和现场数据) |
 | 过程工业、水力与农业 | [过程换热](docs/workflow-guide.md#工业换热与余热回收) · [泵阀与水力负载](docs/workflow-guide.md#泵阀蓄水与电耗闭环) · [作物用水](docs/workflow-guide.md#气象驱动的作物用水) |
