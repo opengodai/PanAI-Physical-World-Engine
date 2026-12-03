@@ -30,11 +30,11 @@ python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
 
 ## 仿真与验收画廊
 
-### PanAI 原创飞行器概念
+### 歼-36 整机外观展示
 
-[![PanAI 原创飞行器外观概念，机背带有「PanAI原创第六代战斗机」标识](docs/images/panai-aircraft-concept-marked.gif)](docs/images/panai-aircraft-concept-marked.gif)
+[![歼-36 整机外观示意，绕视展示宽体、无尾布局及近菱形翼面](docs/images/panai-j36-exterior.gif)](docs/images/panai-j36-exterior.gif)
 
-这是用 AI 辅助构建的虚构飞行器外观概念。机背标识为 `PanAI原创第六代战斗机`。镜头绕行一周并保持整机在画面内。F-47 的公开艺术渲染作为造型参考。 [美空军公开参考图](https://www.edwards.af.mil/News/Photos/Art/igphoto/2003675237/)
+动图按公开影像重建宽体、无尾和近菱形翼面的可见轮廓，镜头绕行一周并保持整机在画面内。「歼-36」沿用公开报道中的称呼，画面为外观示意。 [公开影像参考](https://www.janes.com/defence-intelligence-insights/defence-news/defence/second-j-36-prototype-breaks-cover)
 
 ### 北京天坛祈年殿实景重建
 
