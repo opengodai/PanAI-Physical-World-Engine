@@ -84,7 +84,9 @@ Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向
 
 `openusd-physics --usd-physics-json` 从项目 `usd-inputs/` 读取自包含的 USDA 或 USDC。工况包含 `schemaVersion: 1`、`assetId`、`modelId`、`frameId`、`sourceFile`、`sourceSha256`。使用 `usd-physics` 世界模型绑定登记源文件，将 `PANAI_OPENUSD_PHYSICS_PYTHON` 指向安装了 OpenUSD Python 绑定的解释器。结果保留原 Prim 路径、轴向和长度／质量单位，以及刚体、碰撞体、关节、驱动、材质和相机信息。
 
-创建持续会话时可用 `usdScene: {modelId, sourceFile, sourceSha256, dtSeconds, ground}` 提供刚体场景，此时省略 `collision.scene`。`ground` 为可选开关。用 `usd-rigid-body` 绑定将每个 USD Prim 路径登记为世界资产，`entityId` 使用原 Prim 路径。会话转换米制、质量和 Y-up／Z-up，归档读取回执并从转换后的刚体初态推进。当前 Gazebo 导入支持轴对齐的动态盒体，要求显式质量或密度。关节、关节组、物理材质和额外碰撞体保留在描述结果中，超出当前 Gazebo 导入范围的配置会被拒绝。
+创建持续会话时可用 `usdScene: {modelId, sourceFile, sourceSha256, dtSeconds, ground}` 提供刚体场景，此时省略 `collision.scene`。`ground` 为可选开关。用 `usd-rigid-body` 绑定将每个 USD Prim 路径登记为世界资产，`entityId` 使用原 Prim 路径。会话转换米制、质量和 Y-up／Z-up，归档读取回执并从转换后的刚体初态推进。当前 Gazebo 导入支持轴对齐的动态盒体，要求显式质量或密度。
+
+固定关节与有上下限的转动关节可组成一棵刚体树。初态两侧锚点须重合，关节局部旋转为单位旋转。手动推进通过 `jointActions: [{step, jointPath, velocityRadS}]` 传入，以原 USD Prim 路径定位转动关节，速度目标持续到下一次修改。对于已声明角驱动的关节，PanAI 将 USD 的力模式参数转换为米制弧度量，并在每个原生步按当前关节状态施加限幅扭矩。角驱动要求显式的有限最大扭矩。世界会话回执提供转角和角速度，恢复会核对这些状态。其他关节类型、非单位局部旋转、物理材质和加速度驱动会在导入时被拒绝。 [SDFormat 关节](https://sdformat.org/spec/1.10/joint/) · [UsdPhysics Drive](https://openusd.org/release/api/class_usd_physics_drive_a_p_i.html)
 
 ### Newton 批量世界轨迹
 

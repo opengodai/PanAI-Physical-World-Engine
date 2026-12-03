@@ -2045,6 +2045,7 @@ export interface WorldSessionState {
   readonly step: number
   readonly timeSeconds: number
   readonly bodies: NonNullable<WorldAdvanceResult['finalBodies']>
+  readonly joints?: Readonly<Record<string, { readonly positionRad: number; readonly velocityRadS: number }>>
 }
 
 export interface WorldSession {
@@ -2060,6 +2061,13 @@ export interface WorldSession {
   readonly maxSteps: number
   readonly runtimeVersion: string
   readonly usdSource?: { readonly artifact: string; readonly sha256: string; readonly sourceSha256: string }
+  readonly joints?: readonly ({ readonly path: string; readonly parent: string | null; readonly child: string
+    readonly anchorM: AssetStateVector } & (
+    | { readonly type: 'fixed' }
+    | { readonly type: 'revolute'; readonly axis: AssetStateVector; readonly lowerRad: number; readonly upperRad: number
+        readonly drive?: { readonly stiffnessNmPerRad: number; readonly dampingNmSecondsPerRad: number
+          readonly maxTorqueNm: number; readonly targetPositionRad: number; readonly targetVelocityRadS: number } }
+  ))[]
   readonly frameCount: number
   readonly frames: readonly { readonly step: number; readonly artifact: string; readonly sha256: string }[]
 }
@@ -2068,6 +2076,7 @@ export interface WorldSessionStepRequest {
   readonly expectedStep: number
   readonly steps: number
   readonly actions: Extract<WorldAdvanceRequest['actions'], { kind: 'rigid-velocity' }>['commands']
+  readonly jointActions?: readonly { readonly step: number; readonly jointPath: string; readonly velocityRadS: number }[]
 }
 
 export interface WorldSessionFrame {

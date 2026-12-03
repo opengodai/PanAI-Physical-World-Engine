@@ -8,10 +8,10 @@ import uuid
 from xml.sax.saxutils import escape
 
 
-def box_xml(name, size, position, density=None, imu=False):
+def box_link(name, size, density, imu, position=None):
     x, y, z = size
     dimensions = " ".join(str(v) for v in size)
-    pose = " ".join(str(v) for v in position)
+    pose = "" if position is None else f'<pose>{" ".join(map(str, position))} 0 0 0</pose>'
     if density is not None:
         mass = density * x * y * z
         a, b, c = (mass * (u*u + v*v) / 12 for u, v in ((y, z), (x, z), (x, y)))
@@ -19,23 +19,50 @@ def box_xml(name, size, position, density=None, imu=False):
                       f"<izz>{c}</izz></inertia></inertial>")
     else:
         properties = ""
-    static = "true" if density is None else "false"
     sensor = ('<sensor name="imu" type="imu"><always_on>true</always_on>'
               '<update_rate>0</update_rate><topic>/panai/imu</topic></sensor>') if imu else ""
+    return (f'<link name="{name}">{pose}{properties}<collision name="box"><geometry><box>'
+            f'<size>{dimensions}</size></box></geometry></collision>{sensor}</link>')
+
+
+def box_xml(name, size, position, density=None, imu=False):
+    static = "true" if density is None else "false"
+    pose = " ".join(map(str, position))
     return (f'<model name="{name}"><static>{static}</static><pose>{pose} 0 0 0</pose>'
-            f'<link name="body">{properties}<collision name="box"><geometry><box>'
-            f'<size>{dimensions}</size></box></geometry></collision>{sensor}</link></model>')
+            f'{box_link("body", size, density, imu)}</model>')
 
 
-def open_scene(dt, gravity, ground, bodies, body_state, imu_body=None, imu_samples=None, collision_mesh=None):
+def articulated_xml(bodies, links, joints, names, imu_body):
+    elements = [box_link(links[body], size, density, imu_body == body, position)
+                for body, (size, position, density) in bodies.items()]
+    for joint in joints:
+        parent = links[joint["parent"]] if joint["parent"] is not None else "world"
+        child = links[joint["child"]]
+        pose = " ".join(map(str, joint["anchorM"]))
+        axis = ""
+        if joint["type"] == "revolute":
+            xyz = " ".join(map(str, joint["axis"]))
+            axis = (f'<axis><xyz>{xyz}</xyz><limit><lower>{joint["lowerRad"]}</lower>'
+                    f'<upper>{joint["upperRad"]}</upper></limit></axis>')
+        elements.append(f'<joint name="{names[joint["path"]]}" type="{joint["type"]}">'
+                        f'<parent>{parent}</parent><child>{child}</child><pose>{pose} 0 0 0</pose>{axis}</joint>')
+    return '<model name="panai_articulation">' + "".join(elements) + '</model>'
+
+
+def open_scene(dt, gravity, ground, bodies, body_state, imu_body=None, imu_samples=None, collision_mesh=None,
+               joints=(), joint_samples=None):
     os.environ.update(GZ_IP="127.0.0.1", GZ_PARTITION="panai-" + uuid.uuid4().hex)
     os.environ.pop("GZ_RELAY", None)
     from gz.math import Vector3d
-    from gz.sim import Link, Model, TestFixture, World, world_entity
+    from gz.sim import Joint, Link, Model, TestFixture, World, world_entity
 
     names = {body: f"body_{index}" for index, body in enumerate(bodies)}
-    models = [box_xml(names[body], size, position, density, imu=body == imu_body)
-              for body, (size, position, density) in bodies.items()]
+    joint_names = {joint["path"]: f"joint_{index}" for index, joint in enumerate(joints)}
+    if joints:
+        models = [articulated_xml(bodies, names, joints, joint_names, imu_body)]
+    else:
+        models = [box_xml(names[body], size, position, density, imu=body == imu_body)
+                  for body, (size, position, density) in bodies.items()]
     if ground:
         models.append(box_xml("ground", (4096, 4096, 1), (0, 0, -.5)))
     if collision_mesh is not None:
@@ -61,8 +88,11 @@ def open_scene(dt, gravity, ground, bodies, body_state, imu_body=None, imu_sampl
                for name, (_, position, _) in bodies.items()}
     fixture = TestFixture(str(path))
     links, samples, errors = {}, [], []
+    native_joints, targets = {}, {}
+    drives_config = {joint["path"]: joint["drive"] for joint in joints if "drive" in joint}
+    joint_readings = {name: {"positionRad": 0., "velocityRadS": 0.} for name in drives_config}
     step = target_step = first_step = 0
-    actions, refresh_velocity_steps = {}, ()
+    actions, refresh_velocity_steps, joint_actions = {}, (), {}
     sensor_signal = threading.Condition()
     transport = None
     if imu_body is not None:
@@ -92,14 +122,34 @@ def open_scene(dt, gravity, ground, bodies, body_state, imu_body=None, imu_sampl
                     collider = Model(world.model_by_name(ecm, "world_collision_mesh"))
                     if not Link(collider.canonical_link(ecm)).valid(ecm):
                         raise RuntimeError("Gazebo did not create the static collision mesh link")
-                for body, model in names.items():
-                    entity = world.model_by_name(ecm, model)
-                    link = Link(Model(entity).canonical_link(ecm))
+                articulation = Model(world.model_by_name(ecm, "panai_articulation")) if joints else None
+                for body, name in names.items():
+                    entity = (articulation.link_by_name(ecm, name) if articulation else
+                              Model(world.model_by_name(ecm, name)).canonical_link(ecm))
+                    link = Link(entity)
                     if not link.valid(ecm):
                         raise RuntimeError(f"Gazebo did not create the link for {body}")
                     link.enable_velocity_checks(ecm)
                     links[body] = link
+                for spec in joints:
+                    path = spec["path"]
+                    joint = Joint(articulation.joint_by_name(ecm, joint_names[path]))
+                    if not joint.valid(ecm):
+                        raise RuntimeError(f"Gazebo did not create the joint at {path}")
+                    if spec["type"] == "revolute":
+                        joint.enable_position_check(ecm)
+                        joint.enable_velocity_check(ecm)
+                        native_joints[path] = joint
             interval_step = step - first_step
+            targets.update(joint_actions.get(interval_step, {}))
+            for path, velocity in targets.items():
+                native_joints[path].set_velocity(ecm, [velocity])
+            for path, drive in drives_config.items():
+                reading = joint_readings[path]
+                torque = (drive["stiffnessNmPerRad"] * (drive["targetPositionRad"] - reading["positionRad"])
+                          + drive["dampingNmSecondsPerRad"] * (drive["targetVelocityRadS"] - reading["velocityRadS"]))
+                cap = drive["maxTorqueNm"]
+                native_joints[path].set_force(ecm, [max(-cap, min(cap, torque))])
             for name, speed in actions.get(interval_step, {}).items():
                 link = links[name]
                 rotation = link.world_pose(ecm).rot()
@@ -128,6 +178,16 @@ def open_scene(dt, gravity, ground, bodies, body_state, imu_body=None, imu_sampl
                 frame[body] = body_state((p.x(), p.y(), p.z()), (q.x(), q.y(), q.z(), q.w()),
                                          (linear.x(), linear.y(), linear.z()), (angular.x(), angular.y(), angular.z()))
             samples.append(frame)
+            if joint_samples is not None:
+                readings = {}
+                for path, joint in native_joints.items():
+                    position, velocity = joint.position(ecm), joint.velocity(ecm)
+                    if (position is None or velocity is None or len(position) != 1 or len(velocity) != 1
+                            or not all(math.isfinite(value) for value in (*position, *velocity))):
+                        raise RuntimeError(f"Gazebo did not provide finite revolute state for {path}")
+                    readings[path] = {"positionRad": position[0], "velocityRadS": velocity[0]}
+                joint_samples.append(readings)
+                joint_readings.update(readings)
             step += 1
         except Exception as error:
             errors.append(str(error))
@@ -136,10 +196,13 @@ def open_scene(dt, gravity, ground, bodies, body_state, imu_body=None, imu_sampl
     fixture.on_post_update(after)
     fixture.finalize()
 
-    def advance(steps, commands, refresh=()):
-        nonlocal target_step, first_step, actions, samples, refresh_velocity_steps
+    def advance(steps, commands, refresh=(), drives=None):
+        nonlocal target_step, first_step, actions, samples, refresh_velocity_steps, joint_actions
         first_step, target_step = step, step + steps
         actions, refresh_velocity_steps, samples = commands, refresh, []
+        joint_actions = drives or {}
+        if joint_samples is not None:
+            joint_samples.clear()
         if not fixture.server().run(True, steps, False) or errors or len(samples) != steps:
             raise RuntimeError(errors[0] if errors else "Gazebo did not finish every requested step")
         if transport is not None:

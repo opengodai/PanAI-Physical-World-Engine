@@ -13,7 +13,7 @@ import threading
 import time
 import uuid
 
-from panai_rigid_scene import parse_scene
+from panai_rigid_scene import parse_joint_actions, parse_scene, scalar, vector
 from panai_world_store import WorldConflict, checked, identifier, revision_id
 
 
@@ -177,9 +177,10 @@ class WorldSessions:
                 raise ValueError("Supply exactly one inline rigid scene or OpenUSD physics scene")
             asset = identifier(collision["assetId"])
             self.bind({"solver": "gazebo-mesh", "assetId": asset}, [PHYSICS_OPTION, encoded(collision).decode()], world)
-            usd_source = None
+            usd_source, joints = None, []
             if "usdScene" in body:
-                scene, usd_source = self.import_scene(worlds.project, world, asset, collision["frameId"], body["usdScene"])
+                scene, usd_source, joints = self.import_scene(
+                    worlds.project, world, asset, collision["frameId"], body["usdScene"])
                 collision = {**collision, "scene": scene}
             else:
                 scene = checked(collision["scene"], ("schemaVersion", "dtSeconds", "bodies"), ("gravityMps2", "ground"))
@@ -194,6 +195,8 @@ class WorldSessions:
             if type(imu_period) is not int or not 1 <= imu_period <= 120:
                 raise ValueError("Invalid IMU sampling period")
             native_request = {"collision": collision, "imuEverySteps": imu_period}
+            if joints:
+                native_request["joints"] = joints
             if "imuBodyId" in body:
                 native_request["imuBodyId"] = body["imuBodyId"]
             if "camera" in body:
@@ -221,6 +224,8 @@ class WorldSessions:
                           "nativeConfig": native_request}
                 if usd_source is not None:
                     record["usdSource"] = usd_source
+                if joints:
+                    record["joints"] = joints
                 save(path, record)
                 return self.summary(record)
             except Exception:
@@ -264,8 +269,8 @@ class WorldSessions:
         source = json.loads(data)
         if source["schema"] != "panai.usd-physics-scene.v1" or source["sourceSha256"] != spec["sourceSha256"]:
             raise ValueError("OpenUSD physics descriptor does not refer to the selected world model")
-        if source["joints"] or source["articulationRoots"] or source["materials"]:
-            raise ValueError("This Gazebo session cannot run USD joints, articulations or physics materials")
+        if source["materials"]:
+            raise ValueError("This Gazebo session does not support USD physics materials")
         if len(source["physicsScenes"]) != 1 or source["upAxis"] not in ("Y", "Z"):
             raise ValueError("Expected one OpenUSD physics scene with Y-up or Z-up coordinates")
 
@@ -318,10 +323,98 @@ class WorldSessions:
                 size = [size[0], size[2], size[1]]
                 pos = [pos[0], -pos[2], pos[1]]
             bodies.append({"id": binding[path], "shape": "box", "positionM": pos, "sizeM": size, "densityKgM3": density})
+        joints = self.import_joints(source, binding, {body["id"]: body["positionM"] for body in bodies})
         return {"schemaVersion": 1, "dtSeconds": spec["dtSeconds"], "ground": spec.get("ground", False),
                 "gravityMps2": -magnitude * meters, "bodies": bodies}, {
                     "artifact": descriptor.relative_to(work).as_posix(), "sha256": sha,
-                    "sourceSha256": spec["sourceSha256"]}
+                    "sourceSha256": spec["sourceSha256"]}, joints
+
+    @staticmethod
+    def import_joints(source, binding, positions):
+        joints = source["joints"]
+        if not joints:
+            if source["articulationRoots"]:
+                raise ValueError("An articulated USD scene needs executable joints")
+            return []
+        if len(joints) > 16 or len(source["articulationRoots"]) > 1 or len(positions) != len(binding):
+            raise ValueError("Use one USD rigid-body tree with distinct asset bindings")
+
+        def axis_to_world(values):
+            x, y, z = values
+            return (x, -z, y) if source["upAxis"] == "Y" else (x, y, z)
+
+        def endpoint(relations, key):
+            paths = relations.get(key, [])
+            if len(paths) > 1 or (paths and paths[0] not in binding):
+                raise ValueError("A USD joint endpoint must identify one bound rigid body")
+            return binding[paths[0]] if paths else None
+
+        result, parents = [], {}
+        meters = source["metersPerUnit"]
+        torque_unit = source["kilogramsPerUnit"] * meters * meters
+        drive_prefix = "drive:angular:physics:"
+        for item in joints:
+            authored, relations, path = item["authored"], item["relationships"], item["path"]
+            kind = {"PhysicsFixedJoint": "fixed", "PhysicsRevoluteJoint": "revolute"}.get(item["usdType"])
+            allowed = {"physics:jointEnabled", "physics:localPos0", "physics:localPos1",
+                       "physics:localRot0", "physics:localRot1"}
+            if kind == "revolute":
+                allowed |= {"physics:axis", "physics:lowerLimit", "physics:upperLimit"}
+            driven = kind == "revolute" and item["schemas"] == ["PhysicsDriveAPI:angular"]
+            if driven:
+                allowed |= {drive_prefix + key for key in ("type", "stiffness", "damping", "maxForce",
+                                                            "targetPosition", "targetVelocity")}
+            if (kind is None or authored.get("physics:jointEnabled", True) is not True
+                    or set(authored) - allowed or set(relations) - {"physics:body0", "physics:body1"}
+                    or (item["schemas"] and not driven)):
+                raise ValueError(f"Unsupported USD joint type, drive or property at {path}")
+            parent, child = (endpoint(relations, key) for key in ("physics:body0", "physics:body1"))
+            if child is None or child == parent or child in parents:
+                raise ValueError(f"The USD joint needs a distinct child rigid body at {path}")
+            anchors = []
+            for index, body in enumerate((parent, child)):
+                rotation = authored.get(f"physics:localRot{index}", [0, 0, 0, 1])
+                if rotation not in ([0, 0, 0, 1], [0, 0, 0, -1]):
+                    raise ValueError(f"Nonidentity USD joint frame rotation is unsupported at {path}")
+                offset = vector(authored.get(f"physics:localPos{index}", [0, 0, 0]), -10000, 10000)
+                local = tuple(v * meters for v in axis_to_world(offset))
+                anchors.append(tuple(a + b for a, b in zip(positions.get(body, (0, 0, 0)), local)))
+            if math.dist(*anchors) > 1e-6:
+                raise ValueError(f"USD joint anchors must coincide at the initial pose at {path}")
+            anchor = tuple(a - b for a, b in zip(anchors[1], positions[child]))
+            joint = {"path": path, "type": kind, "parent": parent, "child": child, "anchorM": anchor}
+            if kind == "revolute":
+                axis = {"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}.get(authored.get("physics:axis", "X"))
+                lower, upper = (scalar(authored.get(key), -360, 360) for key in ("physics:lowerLimit", "physics:upperLimit"))
+                if axis is None or not lower <= 0 <= upper or upper <= lower:
+                    raise ValueError(f"Invalid bounded USD revolute joint at {path}")
+                joint.update(axis=axis_to_world(axis), lowerRad=math.radians(lower), upperRad=math.radians(upper))
+                if driven:
+                    if authored.get(drive_prefix + "type", "force") != "force":
+                        raise ValueError(f"Only USD force-mode angular drives are supported at {path}")
+                    stiffness = scalar(authored.get(drive_prefix + "stiffness", 0), 0, 1e9)
+                    damping = scalar(authored.get(drive_prefix + "damping", 0), 0, 1e9)
+                    target = scalar(authored.get(drive_prefix + "targetPosition", 0), lower, upper)
+                    speed = scalar(authored.get(drive_prefix + "targetVelocity", 0), -360, 360)
+                    maximum = scalar(authored.get(drive_prefix + "maxForce"), 0, 1e12)
+                    per_rad = torque_unit * 180 / math.pi
+                    joint["drive"] = {"stiffnessNmPerRad": scalar(stiffness * per_rad, 0, 1e8),
+                                      "dampingNmSecondsPerRad": scalar(damping * per_rad, 0, 1e8),
+                                      "maxTorqueNm": scalar(maximum * torque_unit, 0, 1e6),
+                                      "targetPositionRad": math.radians(target), "targetVelocityRadS": math.radians(speed)}
+            parents[child] = parent
+            result.append(joint)
+        roots = set(positions) - parents.keys()
+        if len(roots) + sum(value is None for value in parents.values()) != 1:
+            raise ValueError("A Gazebo articulation needs exactly one world or floating root")
+        for body in parents:
+            seen = set()
+            while body in parents:
+                if body in seen:
+                    raise ValueError("Cyclic USD articulation is unsupported")
+                seen.add(body)
+                body = parents[body]
+        return result
 
     def capture(self, work, record, state):
         geometry = record["geometry"]
@@ -345,7 +438,7 @@ class WorldSessions:
 
     def step(self, session_id, body, key):
         self.record(session_id)
-        checked(body, ("expectedStep", "steps", "actions"))
+        checked(body, ("expectedStep", "steps", "actions"), ("jointActions",))
         if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
             raise ValueError("Provide an Idempotency-Key for the world step")
         with self.lock_for(session_id):
@@ -374,6 +467,13 @@ class WorldSessions:
                 raise ValueError("An interval can contain at most eight camera frames")
             command = {"steps": count, "actions": body["actions"]}
             parse_scene({**record["request"]["collision"]["scene"], **command})
+            if record.get("joints") and body["actions"]:
+                raise ValueError("Control an articulated session through its joints")
+            if "jointActions" in body:
+                revolute = {item["path"] for item in record.get("joints", [])
+                            if item["type"] == "revolute" and "drive" not in item}
+                parse_joint_actions(body["jointActions"], revolute, count)
+                command["jointActions"] = body["jointActions"]
             if len(encoded(command)) >= 65536:
                 raise ValueError("Native world command exceeds its byte limit")
             worker = self.workers[session_id]

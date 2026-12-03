@@ -8,9 +8,18 @@ v0.7.0 加入持续世界会话。应用可在同一 Gazebo 场景里连续提�
 
 ## 从物理状态到下一步动作
 
-[![PanAI 合成仿真中的连续深度控制，前四轮继续推进，第五轮在距墙约 0.42 米处停车](docs/images/panai-depth-control.png)](docs/workflow-guide.md#由深度观测推进世界)
+[![PanAI 深度控制仿真回放，蓝色载体在橙色障碍前停止，随体相机测得约 0.42 米深度](docs/images/panai-world-hero.jpg)](docs/workflow-guide.md#由深度观测推进世界)
 
-在 v0.6.0 的合成房间工况中，Gazebo 推进机器人位姿，Open3D 为随体相机渲染 RGB 和米制深度。PanAI 用上一帧深度选择下一轮速度。作业自动执行 5 轮，在距墙约 **0.42 m** 处停车，并保留每轮深度、决策和续算来源。该工况验证的是仿真中的控制链路。 [发行与验证记录](docs/release-v0.6.0.md)
+Gazebo 推进载体位姿，Open3D 输出随体相机深度。PanAI 用上一帧观测选择下一轮速度，自动执行 5 轮后停车。停车时，相机测得的墙面深度约为 **0.42 m**。 [工况与复现步骤](docs/workflow-guide.md#由深度观测推进世界)
+
+## 仿真演示
+
+| 深度观测驱动刚体动作 | 刚体与软体接触 |
+|---|---|
+| [![刚体向墙移动，相机视距逐渐缩短，载体随后停止](docs/images/panai-world-demo.gif)](docs/workflow-guide.md#由深度观测推进世界) | [![球形刚体压头接触固定底面的弹性样块，表面网格随加载和卸载变形](docs/images/panai-soft-contact.gif)](docs/workflow-guide.md#三维软体压入) |
+| Gazebo 位姿回放。每轮深度、控制决策和续算来源都可回查。 [深度控制工况](docs/workflow-guide.md#由深度观测推进世界) | MuJoCo 节点位移与压头位置回放。可读取接触反力、力–位移曲线和内部位移场。 [压入算例](physical-ai/soft-indentation-example.json) |
+
+画面由 Blender 根据 PanAI 归档的合成工况渲染。深度控制画面中的底座、路径投影和视锥为示意叠加。
 
 ## 引擎能力
 
@@ -25,27 +34,7 @@ v0.7.0 加入持续世界会话。应用可在同一 Gazebo 场景里连续提�
 
 CARLA 和 Cosmos 3 已提供可选接入。CARLA 原生车辆运行、Cosmos 3 原生视频生成及实测工况仍待验证。 [能力与验证边界](docs/release-v0.6.0.md)
 
-## 工作流图例
-
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <a href="docs/engine-guide.md#用原生求解器推进世界"><img src="docs/images/panai-world-advance.png" alt="Drake 重放已归档的 40 ms，并应用速度动作推进至 90 ms"></a><br>
-      <strong>推进世界状态</strong><br>
-      Drake 重放已归档的刚体轨迹，核对一致后应用新动作。
-    </td>
-    <td width="33%" valign="top">
-      <a href="physical-ai/coupled-process-example.json"><img src="docs/images/panai-coupled-world.png" alt="FMI 与 PyBaMM 联算的水箱液位，110.54 秒发生欠压"></a><br>
-      <strong>多物理联合仿真</strong><br>
-      FMI 水箱与 PyBaMM 电池从联合检查点续算，定位欠压事件。
-    </td>
-    <td width="33%" valign="top">
-      <a href="docs/workflow-guide.md#热泵耗电与电池供电"><img src="docs/images/panai-energy-decision.png" alt="EnergyPlus 两个设计日下四种供热策略的耗电与缺口比较"></a><br>
-      <strong>用物理结果做决策</strong><br>
-      在两个 EnergyPlus 设计日中比较四种供热策略，并按约束选优。
-    </td>
-  </tr>
-</table>
+更多算例包括 [Drake 归档轨迹续算](docs/engine-guide.md#用原生求解器推进世界)、[FMI 与 PyBaMM 跨求解器联算](physical-ai/coupled-process-example.json)和 [EnergyPlus 供热策略比较](docs/workflow-guide.md#热泵耗电与电池供电)。
 
 ## 下载与安装
 

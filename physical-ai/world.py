@@ -83,6 +83,54 @@ def parse_scene(world):
     return dt, steps, gravity, ground, bodies, actions
 
 
+def parse_joint_layout(raw, bodies):
+    if not isinstance(raw, list) or len(raw) > 16:
+        raise ValueError("Use at most 16 native articulation joints")
+    paths = set()
+    for item in raw:
+        record(item, ("path", "type", "parent", "child", "anchorM"), ("axis", "lowerRad", "upperRad", "drive"))
+        path, kind, parent, child = (item[key] for key in ("path", "type", "parent", "child"))
+        if (not isinstance(path, str) or len(path) > 512 or not path.startswith("/") or path in paths
+                or kind not in ("fixed", "revolute") or (parent is not None and parent not in bodies)
+                or child not in bodies or child == parent):
+            raise ValueError("Invalid native articulation joint")
+        paths.add(path)
+        vector(item["anchorM"], -10000, 10000)
+        if kind == "fixed":
+            if {"axis", "lowerRad", "upperRad", "drive"} & item.keys():
+                raise ValueError("A fixed joint has no axis, limits or drive")
+            continue
+        axis = vector(item.get("axis"), -1, 1)
+        lower, upper = (scalar(item.get(key), -math.tau, math.tau) for key in ("lowerRad", "upperRad"))
+        if not math.isclose(math.hypot(*axis), 1.) or not lower <= 0 <= upper or upper <= lower:
+            raise ValueError("Invalid native revolute limits or axis")
+        if "drive" in item:
+            drive = record(item["drive"], ("stiffnessNmPerRad", "dampingNmSecondsPerRad", "maxTorqueNm",
+                                           "targetPositionRad", "targetVelocityRadS"))
+            scalar(drive["stiffnessNmPerRad"], 0, 1e8)
+            scalar(drive["dampingNmSecondsPerRad"], 0, 1e8)
+            scalar(drive["maxTorqueNm"], 0, 1e6)
+            scalar(drive["targetPositionRad"], lower, upper)
+            scalar(drive["targetVelocityRadS"], -math.tau, math.tau)
+    return raw
+
+
+def parse_joint_actions(raw, joints, steps):
+    if not isinstance(raw, list) or len(raw) > 1024:
+        raise ValueError("Expected at most 1024 joint velocity actions")
+    commands = {}
+    for action in raw:
+        record(action, ("step", "jointPath", "velocityRadS"))
+        step, path = action["step"], action["jointPath"]
+        if type(step) is not int or not 0 <= step < steps or not isinstance(path, str) or path not in joints:
+            raise ValueError("Joint action must identify a revolute joint and a step in this interval")
+        at_step = commands.setdefault(step, {})
+        if path in at_step:
+            raise ValueError("Only one velocity command per joint and step is allowed")
+        at_step[path] = scalar(action["velocityRadS"], -5, 5)
+    return commands
+
+
 def body_state(position, orientation, linear, angular):
     values = [list(map(float, segment)) for segment in (position, orientation, linear, angular)]
     if not all(math.isfinite(number) for segment in values for number in segment):
