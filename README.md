@@ -2,26 +2,17 @@
 
 **面向物理 AI 的世界引擎。** PanAI 将场景、刚体、传感器和多物理系统绑定到同一个世界版本。应用可以施加动作、推进仿真、读取观测，并从归档状态续算。每次作业保留资产、仿真时钟、输入、求解器版本和结果来源。
 
-[下载 v0.7.0](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.7.0) · [工程实拍](#真实工程实拍) · [钢结构别墅](#钢结构别墅与场地模型) · [六轴加工](#六轴联动加工) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
+[下载 v0.7.0](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.7.0) · [钢结构分析](#钢结构别墅构件分析) · [六轴加工](#六轴联动加工) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
 
 v0.7.0 加入持续世界会话。应用可在同一 Gazebo 场景里连续提交动作、采集同步观测，并从归档动作逐批校验恢复。 [版本说明](docs/release-v0.7.0.md)
 
-## 真实工程实拍
+## 钢结构别墅构件分析
 
-以下 GIF 从原始摄像素材截取，用于对照观察刀具与工件、旋翼与试验台、光学装配夹具的实际运动。出处和原片时段随图列出。PanAI 的运行结果在下方仿真画廊展示。
+[![从钢结构别墅的原始模型定位 L024，在实体网格上回放 Code_Aster 节点位移场](docs/images/panai-villa-beam-analysis.gif)](cae/advanced/ifc_i_beam.py)
 
-<p align="center">
-  <a href="https://svs.gsfc.nasa.gov/14610/"><img src="docs/images/live-nicer-milling.gif" width="47%" alt="NASA 工坊实拍：切削刀具在夹具内掏铣 NICER 铝制维修零件"></a>
-  <a href="https://science.nasa.gov/photojournal/testing-next-generation-mars-helicopter-rotors/"><img src="docs/images/live-mars-rotor-test.gif" width="47%" alt="真空试验舱双机位实拍：火星直升机双旋翼旋转"></a>
-  <br><strong>铝件掏铣</strong> · <strong>旋翼试验</strong>
-</p>
+PanAI 按 IFC GlobalId 读取别墅中钢梁 **L024** 的原生 **H300×200×8×12** 截面、**5.366 m** 挤出长度和项目坐标。Gmsh 生成四面体实体网格，Code_Aster 求出三维节点位移，动图用 IFC 放置矩阵把网格和位移场映射到原始模型中的构件位置。
 
-- **NICER 铝件掏铣**。镜头拍到刀具和铝坯在机床夹具内的相对运动。截取慢动作工坊原片 01:04–01:10，摄制 NASA／Sophia Roberts、Scott Wiessinger。 [NASA SVS 原片](https://svs.gsfc.nasa.gov/14610/)
-- **火星直升机双旋翼试验**。在 25 英尺空间模拟舱内拍摄，右上角为同次测试的第二台相机。截取原片 00:50–00:56，来源 NASA／JPL-Caltech。 [NASA PIA26079 原片](https://science.nasa.gov/photojournal/testing-next-generation-mars-helicopter-rotors/)
-
-[![JWST 主镜装配夹具，NASA Goddard 洁净室台架实拍](docs/images/live-webb-mirror-fixture.gif)](https://svs.gsfc.nasa.gov/11213/)
-
-**JWST 主镜装配夹具**。洁净室实拍用于主镜镜段装配的定位夹具。截取台架 B-roll 原片 00:39.4–00:44.3，来源 NASA Goddard Space Flight Center。 [NASA SVS 原片](https://svs.gsfc.nasa.gov/11213/)
+算例采用单端固定、另一端向下施加 **2 kN** 的静力试载。35 mm 目标网格尺寸生成 **8,055 个节点**，最大位移 **4.324 mm**，较同工况梁理论值 **4.318 mm** 高 **0.15%**。60 mm 网格的结果为 **4.252 mm**。动图将静态位移逐步放大至 **25 倍**以便观察。算例保留原始 IFC 的 SHA-256、构件身份、网格、边界条件和 MED 求解结果。 [运行入口](cae/advanced/ifc_i_beam.py)
 
 ## 钢结构别墅与场地模型
 
@@ -152,6 +143,11 @@ CARLA 原生车辆运行、Cosmos 3 原生视频生成和实测工况仍待验�
 | 水环境、农业与食品 | 雨洪和道路通行、管网供水与泵阀控制、地层和地下水、作物灌溉、果园水分及食品冷链。[城市雨洪](docs/workflow-guide.md#城市雨洪与道路通行) · [供水闭环](docs/workflow-guide.md#泵阀蓄水与电耗闭环) · [灌溉优化](docs/workflow-guide.md#作物灌溉约束搜索) · [食品冷链](docs/workflow-guide.md#食品冷链热工) |
 
 [领域工作流手册](docs/workflow-guide.md) · [后端注册表](physical-ai/backends.json) · [验收记录](docs/verification-guide.md)
+
+### 待接入的器件验证基准
+
+- **航空发动机转子**。北京理工大学期刊的转子示意用于界定部件和装配关系。NASA Rotor 67 提供独立气动基准，含叶片与环道几何，以及转子前、中、后九个展向位置的相对马赫数和流角测量。 [北理工转子结构](https://journal.bit.edu.cn/zr/supplement/462c13ee-7456-4fc3-9e61-c082eb6a6a3a) · [NASA Rotor 67](https://ntrs.nasa.gov/citations/19900001929)
+- **内窥镜照明与成像**。SCHOTT 的器件资料给出导光、传像和中继光学的不同路径。公开的 SCHOTT 153385 光纤束弯曲实验可用于设计形变下的成像验证工况。 [SCHOTT 内窥镜](https://www.schott.com/zh-cn/expertise/applications/endoscopy) · [Badt 与 Katz 的实验](https://doi.org/10.1038/s41467-022-33462-y)
 
 ## 下载与安装
 
