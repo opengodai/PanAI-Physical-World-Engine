@@ -12,14 +12,33 @@ v0.7.0 加入持续世界会话。应用可在同一 Gazebo 场景里连续提�
 
 Gazebo 推进载体位姿，Open3D 输出随体相机深度。PanAI 用上一帧观测选择下一轮速度，自动执行 5 轮后停车。停车时，相机测得的墙面深度约为 **0.42 m**。 [工况与复现步骤](docs/workflow-guide.md#由深度观测推进世界)
 
-## 仿真演示
+## 仿真与验收画廊
 
-| 深度观测驱动刚体动作 | 刚体与软体接触 |
-|---|---|
-| [![刚体向墙移动，相机视距逐渐缩短，载体随后停止](docs/images/panai-world-demo.gif)](docs/workflow-guide.md#由深度观测推进世界) | [![球形刚体压头接触固定底面的弹性样块，表面网格随加载和卸载变形](docs/images/panai-soft-contact.gif)](docs/workflow-guide.md#三维软体压入) |
-| Gazebo 位姿回放。每轮深度、控制决策和续算来源都可回查。 [深度控制工况](docs/workflow-guide.md#由深度观测推进世界) | MuJoCo 节点位移与压头位置回放。可读取接触反力、力–位移曲线和内部位移场。 [压入算例](physical-ai/soft-indentation-example.json) |
+### 世界推进与物理交互
 
-画面由 Blender 根据 PanAI 归档的合成工况渲染。深度控制画面中的底座、路径投影和视锥为示意叠加。
+| 深度反馈控制 | OpenUSD 关节限位 | Newton CUDA 批量仿真 |
+|---|---|---|
+| [![随体相机的视距逐渐缩短，刚体接近障碍后停车](docs/images/panai-world-demo.gif)](docs/workflow-guide.md#由深度观测推进世界) | [![转动关节到达 20 度限位后反向转动](docs/images/panai-joint-limit.gif)](docs/workflow-guide.md#导入-openusd-物理场景) | [![八个隔离环境中只有编号 00 的刚体按动作平移](docs/images/panai-newton-batch.gif)](docs/workflow-guide.md#newton-批量世界轨迹) |
+| Gazebo 动作和相机观测按仿真时间对应。 | 当前 `main` 的 Gazebo 回执记录限位和反向动作。 | 展示一个回合。逐环境动作只改变 00 号环境中的刚体。 |
+
+| MuJoCo 刚柔接触 | OpenFOAM／MFEM 流固耦合 | COLMAP 实景重建 |
+|---|---|---|
+| [![球形压头加载后，弹性样块表面网格产生变形](docs/images/panai-soft-contact.gif)](docs/workflow-guide.md#三维软体压入) | [![蓝色流体网格与橙色固体在界面处耦合](docs/images/panai-fsi-interface.jpg)](cae/advanced/README.md#双向流固耦合) | [![从城堡照片重建的彩色稠密点云](docs/images/panai-colmap-scene.jpg)](docs/verification-guide.md#colmap-稠密重建) |
+| 根据压头位置和四面体节点位移回放加载、保持与卸载。 | preCICE 交换界面力与位移。图中界面位移放大 1500 倍。 | Sceaux 城堡照片重建结果的三维视图，裁去距中心最远的 0.5% 点。 |
+
+以上画面使用 Blender 根据归档数据渲染。关节和批量仿真在归档采样间插值。底座、路径与视锥为示意叠加。
+
+### 工程与跨领域工作流
+
+| IFC 与 WebXR | CAD 到 CAM | 双卡 CUDA 铸造 |
+|---|---|---|
+| [![浏览器查看从 IFC 导出的底板模型](docs/images/ifc-xr-preview.png)](docs/verification-guide.md#ifc-模型与-xr-查看器) | [![STEP 工件轮廓与刀具接触路径](docs/images/cad-cam-contact-paths.png)](docs/verification-guide.md#跨模块工作流) | [![两个炉次的充型率和同机 CPU 与双卡 CUDA 的耗时](docs/images/s2-two-lots.png)](docs/verification-guide.md#s2-双卡铸造) |
+| 原生 IFC 转 GLB 后，在 Chromium 中打开模型。 | 识别带孔工件，生成 16 段共 200 个刀具接触点。 | 两个炉次均完成充型和凝固，图中列出同机测量结果。 |
+
+| 非线性结构 | KiCad 与精确 CAD | 建筑能源决策 |
+|---|---|---|
+| [![有限变形拉伸的截面、节点位移和应变能](docs/images/v030-nonlinear-benchmark.png)](docs/verification-guide.md#v030-求解器与工作台) | [![KiCad 板体 STEP 重读后的轮廓和实体检查](docs/images/kicad-step-readback.png)](docs/verification-guide.md#kicad-板体与-c-sdk-原生-ifc) | [![EnergyPlus 工况中四种供热策略的用电与供能缺口](docs/images/panai-energy-decision.png)](docs/workflow-guide.md#热泵耗电与电池供电) |
+| Neo-Hookean 试件的位移场与载荷步结果。 | PCB 导出 STEP 后重开，确认实体数和体积。 | 比较两个设计日下的供热和电池策略。 |
 
 ## 引擎能力
 
