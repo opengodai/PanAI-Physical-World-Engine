@@ -23,18 +23,29 @@ Gazebo 推进载体位姿，Open3D 输出随体相机深度。PanAI 用上一帧
 
 ## 引擎能力
 
-| 能力 | 已交付的工作流 |
+| 能力 | 可以做什么 | 算例与接口 |
+|---|---|---|
+| 世界状态与恢复 | 版本化管理资产、坐标系与工况，查询指定时刻的状态和场量。在同一 Gazebo 会话中追加动作，进程中断后按归档动作逐批验证重放。 | [持续世界会话](docs/workflow-guide.md#持续世界会话) · [原生求解器续算](docs/engine-guide.md#用原生求解器推进世界) |
+| 刚体、关节与机器人 | 使用 Gazebo、Newton、Genesis、Drake 或 Chrono 推进刚体场景。当前 `main` 支持在 Gazebo 中执行 OpenUSD 固定关节、限位转动关节和有限扭矩角驱动，并回读转角和角速度。 | [OpenUSD 物理场景](docs/workflow-guide.md#导入-openusd-物理场景) |
+| 并行仿真与训练数据 | Newton 在 CPU 或 CUDA 上并行推进隔离环境，按种子重置、施加逐环境动作、导出轨迹。Isaac Lab 和 MuJoCo Playground 提供参考训练入口。 | [Newton 批量轨迹](docs/workflow-guide.md#newton-批量世界轨迹) · [物理 AI 后端](docs/workflow-guide.md#物理-ai-后端) |
+| 传感器、重建与控制 | 按仿真时钟采集随体 RGB、深度和 IMU，用深度反馈控制下一轮动作。MARSIM、FAST-LIVO2、ImMesh 和 BALM 提供扫描、定位、重建与精修，重建网格可参与 Gazebo 碰撞。 | [Gaussian 观测](docs/workflow-guide.md#gaussian-世界观测) · [网格碰撞](docs/workflow-guide.md#gazebo-重建网格碰撞) · [多帧精修](docs/workflow-guide.md#balm-多帧精修) |
+| 软体与多物理耦合 | MuJoCo 处理刚柔压入、布片与缝合，SOFA 提供四面体弹性场。OpenFOAM／MFEM 通过 preCICE 交换界面力与位移并支持迭代回滚。FMI 可跨求解器联算。 | [刚柔接触](docs/workflow-guide.md#三维软体压入) · [流固耦合](cae/advanced/README.md#双向流固耦合) · [耦合接口约定](docs/workflow-guide.md#耦合接口约定) |
+| 预测、决策与生成 | 回放观测、校准参数并比较分支与约束方案。PhysicsNeMo 地下水代理可用 MODFLOW 结果核验并在配置允许时回退。Cosmos 3 可选接口接收原生世界末态生成的条件帧。 | [地下水代理](docs/workflow-guide.md#physicsnemo-地下水代理) · [世界状态到 Cosmos 3](docs/workflow-guide.md#物理-ai-后端) |
+| 工作台与 SDK | 用 DAG 编排场景和求解器，异步提交、取消或重试作业，查看时间轴和结果对比。支持 CLI、REST、C++ SDK 和浏览器 SDK。 | [工作台与接口](docs/engine-guide.md#设计工程和现场数据) · [接入应用](#接入应用) |
+
+CARLA 原生车辆运行、Cosmos 3 原生视频生成和实测工况仍待验证。持续会话的原生快照与 PanAI 世界到策略训练器的通用接入仍在开发。 [v0.7.0 发行与验收记录](docs/release-v0.7.0.md)
+
+## 跨领域算例
+
+| 领域 | 代表工况 |
 |---|---|
-| 世界状态与动作 | 创建版本化场景，提交速度动作，查询资产状态，并按已归档轨迹续算。刚体后端包括 Newton、Genesis、Drake、Chrono 和 Gazebo。 |
-| 感知与重建 | MARSIM → FAST-LIVO2 → ImMesh 串联扫描、定位建图与网格重建，BALM 可精修多帧轨迹。重建网格能进入 Gazebo 参与碰撞。 |
-| 虚拟传感器与控制 | Gazebo 原生 IMU、Open3D Gaussian 的 RGB 与深度输出，以及按仿真时钟运行的随体相机和连续深度控制。 |
-| 多物理联合仿真 | OpenFOAM 与 MFEM 经 preCICE 交换力和位移。SOFA、MOOSE、FMI、EnergyPlus 和 MODFLOW 提供不同领域的求解与结果回读。 |
-| 设计与工程数据 | 处理 STEP、BREP、IFC、OpenUSD、点云和体素数据，支持 IFC 直梁自动生成分析模型和网格，并交给 Code_Aster 求解。 |
-| 预测与选优 | 归档观测、校准参数、比较分支与方案。PhysicsNeMo 地下水预测可用 MODFLOW 工况核对。 |
+| 设计、空间数据与工程 | STEP／BREP 精确几何、原生 IFC、OpenUSD 装配、点云配准、照片重建和 WebXR 预览。[设计与空间数据](docs/engine-guide.md#设计工程和现场数据) · [IFC 直梁自动分析与网格](docs/workflow-guide.md#ifc-直梁自动分析与网格) |
+| 结构、热工与制造 | 非线性结构、接触、疲劳、相场断裂、热弹耦合、铸造充型与凝固、三轴刀路与去料回放。[高级 CAE](cae/advanced/README.md) · [铸造与加工](docs/engine-guide.md#设计工程和现场数据) |
+| 能源、电力与电子 | EnergyPlus 建筑热负荷、热泵与电池、配电与储能、光伏和风电联算，KiCad／ngspice 电路瞬态与板级温升。[供热与电池](docs/workflow-guide.md#热泵耗电与电池供电) · [配电调度](docs/workflow-guide.md#配电网络与储能调度) · [电路瞬态](docs/workflow-guide.md#kicad-与-ngspice-电路瞬态) |
+| 道路、铁路、航运与航空航天 | 车辆能耗和充电负载、电气化铁路及站务、港口潮窗与泊位岸电、固定翼动力学和卫星可见窗口。[车辆电耗](docs/workflow-guide.md#道路驾驶循环与车辆电耗) · [铁路与站务](docs/workflow-guide.md#电气化铁路运行与站务) · [港口潮窗](docs/workflow-guide.md#港口潮窗与吃水) · [卫星轨道](docs/workflow-guide.md#民用卫星轨道与地面可见窗口) |
+| 水环境、农业与食品 | 雨洪和道路通行、管网供水与泵阀控制、地层和地下水、作物灌溉、果园水分及食品冷链。[城市雨洪](docs/workflow-guide.md#城市雨洪与道路通行) · [供水闭环](docs/workflow-guide.md#泵阀蓄水与电耗闭环) · [灌溉优化](docs/workflow-guide.md#作物灌溉约束搜索) · [食品冷链](docs/workflow-guide.md#食品冷链热工) |
 
-CARLA 和 Cosmos 3 已提供可选接入。CARLA 原生车辆运行、Cosmos 3 原生视频生成及实测工况仍待验证。 [能力与验证边界](docs/release-v0.6.0.md)
-
-更多算例包括 [Drake 归档轨迹续算](docs/engine-guide.md#用原生求解器推进世界)、[FMI 与 PyBaMM 跨求解器联算](physical-ai/coupled-process-example.json)和 [EnergyPlus 供热策略比较](docs/workflow-guide.md#热泵耗电与电池供电)。
+[领域工作流手册](docs/workflow-guide.md) · [后端注册表](physical-ai/backends.json) · [验收记录](docs/verification-guide.md)
 
 ## 下载与安装
 
