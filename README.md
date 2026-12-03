@@ -14,7 +14,7 @@
 
 算例采用单端固定、另一端向下施加 **2 kN** 的静力试载。35 mm 目标网格尺寸生成 **8,055 个节点**，最大位移 **4.324 mm**，较同工况梁理论值 **4.318 mm** 高 **0.15%**。60 mm 网格的结果为 **4.252 mm**。动图将静态位移逐步放大至 **25 倍**以便观察。算例保留原始 IFC 的 SHA-256、构件身份、网格、边界条件和 MED 求解结果。 [运行入口](cae/advanced/ifc_i_beam.py)
 
-[Sceaux 城堡实拍重建](#现场重建) · [汽车行驶与充电](#专业场景)
+[北京天坛实景重建](#北京天坛祈年殿实景重建) · [汽车行驶与充电](#专业场景)
 
 ## 六轴联动加工
 
@@ -38,11 +38,11 @@ python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
 
 PanAI 用带蒙皮的翼尖加载试验估计等效弯曲刚度，再按给定风速和迎角计算展向升力与非线性静平衡。动画切换各风速下的静平衡构形。风洞位移点单独用于对照，**12 个有风测点的翼尖位移 RMSE 为 26.1 mm**。在 **7°、55 m/s** 下，预测 **199.4 mm**，实测 **255.1 mm**。该结果采用准静态降阶模型，适用范围为静态弯曲估计。 [PanAI 算例入口](cae/advanced/pazy_wing_demo.py) · [Technion 测量数据及 ODbL 授权](https://github.com/ngoiz/pazy-aepw3-results/tree/v1.0)
 
-### 现场重建
+### 北京天坛祈年殿实景重建
 
-**现场重建。** 画面使用重建验收生成的 Sceaux 城堡点云，来自 11 张实拍照片。PanAI 还可将登记的三角网格加载为碰撞几何，供场景推进使用。 [点云验收](docs/verification-guide.md#colmap-稠密重建) · [碰撞网格工作流](docs/workflow-guide.md#gazebo-重建网格碰撞)
+[![北京天坛祈年殿。左侧为参与重建的实拍照片，右侧为 PanAI 工作流输出的彩色点云和小范围绕视。](docs/images/panai-temple-of-heaven.gif)](docs/temple-of-heaven-reconstruction.md)
 
-<a href="docs/verification-guide.md#colmap-稠密重建"><img src="docs/images/panai-colmap-orbit.gif" width="62%" alt="Sceaux 城堡由实拍照片生成的彩色点云"></a>
+PanAI 从维基共享资源的 **19 张实拍照片**中注册了 **16 个视角**，再从通过几何一致性检查的深度图融合出 **369,816 个彩色点**。动图并排展示原照和点云，右侧绕视聚焦三重屋檐与彩画等照片覆盖区域。 [照片来源、授权与复现命令](docs/temple-of-heaven-reconstruction.md)
 
 ## 专业场景
 
