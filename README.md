@@ -16,9 +16,9 @@ v0.7.0 加入持续世界会话。应用可在同一 Gazebo 场景里连续提�
 
 ## 六轴联动加工
 
-[![六轴虚拟机床同步平移和旋转，刀具从铝坯切出曲面型腔](docs/images/panai-six-axis-machining.gif)](cam/six-axis-demo.py)
+[![六轴机床的 X 横滑台、Y 龙门、Z 滑枕、A/B 摆头和 C 转台联动，随后切入曲面型腔的加工近景](docs/images/panai-six-axis-machine-motion.gif)](cam/six-axis-demo.py)
 
-虚拟机床用 **X/Y/Z** 定位刀尖，**A/B** 调整刀头倾角，**C** 旋转工作台。算例从 60 × 44 × 16 mm 坯料切出曲面型腔。共检查 2,039 个姿态，0.50 mm 体素估算去料 **9,742.6 mm³**，改用 0.25 mm 体素后结果相差 **0.36%**。动图逐帧读取试算中的六轴位姿和剩余坯料。
+整机镜头标出 **X 横滑台、Y 龙门、Z 滑枕、A/B 两级摆头和 C 转台**。加工近景同步显示刀尖坐标、转角和剩余坯料。算例在 60 × 44 × 16 mm 坯料上切出曲面型腔，共检查 2,039 个姿态。0.50 mm 体素估算去料 **9,742.6 mm³**，改用 0.25 mm 体素后结果相差 **0.36%**。
 
 可用 Python 和 NumPy 运行 [六轴体素加工算例](cam/six-axis-demo.py)，输出六轴位姿、逐帧毛坯和累计去料量。算例采用自定义虚拟机床坐标，实机控制器验证与加工验收须另行完成。
 
@@ -28,17 +28,25 @@ v0.7.0 加入持续世界会话。应用可在同一 Gazebo 场景里连续提�
 
 深度控制基准每轮推进 36 步，步长 5 ms。第 7 轮 Open3D 相机测得 **0.30 m**，Gazebo 载体收到停车动作，末态速度为零。 [工况与接口](docs/workflow-guide.md#由深度观测推进世界)
 
-<details>
-<summary>展开世界推进案例与运行结果</summary>
+<p align="center">
+  <a href="docs/workflow-guide.md#由深度观测推进世界"><img src="docs/images/panai-depth-feedback-v2.gif" width="47%" alt="深度反馈控制。画中画用伪彩色显示 Open3D 原生深度帧，读数按控制采样更新。"></a>
+  <a href="docs/workflow-guide.md#导入-openusd-物理场景"><img src="docs/images/panai-joint-90.gif" width="47%" alt="OpenUSD 关节限位。当前 main 的算例到达 90° 限位，第 120 步恢复后反向推进。"></a>
+  <br><a href="docs/workflow-guide.md#由深度观测推进世界"><strong>深度反馈控制</strong></a> · <a href="docs/workflow-guide.md#导入-openusd-物理场景"><strong>OpenUSD 关节限位</strong></a>
+</p>
 
-- **深度反馈控制**。画中画用伪彩色显示 Open3D 原生深度帧，读数按控制采样更新。 [动图](docs/images/panai-depth-feedback-v2.gif) · [工况](docs/workflow-guide.md#由深度观测推进世界)
-- **OpenUSD 关节限位**。当前 `main` 的算例到达 90° 限位，第 120 步恢复后反向推进。 [动图](docs/images/panai-joint-90.gif) · [工况](docs/workflow-guide.md#导入-openusd-物理场景)
-- **Newton CUDA 批量仿真**。8 个环境并行推进。00 号静止，其余环境按各自动作碰撞并推动目标刚体。 [动图](docs/images/panai-newton-collision.gif) · [工况](docs/workflow-guide.md#newton-批量世界轨迹)
-- **MuJoCo 刚柔接触**。根据压头位置和四面体节点位移回放加载、保持与卸载。 [动图](docs/images/panai-soft-contact.gif) · [工况](docs/workflow-guide.md#三维软体压入)
-- **OpenFOAM／MFEM 流固耦合**。preCICE 交换界面力与位移。图中界面位移放大 1500 倍。 [图版](docs/images/panai-fsi-interface.jpg) · [工况](cae/advanced/README.md#双向流固耦合)
-- **COLMAP 实景重建**。由 11 张实拍照片重建 Sceaux 城堡，动图展示彩色点云。 [查看 Pierre Moulon 的输入照片](https://github.com/openMVG/ImageDataset_SceauxCastle/tree/master/images) [动图](docs/images/panai-colmap-orbit.gif) · [工况](docs/verification-guide.md#colmap-稠密重建)
+<p align="center">
+  <a href="docs/workflow-guide.md#newton-批量世界轨迹"><img src="docs/images/panai-newton-collision.gif" width="47%" alt="Newton CUDA 批量仿真。8 个环境并行推进。00 号静止，其余环境按各自动作碰撞并推动目标刚体。"></a>
+  <a href="docs/workflow-guide.md#三维软体压入"><img src="docs/images/panai-soft-contact.gif" width="47%" alt="MuJoCo 刚柔接触。根据压头位置和四面体节点位移回放加载、保持与卸载。"></a>
+  <br><a href="docs/workflow-guide.md#newton-批量世界轨迹"><strong>Newton CUDA 批量仿真</strong></a> · <a href="docs/workflow-guide.md#三维软体压入"><strong>MuJoCo 刚柔接触</strong></a>
+</p>
 
-</details>
+<p align="center">
+  <a href="cae/advanced/README.md#双向流固耦合"><img src="docs/images/panai-fsi-interface.jpg" width="47%" alt="OpenFOAM／MFEM 流固耦合。preCICE 交换界面力与位移。图中界面位移放大 1500 倍。"></a>
+  <a href="docs/verification-guide.md#colmap-稠密重建"><img src="docs/images/panai-colmap-orbit.gif" width="47%" alt="COLMAP 实景重建。由 11 张实拍照片重建 Sceaux 城堡，动图展示彩色点云。"></a>
+  <br><a href="cae/advanced/README.md#双向流固耦合"><strong>OpenFOAM／MFEM 流固耦合</strong></a> · <a href="docs/verification-guide.md#colmap-稠密重建"><strong>COLMAP 实景重建</strong></a>
+</p>
+
+[COLMAP 输入照片 · Pierre Moulon](https://github.com/openMVG/ImageDataset_SceauxCastle/tree/master/images)
 
 以上画面使用 Blender 根据归档数据渲染。关节和批量仿真在归档采样间插值。底座、路径与视锥为示意叠加。
 
@@ -52,36 +60,53 @@ PanAI 读取原生 `IfcBeam` 的轴线、父级放置和长度单位，以构件
 
 ### 工程与跨领域工作流
 
-<details>
-<summary>展开工程案例与验收素材</summary>
+<p align="center">
+  <a href="docs/workflow-guide.md#ifc-直梁自动分析与网格"><img src="docs/images/panai-ifc-analysis.gif" width="47%" alt="IFC 与结构求解。从原生构件轴线生成 18 个梁单元，并回读 Code_Aster 位移场。"></a>
+  <a href="docs/verification-guide.md#跨模块工作流"><img src="docs/images/panai-cam-gallery.gif" width="47%" alt="CAD 到 CAM。橙色标记按顺序回放 120 个刀具接触点。"></a>
+  <br><a href="docs/workflow-guide.md#ifc-直梁自动分析与网格"><strong>IFC 与结构求解</strong></a> · <a href="docs/verification-guide.md#跨模块工作流"><strong>CAD 到 CAM</strong></a>
+</p>
 
-- **IFC 与结构求解**。从原生构件轴线生成 18 个梁单元，并回读 Code_Aster 位移场。 [动图](docs/images/panai-ifc-analysis.gif) · [工况](docs/workflow-guide.md#ifc-直梁自动分析与网格)
-- **CAD 到 CAM**。橙色标记按顺序回放 120 个刀具接触点。 [动图](docs/images/panai-cam-gallery.gif) · [工况](docs/verification-guide.md#跨模块工作流)
-- **铸造充型**。两个炉次在 1.3 秒时的单元分布。青色标出金属体积分数低于 90% 的单元。 [图版](docs/images/panai-casting-gallery.jpg) · [工况](docs/verification-guide.md#s2-双卡铸造)
-- **非线性结构**。按归档载荷步插值回放，Neo-Hookean 试件自由端位移达到 25 mm。 [动图](docs/images/panai-structural-gallery.gif) · [工况](docs/verification-guide.md#v030-求解器与工作台)
-- **KiCad 与精确 CAD**。在回读的 STEP 板体上叠加源文件中的焊盘和走线。 [图版](docs/images/panai-pcb-gallery.jpg) · [工况](docs/verification-guide.md#kicad-板体与-c-sdk-原生-ifc)
-- **IFC 建筑热区与能源**。按本地时刻播放同一 IFC 热区在冬、夏设计日的逐时用电。 [动图](docs/images/panai-ifc-energy-day.gif) · [工况](docs/workflow-guide.md#热泵耗电与电池供电)
+<p align="center">
+  <a href="docs/verification-guide.md#s2-双卡铸造"><img src="docs/images/panai-casting-gallery.jpg" width="47%" alt="铸造充型。两个炉次在 1.3 秒时的单元分布。青色标出金属体积分数低于 90% 的单元。"></a>
+  <a href="docs/verification-guide.md#v030-求解器与工作台"><img src="docs/images/panai-structural-gallery.gif" width="47%" alt="非线性结构。按归档载荷步插值回放，Neo-Hookean 试件自由端位移达到 25 mm。"></a>
+  <br><a href="docs/verification-guide.md#s2-双卡铸造"><strong>铸造充型</strong></a> · <a href="docs/verification-guide.md#v030-求解器与工作台"><strong>非线性结构</strong></a>
+</p>
 
-</details>
+<p align="center">
+  <a href="docs/verification-guide.md#kicad-板体与-c-sdk-原生-ifc"><img src="docs/images/panai-pcb-gallery.jpg" width="47%" alt="KiCad 与精确 CAD。在回读的 STEP 板体上叠加源文件中的焊盘和走线。"></a>
+  <a href="docs/workflow-guide.md#热泵耗电与电池供电"><img src="docs/images/panai-ifc-energy-day.gif" width="47%" alt="IFC 建筑热区与能源。按本地时刻播放同一 IFC 热区在冬、夏设计日的逐时用电。"></a>
+  <br><a href="docs/verification-guide.md#kicad-板体与-c-sdk-原生-ifc"><strong>KiCad 与精确 CAD</strong></a> · <a href="docs/workflow-guide.md#热泵耗电与电池供电"><strong>IFC 建筑热区与能源</strong></a>
+</p>
 
 ## 专业场景
 
 动图使用 Blender 回放求解输出。车辆外观采用 CC0 实尺度轿车模型，车速、排队和功率取自已归档的仿真。RTL 案例取自本地 Verilator 实跑。 [轿车模型与 CC0 说明](https://www.innerscene.com/tools/library/3d-parts/electric-performance-sedan-four-doors-generic-grey-v2-bb3adb5c)
 
-<details>
-<summary>展开九个专业方向与工作流</summary>
+机床方向参见上方的[六轴联动加工](#六轴联动加工)。
 
-- **汽车 · 行驶到充电**。按驾驶循环回放车速与电耗，接着展示到站队列、占用及受馈线限制后的充电功率。 [动图](docs/images/pro-ev.gif) · [工况](docs/workflow-guide.md#到站充电与配电负载)
-- **电子 · 电路与温升**。ngspice 功率输入热网络，回放 R1 和 R2 的温度随时间变化。 [动图](docs/images/pro-pcb.gif) · [工况](docs/workflow-guide.md#器件与电路板温升)
-- **芯片 · RTL 功能验证**。PanAI 调用 Verilator 检查 18 组加法向量，显示输入位、输出位和进位。 [动图](docs/images/pro-hdl.gif) · [工况](docs/engine-guide.md#设计工程和现场数据)
-- **化工 · 过程换热**。沿归档剖面扫描热、冷两侧温度和局部温差。 [动图](docs/images/pro-process.gif) · [工况](docs/workflow-guide.md#工业换热与余热回收)
-- **机床 · 六轴联动加工**。X/Y/Z 位移、A/B 倾角与 C 转台同步，逐帧回读曲面型腔去料。 [动图](docs/images/panai-six-axis-machining.gif) · [算例](cam/six-axis-demo.py)
-- **机械 · 泵阀与水力负载**。随水位回放泵的启停、流量与功率变化。 [动图](docs/images/pro-mechanical.gif) · [工况](docs/workflow-guide.md#泵阀蓄水与电耗闭环)
-- **医疗工程 · 肌骨动力学**。在 MyoHub 肱骨、桡骨与尺骨网格上回放关节运动，显示肌肉力矩。 [动图](docs/images/pro-biomechanics.gif) · [工况](docs/workflow-guide.md#肌骨工程仿真)
-- **生物与农业 · 作物生长**。回放冠层覆盖、模拟干产量和累计灌溉，田块符号面积对应覆盖率。 [动图](docs/images/pro-crop.gif) · [工况](docs/workflow-guide.md#气象驱动的作物用水)
-- **航天 · 轨道与地面站**。在 NASA 地球影像上回放 SGP4 地固轨迹、高度和地面站可见窗口。 [动图](docs/images/pro-orbit.gif) · [工况](docs/workflow-guide.md#民用卫星轨道与地面可见窗口)
+<p align="center">
+  <a href="docs/workflow-guide.md#到站充电与配电负载"><img src="docs/images/pro-ev.gif" width="47%" alt="汽车 · 行驶到充电。按驾驶循环回放车速与电耗，接着展示到站队列、占用及受馈线限制后的充电功率。"></a>
+  <a href="docs/workflow-guide.md#器件与电路板温升"><img src="docs/images/pro-pcb.gif" width="47%" alt="电子 · 电路与温升。ngspice 功率输入热网络，回放 R1 和 R2 的温度随时间变化。"></a>
+  <br><a href="docs/workflow-guide.md#到站充电与配电负载"><strong>汽车 · 行驶到充电</strong></a> · <a href="docs/workflow-guide.md#器件与电路板温升"><strong>电子 · 电路与温升</strong></a>
+</p>
 
-</details>
+<p align="center">
+  <a href="docs/engine-guide.md#设计工程和现场数据"><img src="docs/images/pro-hdl.gif" width="47%" alt="芯片 · RTL 功能验证。PanAI 调用 Verilator 检查 18 组加法向量，显示输入位、输出位和进位。"></a>
+  <a href="docs/workflow-guide.md#工业换热与余热回收"><img src="docs/images/pro-process.gif" width="47%" alt="化工 · 过程换热。沿归档剖面扫描热、冷两侧温度和局部温差。"></a>
+  <br><a href="docs/engine-guide.md#设计工程和现场数据"><strong>芯片 · RTL 功能验证</strong></a> · <a href="docs/workflow-guide.md#工业换热与余热回收"><strong>化工 · 过程换热</strong></a>
+</p>
+
+<p align="center">
+  <a href="docs/workflow-guide.md#泵阀蓄水与电耗闭环"><img src="docs/images/pro-mechanical.gif" width="47%" alt="机械 · 泵阀与水力负载。随水位回放泵的启停、流量与功率变化。"></a>
+  <a href="docs/workflow-guide.md#肌骨工程仿真"><img src="docs/images/pro-biomechanics.gif" width="47%" alt="医疗工程 · 肌骨动力学。在 MyoHub 肱骨、桡骨与尺骨网格上回放关节运动，显示肌肉力矩。"></a>
+  <br><a href="docs/workflow-guide.md#泵阀蓄水与电耗闭环"><strong>机械 · 泵阀与水力负载</strong></a> · <a href="docs/workflow-guide.md#肌骨工程仿真"><strong>医疗工程 · 肌骨动力学</strong></a>
+</p>
+
+<p align="center">
+  <a href="docs/workflow-guide.md#气象驱动的作物用水"><img src="docs/images/pro-crop.gif" width="47%" alt="生物与农业 · 作物生长。回放冠层覆盖、模拟干产量和累计灌溉，田块符号面积对应覆盖率。"></a>
+  <a href="docs/workflow-guide.md#民用卫星轨道与地面可见窗口"><img src="docs/images/pro-orbit.gif" width="47%" alt="航天 · 轨道与地面站。在 NASA 地球影像上回放 SGP4 地固轨迹、高度和地面站可见窗口。"></a>
+  <br><a href="docs/workflow-guide.md#气象驱动的作物用水"><strong>生物与农业 · 作物生长</strong></a> · <a href="docs/workflow-guide.md#民用卫星轨道与地面可见窗口"><strong>航天 · 轨道与地面站</strong></a>
+</p>
 
 芯片案例覆盖 RTL 功能验证。化工案例覆盖过程换热。医药与生物方向目前分别展示肌骨工程和作物生长。 [MyoHub 模型与授权](https://github.com/MyoHub/myo_sim/tree/5cd36ee4d823bced6cbd7c02424458ed0fefb2b2) · [NASA Blue Marble 地球影像](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/)
 
