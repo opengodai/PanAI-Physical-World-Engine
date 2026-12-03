@@ -32,9 +32,9 @@ python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
 
 ### PanAI 原创飞行器概念
 
-[![PanAI 原创飞行器外观概念，镜头环绕完整机身，展示机头、双翼、座舱和后机身](docs/images/panai-aircraft-concept.gif)](docs/images/panai-aircraft-concept.gif)
+[![PanAI 原创飞行器外观概念，机背带有「PanAI原创第六代战斗机」标识](docs/images/panai-aircraft-concept-marked.gif)](docs/images/panai-aircraft-concept-marked.gif)
 
-这是用 AI 辅助构建的虚构飞行器外观概念。新造型采用独立的机身轮廓、翼尖色带和座舱外观，镜头绕行一周并保持整机在画面内。F-47 的公开艺术渲染作为造型参考。 [美空军公开参考图](https://www.edwards.af.mil/News/Photos/Art/igphoto/2003675237/)
+这是用 AI 辅助构建的虚构飞行器外观概念。机背印有「PanAI原创第六代战斗机」字样，镜头绕行一周并保持整机在画面内。F-47 的公开艺术渲染作为造型参考。 [美空军公开参考图](https://www.edwards.af.mil/News/Photos/Art/igphoto/2003675237/)
 
 ### 北京天坛祈年殿实景重建
 
