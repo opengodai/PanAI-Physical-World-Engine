@@ -1934,6 +1934,20 @@ export interface WorldAdvanceRequest {
   readonly source: WorldAdvanceSource
   readonly worldRevision: string
   readonly steps: number
+  readonly observation?: {
+    readonly modelId: string
+    readonly sourceFile: string
+    readonly sourceSha256: string
+    readonly gaussianToWorld: {
+      readonly positionM: AssetStateVector
+      readonly orientationXyzw: readonly [number, number, number, number]
+    }
+    readonly camera: {
+      readonly width: number; readonly height: number
+      readonly eyeM: AssetStateVector; readonly targetM: AssetStateVector; readonly up: AssetStateVector
+      readonly fovYDeg: number; readonly nearM: number; readonly farM: number
+    }
+  }
   readonly actions:
     | { readonly kind: 'forcing'; readonly forcing: Readonly<Record<string, readonly CoupledTankForcing[]>> }
     | { readonly kind: 'rigid-velocity'; readonly commands: readonly {
@@ -1953,6 +1967,9 @@ export interface WorldAdvancePlan {
   readonly startStep?: number
   readonly stopStep?: number
   readonly modelSha256?: string
+  readonly collisionMeshSha256?: string
+  readonly collisionReceiptSha256?: string
+  readonly observationNodeId?: string
   readonly runtimeVersion?: string
   readonly device?: string
 }
@@ -1965,6 +1982,7 @@ export interface WorldAdvanceResult {
   readonly nextSource?: WorldAdvanceSource
   readonly stateSource?: AssetStateSource
   readonly nativeReceipt?: string
+  readonly observation?: { readonly state: JobState; readonly nativeReceipt?: string }
   readonly finalBodies?: Readonly<Record<string, {
     readonly positionM: AssetStateVector
     readonly orientationXyzw: readonly [number, number, number, number]

@@ -99,7 +99,7 @@ const firstFiveMinutes = await client.assetStateSeries(job.id, 'tank-a', {
 
 ## 全平台发布包
 
-全量构建安装 `EngineRuntime` 和 `EngineSDK` 后，分别把当前提交 SHA 写入安装根下的 `share/panai/SOURCE-COMMIT`。从同一提交构建浏览器 SDK，并在包内 `package.json` 记录 `gitHead`。用 `scripts/package-platform.py REPO RUNTIME CPP_SDK BROWSER_TGZ OUTPUT --label VERSION` 生成全平台 Linux x86_64 程序包、两个 SDK、源码和校验清单。可用 `--casting-runtime` 携带独立铸造运行包。打包器要求全量 CLI、CUDA 铸造插件和 XR 查看器均已安装。
+全量构建安装 `EngineRuntime` 和 `EngineSDK` 后，分别把当前提交 SHA 写入安装根下的 `share/panai/SOURCE-COMMIT`。从同一提交构建浏览器 SDK，并在包内 `package.json` 记录 `gitHead`。用 `scripts/package-platform.py REPO RUNTIME CPP_SDK BROWSER_TGZ OUTPUT --label VERSION` 生成全平台 Linux x86_64 程序包、两个 SDK、源码和校验清单。可用 `--casting-runtime` 携带独立铸造运行包。打包器要求全量 CLI、CUDA 铸造插件、XR 查看器和 Open3D Gaussian 渲染器均已安装。构建发行版时启用 `PANAI_BUILD_GAUSSIAN_OBSERVATION`，运行时通过 `PANAI_OPEN3D_RESOURCE_DIR` 配置宿主 Open3D 渲染资源。
 
 正式版标签采用 `vX.Y.Z` 或 `X.Y.Z`。打包器核对 CMake 工程版本、安装后的 C++ 头文件和 CMake 包版本，以及浏览器 SDK 版本。
 

@@ -28,6 +28,7 @@ WEB_ROOT = Path(__file__).resolve().parent / "web"
 TERMINAL = {"succeeded", "failed", "cancelled", "blocked"}
 WORLD_ADVANCE_MODES = {"newton": "verified-native-replay", "genesis-world": "verified-native-replay",
                        "drake": "verified-native-replay", "chrono": "verified-native-replay", "gazebo": "verified-native-replay",
+                       "gazebo-mesh": "verified-native-replay",
                        "coupled-world": "joint-checkpoint"}
 WORLD_TRACE_LIMIT = 8 * 1024 * 1024
 CONTINUUM_MODES = {"nonlinear", "contact", "structural-dynamics", "fatigue", "fracture", "multiphysics", "thermal-load"}
@@ -247,7 +248,7 @@ def require_world_reference(solver, world):
         raise ValueError(f"The selected backend requires a {frame} world reference frame")
 
 
-def args_for_asset(node, args, world, *, defer_species=False):
+def args_for_asset(node, args, world, *, defer_species=False, mesh_replay=False):
     solver = PHYSICAL_AI[node["solver"]]
     require_world_reference(solver, world)
     index = job_payload_index(node, args)
@@ -264,7 +265,7 @@ def args_for_asset(node, args, world, *, defer_species=False):
         evidence["referenceFrame"] = origin
     model_kind = solver.get("worldModelBindingKind")
     mesh_transfer = (node.get("solver") == "gazebo-mesh"
-                     and node.get("resultFrom", {}).get("adapter") == "immesh-to-gazebo")
+                     and (mesh_replay or node.get("resultFrom", {}).get("adapter") == "immesh-to-gazebo"))
     if node.get("solver") == "gazebo-mesh" and "archivedMesh" in payload and not mesh_transfer:
         raise ValueError("Select the archived mesh through resultFrom")
     if (node.get("solver") == "gaussian-observation" and "rigidObservation" in payload
@@ -1935,7 +1936,7 @@ class Store:
     def submit_world_advance(self, body, key):
         if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
             raise ValueError("Provide an Idempotency-Key of 1 to 128 letters, digits, dots, underscores or hyphens")
-        checked(body, ("source", "worldRevision", "steps", "actions"))
+        checked(body, ("source", "worldRevision", "steps", "actions"), ("observation",))
         reference = checked(body["source"], ("jobId", "nodeId"), ("sha256",))
         previous = self.get(identifier(reference["jobId"]))
         source_id = identifier(reference["nodeId"])
@@ -1966,7 +1967,21 @@ class Store:
                 node, advance = self.coupled_advance_case(project_id, source, reference, steps, body["actions"])
             else:
                 node, advance = self.rigid_advance_case(worlds.project, world, source, reference, steps, body["actions"])
-            job = self.prepare_job({"projectId": project_id, "worldRevision": revision, "name": "World advance", "nodes": [node]})
+            mesh_replay = source["solver"] == "gazebo-mesh"
+            nodes = [node]
+            if "observation" in body:
+                if not mesh_replay:
+                    raise ValueError("This observation requires a Gazebo mesh advance")
+                camera = checked(body["observation"], ("modelId", "sourceFile", "sourceSha256", "gaussianToWorld", "camera"))
+                payload = {**camera, "schemaVersion": 1, "assetId": node["assetId"],
+                           "frameId": world["referenceFrame"]["origin"]}
+                nodes.append({"id": "observation", "solver": "gaussian-observation", "assetId": node["assetId"],
+                              "args": ["--gaussian-observation-json", json.dumps(payload, separators=(",", ":"))],
+                              "dependsOn": [node["id"]], "resultFrom": {"node": node["id"], "port": "collisionMesh",
+                              "adapter": "gazebo-mesh-to-gaussian", "parameters": {}}})
+                advance["observationNodeId"] = "observation"
+            job = self.prepare_job({"projectId": project_id, "worldRevision": revision, "name": "World advance", "nodes": nodes},
+                                   mesh_replay=mesh_replay)
             job.update(id=job_id, advanceRequest=identity, worldAdvance={**advance, "mode": mode, "solver": source["solver"],
                        "steps": steps, "nodeId": node["id"]})
             return self.start_job(job)
@@ -2011,7 +2026,9 @@ class Store:
         if source["state"] != "succeeded" or world["referenceFrame"]["type"] != "local-cartesian":
             raise ValueError("Rigid advance requires a completed native scene in a local Cartesian world")
         archived, _ = artifact_input(work, source)
-        scene = json.loads(archived)
+        payload = json.loads(archived)
+        mesh_case = source["solver"] == "gazebo-mesh"
+        scene = payload["scene"] if mesh_case else payload
         width, start_step, _, _, bodies, _ = parse_scene(scene)
         if bodies.keys() - {asset["id"] for asset in world["assets"]}:
             raise ValueError("Every native rigid body must identify an asset in the selected world")
@@ -2029,10 +2046,23 @@ class Store:
         if reference.get("sha256", trace["sha256"]) != trace["sha256"]:
             raise ValueError("World advance replay prefix SHA-256 changed")
         receipt = json.loads(receipt_path(work, source["resultArtifact"]).read_bytes())
-        node = {"id": "advance", "solver": source["solver"],
-                "args": ["--scene-json", json.dumps(scene, separators=(",", ":")), "--device", receipt["device"]]}
+        advance = {}
+        node = {"id": "advance", "solver": source["solver"]}
+        if mesh_case:
+            if payload["assetId"] != source.get("assetId") or payload["frameId"] != world["referenceFrame"]["origin"]:
+                raise ValueError("Archived collision input must match its world asset and frame")
+            mesh = mesh_artifact_reference(work, source, "collision-source.ply")
+            _, mesh_receipt = artifact_json(work, source, "gazebo-collision-mesh.json")
+            for name in ("archivedMesh", "sourceFile", "sourceSha256"):
+                payload.pop(name, None)
+            payload["archivedMesh"] = {"path": mesh["path"], "sha256": mesh["sha256"]}
+            node["assetId"] = payload["assetId"]
+            advance["collisionMeshSha256"] = mesh["sha256"]
+            advance["collisionReceiptSha256"] = mesh_receipt["sha256"]
+        option = PHYSICAL_AI[source["solver"]]["input"]["option"]
+        node["args"] = [option, json.dumps(payload, separators=(",", ":")), "--device", receipt["device"]]
         pinned = {**reference, "sha256": trace["sha256"]}
-        return node, {"source": pinned, "stepSeconds": width, "startStep": start_step, "stopStep": scene["steps"],
+        return node, {**advance, "source": pinned, "stepSeconds": width, "startStep": start_step, "stopStep": scene["steps"],
                       "startSeconds": start_step * width, "stopSeconds": scene["steps"] * width,
                       "runtimeVersion": receipt["version"], "device": receipt["device"]}
 
@@ -2053,6 +2083,11 @@ class Store:
             raise ValueError("Rigid world advance changed solver release, device or clock")
         prev = self.get(plan["source"]["jobId"])
         original = next(node for node in prev["nodes"] if node["id"] == plan["source"]["nodeId"])
+        if "collisionMeshSha256" in plan:
+            _, mesh_receipt = artifact_json(work, node, "gazebo-collision-mesh.json")
+            if (receipt["sha256"].get("collision-source.ply") != plan["collisionMeshSha256"]
+                    or mesh_receipt["sha256"] != plan["collisionReceiptSha256"]):
+                raise ValueError("Rigid world advance changed the collision geometry or its world transform")
         prefix, evidence = artifact_json(work, original, "world-state.jsonl", WORLD_TRACE_LIMIT)
         trace, _ = artifact_json(work, node, "world-state.jsonl", WORLD_TRACE_LIMIT)
         if evidence["sha256"] != plan["source"]["sha256"] or not trace.startswith(prefix) or trace == prefix:
@@ -2065,6 +2100,11 @@ class Store:
             raise ValueError("This run has no world advance plan")
         node = next(node for node in job["nodes"] if node["id"] == plan["nodeId"])
         result = {"jobId": job_id, "worldRevision": job["worldRevision"], "state": node["state"], "plan": plan}
+        if "observationNodeId" in plan:
+            observation = next(item for item in job["nodes"] if item["id"] == plan["observationNodeId"])
+            result["observation"] = {"state": observation["state"]}
+            if observation["state"] == "succeeded":
+                result["observation"]["nativeReceipt"] = observation["resultArtifact"]
         if node["state"] == "succeeded":
             work = self.project_path(job["projectId"])
             receipt = json.loads(receipt_path(work, node["resultArtifact"]).read_bytes())
@@ -2601,7 +2641,7 @@ class Store:
     def submit(self, body, retry_of=None):
         return self.start_job(self.prepare_job(body, retry_of))
 
-    def prepare_job(self, body, retry_of=None, *, worlds=None):
+    def prepare_job(self, body, retry_of=None, *, worlds=None, mesh_replay=False):
         project_id = safe_id(body["projectId"])
         if worlds is None:
             self.project_path(project_id).resolve(strict=True)
@@ -2771,7 +2811,7 @@ class Store:
             for source in cosmos_sources:
                 args = source.get("args", [])
                 scene = json.loads(args[job_payload_index(source, args)])
-                if parse_scene(scene)[4].keys() - assets:
+                if parse_scene(scene["scene"] if source["solver"] == "gazebo-mesh" else scene)[4].keys() - assets:
                     raise ValueError("Cosmos 3 source bodies must identify assets in the selected world")
         asset_nodes = [node for node in nodes if any(key in node for key in
                        ("assetId", "observationsFrom", "assetBindings", "fieldProbe"))]
@@ -2804,7 +2844,8 @@ class Store:
                 else:
                     # The electrical replay restores and checks the archived species before running.
                     defer_species = node.get("resultFrom", {}).get("adapter") == "grid-supply-to-orchard-wind"
-                    args_for_asset(node, node.get("args", []), state["world"], defer_species=defer_species)
+                    args_for_asset(node, node.get("args", []), state["world"], defer_species=defer_species,
+                                   mesh_replay=mesh_replay and node["id"] == "advance")
         for node in nodes:
             if node.get("solver") == "coupled-world":
                 args = node.get("args", [])
@@ -3048,7 +3089,9 @@ class Store:
                 elif node.get("solver") in NATIVE_CASTING_ASSETS:
                     node["asset"] = native_casting_asset(node, world)
                 else:
-                    args, node["asset"] = args_for_asset(node, args, world)
+                    advance = job.get("worldAdvance", {})
+                    args, node["asset"] = args_for_asset(
+                        node, args, world, mesh_replay="collisionMeshSha256" in advance and node["id"] == advance["nodeId"])
                     bindings = node.get("resultBindings") or [node.get("resultBinding") or {}]
                     for item in bindings:
                         if item.get("adapter") != "site-weather-to-mushroom-room":
@@ -3147,7 +3190,8 @@ class Store:
         old=self.get(job_id)
         if any(key in old for key in ("branchPlan", "robustPlan", "decisionPlan", "worldAdvance")):
             job = self.prepare_job({"projectId": old["projectId"], "name": old["name"],
-                                    "worldRevision": old["worldRevision"], "nodes": old["nodes"]}, old["id"])
+                                    "worldRevision": old["worldRevision"], "nodes": old["nodes"]}, old["id"],
+                                   mesh_replay="collisionMeshSha256" in old.get("worldAdvance", {}))
             for key in ("branchPlan", "searchPlan", "robustPlan", "decisionPlan", "worldAdvance"):
                 if key in old:
                     job[key] = old[key]

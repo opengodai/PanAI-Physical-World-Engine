@@ -58,8 +58,10 @@ void collision_mesh(const char* input, const char* output) {
             throw std::runtime_error("Collision triangle index is out of range");
     }
     mesh.RemoveDegenerateTriangles();
-    if (mesh.triangles_.empty() ||
-        !open3d::io::WriteTriangleMesh(output, mesh, true, false, false, false, false))
+    if (mesh.triangles_.empty())
+        throw std::runtime_error("Collision mesh has no nondegenerate triangles");
+    mesh.ComputeVertexNormals();
+    if (!open3d::io::WriteTriangleMesh(output, mesh, true, false, true, false, false))
         throw std::runtime_error("Could not write an OBJ collision surface");
     std::cout << "{\"engine\":\"Open3D\",\"vertices\":" << mesh.vertices_.size()
               << ",\"triangles\":" << mesh.triangles_.size() << "}\n";

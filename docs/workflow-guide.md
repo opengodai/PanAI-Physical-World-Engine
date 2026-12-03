@@ -50,7 +50,9 @@ Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向
 - **归档网格。** 将 ImMesh、带网格输出的 FAST-LIVO2 或 MARSIM 作业作为依赖，并配置 `resultFrom: {"node":"mapping","port":"mesh","adapter":"immesh-to-gazebo","parameters":{}}`。两节点绑定同一世界资产，`meshFrameId` 匹配上游 PLY 回执。PanAI 读取原作业归档并核对 SHA-256。
 - **已登记网格。** 将 PLY 放到项目的 `lidar-inputs/`，以 PLY 的 SHA-256 绑定 `lidar-map` 世界模型，在工况中填写 `sourceFile` 与 `sourceSha256`。
 
-`PANAI_GAZEBO_MESH_PYTHON` 指向 Gazebo Sim 10.7 环境。`PANAI_LIDAR_MAP_EXECUTABLE` 可指定同版本构建的 `bim-open3d`。Open3D 导出给 Gazebo 的 OBJ，作业归档源 PLY、OBJ、SDF、变换和刚体时序。碰撞网格端口与刚体末态端口可独立读取。当前入口覆盖静态重建网格，原生碰撞验证与带网格的跨作业续算待做。 [Gazebo 网格格式](https://gazebosim.org/api/common/6/MeshManager_8hh.html)
+`PANAI_GAZEBO_MESH_PYTHON` 指向 Gazebo Sim 10.7 环境。`PANAI_LIDAR_MAP_EXECUTABLE` 可指定同版本构建的 `bim-open3d`。Open3D 导出带顶点法线的 OBJ，作业归档源 PLY、OBJ、SDF、变换和刚体时序。碰撞网格端口与刚体末态端口可独立读取。 [Gazebo 网格格式](https://gazebosim.org/api/common/6/MeshManager_8hh.html)
+
+续算通过统一世界推进接口提交，来源指向成功的 `gazebo-mesh` 节点，动作类型为 `rigid-velocity`。PanAI 从上一作业的归档重用 PLY、变换和时间步长，重放并核对原轨迹前缀后执行追加动作。可在世界推进请求中提供 `observation`，包含下文相机和 Gaussian 场景的 `modelId`、`sourceFile`、`sourceSha256`、`gaussianToWorld`、`camera`。世界推进结果中的 `observation` 返回观测状态及原生回执路径，`nextSource` 可继续推进刚体世界。
 
 ### Gaussian 世界观测
 
@@ -58,7 +60,7 @@ Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向
 
 将碰撞作业设为上游依赖，再配置 `resultFrom: {"node":"physics","port":"collisionMesh","adapter":"gazebo-mesh-to-gaussian","parameters":{}}`，即可将归档静态网格和刚体末态送入同一相机。相机、源模型和刚体状态共用世界坐标系，输出回执保留物理时刻和源网格摘要。
 
-构建时启用 `ARCHGPT_BUILD_OPEN3D` 与 `PANAI_BUILD_GAUSSIAN_OBSERVATION`，并使用包含 Vulkan GUI 渲染器的 Open3D C++ SDK。配置 `PANAI_OPEN3D_RESOURCE_DIR` 指向 SDK 的渲染资源目录。可通过 `PANAI_GAUSSIAN_EXECUTABLE` 指定 `panai-open3d-gaussian` 的绝对路径。当前交付覆盖渲染接入，原生场景渲染待验证。 [Open3D 0.20.0 Gaussian 渲染](https://github.com/isl-org/Open3D/releases/tag/v0.20.0)
+构建时启用 `ARCHGPT_BUILD_OPEN3D` 与 `PANAI_BUILD_GAUSSIAN_OBSERVATION`，并使用包含 Vulkan GUI 渲染器的 Open3D C++ SDK。配置 `PANAI_OPEN3D_RESOURCE_DIR` 指向 SDK 的渲染资源目录。可通过 `PANAI_GAUSSIAN_EXECUTABLE` 指定 `panai-open3d-gaussian` 的绝对路径。Linux 合成工况使用 Vulkan 软件设备验证了末态 RGB 与深度输出。 [Open3D 0.20.0 Gaussian 渲染](https://github.com/isl-org/Open3D/releases/tag/v0.20.0)
 
 ### MARSIM LiDAR 扫描
 

@@ -2,7 +2,7 @@
 
 **面向工程与物理 AI 的世界引擎。** PanAI 将原生求解器接入版本化世界，推进状态、跨域联算并比较方案。每次运行保留资产、工况、求解器版本与结果来源。
 
-[下载 v0.4.0](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.4.0) · [构建引擎](docs/engine-guide.md#构建和入口) · [调用示例](docs/workflow-guide.md#调用示例)
+[下载正式版](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/latest) · [构建引擎](docs/engine-guide.md#构建和入口) · [调用示例](docs/workflow-guide.md#调用示例)
 
 ## 世界能力展示
 
@@ -30,12 +30,12 @@
 
 | 交付 | 版本与入口 |
 |---|---|
-| 浏览器 SDK | [v0.4.0 安装包](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.4.0/panai-physical-world-engine-sdk-0.4.0.tgz) · [SHA-256 清单](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.4.0/SHA256SUMS) |
-| Linux 引擎、工作台与 C++ SDK | [v0.4.0 发行附件](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.4.0) · [全平台包说明](docs/engine-guide.md#全平台发布包) |
+| 浏览器 SDK | [v0.5.0 安装包](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.5.0/panai-physical-world-engine-sdk-0.5.0.tgz) · [SHA-256 清单](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.5.0/SHA256SUMS) |
+| Linux 引擎、工作台与 C++ SDK | [v0.5.0 发行附件](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.5.0) · [全平台包说明](docs/engine-guide.md#全平台发布包) |
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
-npm install ./panai-physical-world-engine-sdk-0.4.0.tgz
+npm install ./panai-physical-world-engine-sdk-0.5.0.tgz
 ```
 
 浏览器端通过 `PanAIPlatformClient` 向同版本工作流服务提交作业和读回结果。 [SDK 用法](sdk/browser)

@@ -63,7 +63,7 @@ REQUIRED = {
     "panai-casting-feedback", "panai-casting-fill", "panai-casting-mesh", "panai-casting-study",
     "panai-casting-thermal", "panai-drop-cutter", "panai-eda", "panai-elasticity", "panai-fit-plane",
     "panai-hdl", "panai-ifc", "panai-ifc-preview", "panai-mesh-audit", "panai-physical-world-engine",
-    "panai-physx-simulate", "panai-project", "panai-reconstruct", "panai-register",
+    "panai-open3d-gaussian", "panai-physx-simulate", "panai-project", "panai-reconstruct", "panai-register",
     "panai-usd-assemble", "panai-usd-brep", "panai-vcs", "panai-vdb",
 }
 
@@ -226,8 +226,9 @@ def main():
             "enabledPrograms": sorted(REQUIRED),
             "hostDependencies": {
                 "geometry": ["IfcConvert", "Open CASCADE", "IfcOpenShell", "Open3D", "OpenUSD",
-                             "USD-BREP plugins", "OpenVDB", "OpenCAMLib"],
-                "simulation": ["OVPhysX", "OVStage", "NVIDIA driver", "CUDA libraries", "MFEM"],
+                              "Open3D 0.20 Vulkan rendering resources", "USD-BREP plugins", "OpenVDB", "OpenCAMLib",
+                              "Manifold 3.5.5 CMake SDK"],
+                "simulation": ["OVPhysX", "OVStage", "NVIDIA driver", "CUDA libraries", "MFEM", "Gazebo Sim 10.7 runtime"],
                 "manufacturing": ["OpenFOAM Foundation 13 DP/Int32", "Gmsh", "KiCad CLI", "HDL simulator"],
                 "reconstruction": ["Python", "pycolmap-cuda12"],
             },

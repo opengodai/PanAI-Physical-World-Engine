@@ -5,7 +5,7 @@
 ## 安装与使用
 
 ```bash
-npm install ./panai-physical-world-engine-sdk-0.4.0.tgz
+npm install ./panai-physical-world-engine-sdk-0.5.0.tgz
 ```
 
 `measuredCastingPorosity(inspectedVolumeMm3, poreVolumeMm3)` 可离线计算三维检测区域的孔隙体积分数。例如检测 50 mm³，其中孔隙 0.25 mm³，返回 0.005（0.5%）。

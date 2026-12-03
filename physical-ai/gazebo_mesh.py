@@ -30,8 +30,9 @@ def run_job(_backend, _device, request):
             raise ValueError("Choose one collision mesh source")
         archive = world["record"](case["archivedMesh"], ("path", "sha256"))
         path, digest = archive["path"], archive["sha256"]
-        if not isinstance(path, str) or not re.fullmatch(r"artifacts/physical-ai/[0-9a-f]{32}/immesh-mesh\.ply", path):
-            raise ValueError("Expected an archived ImMesh artifact path")
+        if (not isinstance(path, str)
+                or not re.fullmatch(r"artifacts/physical-ai/[0-9a-f]{32}/(?:immesh-mesh|collision-source)\.ply", path)):
+            raise ValueError("Expected an archived ImMesh or Gazebo collision artifact path")
         location = project / path
         if location.resolve(strict=True) != location:
             raise ValueError("Archived collision meshes must not use symbolic links")
