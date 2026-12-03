@@ -2,9 +2,26 @@
 
 **面向物理 AI 的世界引擎。** PanAI 将场景、刚体、传感器和多物理系统绑定到同一个世界版本。应用可以施加动作、推进仿真、读取观测，并从归档状态续算。每次作业保留资产、仿真时钟、输入、求解器版本和结果来源。
 
-[下载 v0.7.0](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.7.0) · [钢结构别墅](#钢结构别墅与场地模型) · [六轴加工](#六轴联动加工) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
+[下载 v0.7.0](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.7.0) · [工程实拍](#真实工程实拍) · [钢结构别墅](#钢结构别墅与场地模型) · [六轴加工](#六轴联动加工) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
 
 v0.7.0 加入持续世界会话。应用可在同一 Gazebo 场景里连续提交动作、采集同步观测，并从归档动作逐批校验恢复。 [版本说明](docs/release-v0.7.0.md)
+
+## 真实工程实拍
+
+以下 GIF 从原始摄像素材截取，用于对照观察刀具与工件、旋翼与试验台、光学装配夹具的实际运动。出处和原片时段随图列出。PanAI 的运行结果在下方仿真画廊展示。
+
+<p align="center">
+  <a href="https://svs.gsfc.nasa.gov/14610/"><img src="docs/images/live-nicer-milling.gif" width="47%" alt="NASA 工坊实拍：切削刀具在夹具内掏铣 NICER 铝制维修零件"></a>
+  <a href="https://science.nasa.gov/photojournal/testing-next-generation-mars-helicopter-rotors/"><img src="docs/images/live-mars-rotor-test.gif" width="47%" alt="真空试验舱双机位实拍：火星直升机双旋翼旋转"></a>
+  <br><strong>铝件掏铣</strong> · <strong>旋翼试验</strong>
+</p>
+
+- **NICER 铝件掏铣**。镜头拍到刀具和铝坯在机床夹具内的相对运动。截取慢动作工坊原片 01:04–01:10，摄制 NASA／Sophia Roberts、Scott Wiessinger。 [NASA SVS 原片](https://svs.gsfc.nasa.gov/14610/)
+- **火星直升机双旋翼试验**。在 25 英尺空间模拟舱内拍摄，右上角为同次测试的第二台相机。截取原片 00:50–00:56，来源 NASA／JPL-Caltech。 [NASA PIA26079 原片](https://science.nasa.gov/photojournal/testing-next-generation-mars-helicopter-rotors/)
+
+[![JWST 主镜装配夹具，NASA Goddard 洁净室台架实拍](docs/images/live-webb-mirror-fixture.gif)](https://svs.gsfc.nasa.gov/11213/)
+
+**JWST 主镜装配夹具**。洁净室实拍用于主镜镜段装配的定位夹具。截取台架 B-roll 原片 00:39.4–00:44.3，来源 NASA Goddard Space Flight Center。 [NASA SVS 原片](https://svs.gsfc.nasa.gov/11213/)
 
 ## 钢结构别墅与场地模型
 
