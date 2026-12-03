@@ -282,6 +282,8 @@ install(TARGETS PanAIPhysicalWorldEngine EXPORT PanAIEngineTargets ARCHIVE DESTI
 install(FILES panai-engine.hpp compute-policy.hpp job-receipt.hpp DESTINATION include/panai COMPONENT EngineSDK)
 install(FILES include/panai/casting.hpp DESTINATION include/panai COMPONENT EngineSDK)
 install(FILES README.md DESTINATION share/panai COMPONENT EngineSDK)
+install(FILES LICENSE.md THIRD_PARTY_NOTICES.md DESTINATION share/panai COMPONENT EngineRuntime)
+install(FILES LICENSE.md THIRD_PARTY_NOTICES.md DESTINATION share/panai COMPONENT EngineSDK)
 install(EXPORT PanAIEngineTargets DESTINATION "${panai_cmake_package}" NAMESPACE PanAI:: COMPONENT EngineSDK)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/PanAIPhysicalWorldEngineConfig.cmake"
   "${CMAKE_CURRENT_BINARY_DIR}/PanAIPhysicalWorldEngineConfigVersion.cmake"

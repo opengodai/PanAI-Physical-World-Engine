@@ -89,4 +89,4 @@ npm install ./panai-physical-world-engine-sdk-0.6.0.tgz
 | 集成到应用 | [浏览器 SDK](sdk/browser/README.md) · [C++ SDK 示例](examples/cpp-sdk) |
 | 阅读 CAE 工况与流固耦合说明 | [高级 CAE 手册](cae/advanced/README.md) |
 | 查看设计与验证证据 | [世界引擎架构](docs/world-engine-architecture.md) · [验收记录与图版](docs/verification-guide.md) |
-| 核对项目授权与上游条款 | [项目授权状态](LICENSE.md) · [第三方许可说明](THIRD_PARTY_NOTICES.md) |
+| 核对项目授权与上游条款 | [专有授权，保留全部权利](LICENSE.md) · [第三方许可说明](THIRD_PARTY_NOTICES.md) |

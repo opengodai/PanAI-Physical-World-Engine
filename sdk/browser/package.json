@@ -1,6 +1,8 @@
 {
   "name": "@panai/physical-world-engine-sdk",
   "version": "0.6.0",
+  "license": "UNLICENSED",
+  "private": true,
   "type": "module",
   "scripts": {
     "build": "tsc --project tsconfig.json",
@@ -15,5 +17,5 @@
     }
   },
   "types": "./dist/index.d.ts",
-  "files": ["dist/index.js", "dist/index.d.ts", "README.md"]
+  "files": ["dist/index.js", "dist/index.d.ts", "README.md", "LICENSE.md"]
 }

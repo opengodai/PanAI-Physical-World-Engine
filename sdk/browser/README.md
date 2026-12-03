@@ -4,6 +4,8 @@
 
 ## 安装与使用
 
+本 SDK 为专有软件。自有代码保留全部权利，使用范围以权利人的书面授权为准。 [专有授权声明](LICENSE.md)
+
 ```bash
 npm install ./panai-physical-world-engine-sdk-0.6.0.tgz
 ```
