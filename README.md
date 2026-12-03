@@ -30,11 +30,11 @@ python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
 
 ## 仿真与验收画廊
 
-### F-47 参考整机展示
+### PanAI 原创飞行器概念
 
-[![以公开 F-47 艺术渲染为参考制作的整机外观概念动画，镜头同时展示机头、双翼和后机身](docs/images/panai-f47-concept.gif)](docs/images/panai-f47-concept.gif)
+[![PanAI 原创飞行器外观概念，镜头环绕完整机身，展示机头、双翼、座舱和后机身](docs/images/panai-aircraft-concept.gif)](docs/images/panai-aircraft-concept.gif)
 
-依据美国空军公开的 F‑47 艺术渲染制作整机外观概念模型。机库镜头从斜前方移到高位侧视，全程保留机头、座舱、两侧机翼、起落架和后机身。未公开视角的外形采用视觉推定，动画用于外观展示。 [美空军公开概念图](https://www.edwards.af.mil/News/Photos/Art/igphoto/2003675237/)
+这是用 AI 辅助构建的虚构飞行器外观概念。新造型采用独立的机身轮廓、翼尖色带和座舱外观，镜头绕行一周并保持整机在画面内。F-47 的公开艺术渲染作为造型参考。 [美空军公开参考图](https://www.edwards.af.mil/News/Photos/Art/igphoto/2003675237/)
 
 ### 北京天坛祈年殿实景重建
 
