@@ -14,7 +14,7 @@
 
 算例采用单端固定、另一端向下施加 **2 kN** 的静力试载。35 mm 目标网格尺寸生成 **8,055 个节点**，最大位移 **4.324 mm**，较同工况梁理论值 **4.318 mm** 高 **0.15%**。60 mm 网格的结果为 **4.252 mm**。动图将静态位移逐步放大至 **25 倍**以便观察。算例保留原始 IFC 的 SHA-256、构件身份、网格、边界条件和 MED 求解结果。 [运行入口](cae/advanced/ifc_i_beam.py)
 
-[Sceaux 城堡实拍重建](#流固耦合与现场重建) · [汽车行驶与充电](#专业场景)
+[Sceaux 城堡实拍重建](#现场重建) · [汽车行驶与充电](#专业场景)
 
 ## 六轴联动加工
 
@@ -30,16 +30,15 @@ python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
 
 ## 仿真与验收画廊
 
-### 流固耦合与现场重建
+### 柔性机翼风洞试验
 
-[![PanAI 柔性悬臂片双向流固耦合。动图同步显示三维流道速度剖面、片尖位移曲线和放大后的片体截面。](docs/images/panai-fsi-vane.gif)](cae/advanced/fsi_vane_demo.py)
+[![PanAI 重建 Technion Pre-Pazy 风洞试件，显示随风速增加的计算翼形、翼尖位移及风洞测量点](docs/images/panai-pazy-wing.gif)](cae/advanced/pazy_wing_demo.py)
 
-**柔性悬臂片。** 空气以 **2.4 m/s** 进入流道并绕过单端固定的柔性片。PanAI 在两个网格之间反复交换界面载荷和位移，收敛后归档流场与结构场。这段数值算例共接受 **36 个时间步**，覆盖 **72 ms**，片体最大位移为 **0.841 mm**。主画面显示原尺度几何和速度剖面，局部剖面将位移放大 **14 倍**。 [生成算例](cae/advanced/fsi_vane_demo.py) · [耦合与续算](cae/advanced/README.md#双向流固耦合)
+风洞场景按 **Technion Pre-Pazy** 实物试件重建。机翼采用 **NACA 0018** 截面、**550 mm** 翼展与 **100 mm** 弦长。外观参照试件照片重建翼肋、主梁、薄膜蒙皮和安装座。 [NASA 几何与试验配置](https://nescacademy.nasa.gov/workshops/AePW3/public/wg/largedeflection)
 
-```sh
-python cae/advanced/fsi_vane_demo.py vane-case
-panai-physical-world-engine fluid-structure vane-case/case.json vane-result
-```
+PanAI 用带蒙皮的翼尖加载试验估计等效弯曲刚度，再按给定风速和迎角计算展向升力与非线性静平衡。动画切换各风速下的静平衡构形。风洞位移点单独用于对照，**12 个有风测点的翼尖位移 RMSE 为 26.1 mm**。在 **7°、55 m/s** 下，预测 **199.4 mm**，实测 **255.1 mm**。该结果采用准静态降阶模型，适用范围为静态弯曲估计。 [PanAI 算例入口](cae/advanced/pazy_wing_demo.py) · [Technion 测量数据及 ODbL 授权](https://github.com/ngoiz/pazy-aepw3-results/tree/v1.0)
+
+### 现场重建
 
 **现场重建。** 画面使用重建验收生成的 Sceaux 城堡点云，来自 11 张实拍照片。PanAI 还可将登记的三角网格加载为碰撞几何，供场景推进使用。 [点云验收](docs/verification-guide.md#colmap-稠密重建) · [碰撞网格工作流](docs/workflow-guide.md#gazebo-重建网格碰撞)
 
@@ -60,6 +59,8 @@ panai-physical-world-engine fluid-structure vane-case/case.json vane-result
 
 <details>
 <summary>展开刚体、软体、IFC、CAD/CAM 与跨领域回归算例</summary>
+
+[流固耦合接口回归](cae/advanced/fsi_vane_demo.py)提供柔性片工况，用于复现耦合迭代和结果归档。 [流固耦合与续算](cae/advanced/README.md#双向流固耦合)
 
 ### 世界推进与物理交互
 
