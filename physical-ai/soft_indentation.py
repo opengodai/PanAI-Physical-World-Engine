@@ -8,6 +8,9 @@ import re
 import runpy
 
 
+PIN_TOLERANCE_M = 1e-10
+
+
 def integer(value, lower, upper):
     if type(value) is not int or not lower <= value <= upper:
         raise ValueError(f"Expected an integer in [{lower}, {upper}]")
@@ -144,7 +147,7 @@ def sample_fields(model, data, center, indices, depths, captures, grid, mujoco, 
                        "contactCount": len(contacts), "maximumDisplacementM": float(np.linalg.norm(displacement, axis=1).max()),
                        "fixedNodeDriftM": float(np.linalg.norm(displacement[pinned], axis=1).max()),
                        "minimumVolumeRatio": current_volume, "sampledIndenterWorkJ": float(current_work)}
-                if row["fixedNodeDriftM"] > 1e-10:
+                if row["fixedNodeDriftM"] > PIN_TOLERANCE_M:
                     raise RuntimeError("The fixed sample base moved in the native simulation")
                 curve.append(row)
                 field = {"timeSeconds": row["timeSeconds"], "indenterCenterM": data.mocap_pos[0].tolist(),
@@ -167,13 +170,23 @@ def run_job(_backend, _device, request):
     import numpy as np
 
     world = runpy.run_path(str(Path(__file__).with_name("physical_ai_world.py")))
+    interface = runpy.run_path(str(Path(__file__).with_name("panai_interface_contract.py")))
     record, scalar, vector, unique = (world[key] for key in ("record", "scalar", "vector", "unique_object"))
     job = record(json.loads(request.read_bytes(), object_pairs_hook=unique),
-                 ("schemaVersion", "sampleId", "sample", "indenter", "stepSeconds", "sampleEverySteps", "segments"))
+                 ("schemaVersion", "sampleId", "sample", "indenter", "stepSeconds", "sampleEverySteps", "segments"),
+                 ("interfaceContract",))
     if (type(job["schemaVersion"]) is not int or job["schemaVersion"] != 1 or
             not isinstance(job["sampleId"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", job["sampleId"])):
         raise ValueError("Expected version 1 and a stable elastic sample ID")
     scene, center, indices, depths, captures, grid = configuration(job, record, scalar, vector)
+    exchange = interface["exchange"]
+    contract = interface["contract"](
+        "monolithic", job["stepSeconds"],
+        [exchange("rigid-indenter", "elastic-sample", "position", "m", "world", "tool-center"),
+         exchange("elastic-sample", "rigid-indenter", "force", "N", "world", "tool-contact")],
+        {"fixedNodeDriftToleranceM": PIN_TOLERANCE_M, "minimumVolumeRatioExclusive": 0.}, "none")
+    contract_path = Path("interface-contract.json")
+    contract_sha = interface["publish"](contract_path, contract, job.get("interfaceContract"))
     model = mujoco.MjModel.from_xml_string(scene)
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
@@ -185,7 +198,8 @@ def run_job(_backend, _device, request):
               "peakIndentationM": max(row["indentationM"] for row in rows),
               "minimumVolumeRatio": minimum_volume,
               "finalResidualDisplacementM": rows[-1]["maximumDisplacementM"],
-              "finalContactCount": rows[-1]["contactCount"], "sampledIndenterWorkJ": rows[-1]["sampledIndenterWorkJ"]}
+              "finalContactCount": rows[-1]["contactCount"], "sampledIndenterWorkJ": rows[-1]["sampledIndenterWorkJ"],
+              "interfaceContractSha256": contract_sha}
     write_json("indentation-mesh.json", {"schema": "panai.soft-indentation-mesh.v1", **base, **mesh})
     write_json("indentation-curve.json", {"schema": "panai.soft-indentation-curve.v1", **base, "samples": rows})
     write_json("indentation-summary.json", report)
@@ -196,4 +210,4 @@ def run_job(_backend, _device, request):
         writer.writerows(rows)
     return {**report, "files": [request.name, "indentation-model.xml", "indentation-mesh.json",
                                  "indentation-field.jsonl", "indentation-curve.csv", "indentation-curve.json",
-                                 "indentation-summary.json"]}
+                                 "indentation-summary.json", contract_path.name]}

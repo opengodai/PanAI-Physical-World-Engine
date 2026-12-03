@@ -16,9 +16,9 @@ export type MeshBooleanOperation = 'union' | 'intersection' | 'subtract'
 export type BackendAvailability = 'cpu' | 'cuda' | 'unavailable'
 export type JobState = 'queued' | 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled' | 'blocked'
 
-export type SolverId = 'linear-elasticity' | 'casting-thermal' | 'rigid-body-dynamics' | 'nonlinear' | 'lidar-odometry' | 'marsim' | 'fast-livo2' | 'immesh' | 'balm' | 'gazebo' | 'gazebo-mesh' | 'gaussian-observation' | 'gazebo-imu' | 'carla' | 'ifc-aster-beam' |
+export type SolverId = 'linear-elasticity' | 'casting-thermal' | 'rigid-body-dynamics' | 'nonlinear' | 'lidar-odometry' | 'marsim' | 'fast-livo2' | 'immesh' | 'balm' | 'gazebo' | 'gazebo-mesh' | 'gaussian-observation' | 'openusd-physics' | 'gazebo-imu' | 'carla' | 'ifc-aster-beam' |
   'contact' | 'structural-dynamics' | 'fatigue' | 'fracture' | 'multiphysics' | 'thermal-load' | 'fluid-structure' | 'field-probe' | 'lidar-map' | 'moose-heat' | 'code-aster-heat' | 'code-aster-structure' |
-  'casting-optimization' | 'isaac-sim' | 'isaac-lab' | 'newton' | 'genesis-world' | 'drake' | 'chrono' | 'fmi-tank' | 'coupled-world' | 'sofa-elasticity' | 'physicsnemo-groundwater' |
+  'casting-optimization' | 'isaac-sim' | 'isaac-lab' | 'newton' | 'newton-batch' | 'genesis-world' | 'drake' | 'chrono' | 'fmi-tank' | 'coupled-world' | 'sofa-elasticity' | 'physicsnemo-groundwater' |
   'mujoco-playground' | 'cosmos' | 'fmi' | 'sumo' | 'vehicle-energy' | 'ev-charging' | 'rail' | 'rail-fleet' | 'station-crowd' | 'marine-voyage' | 'flight-dynamics' | 'satellite-orbit' | 'building-thermal' | 'power-grid' | 'heat-exchanger' | 'textile-drying' | 'cold-storage' | 'borehole-geology' | 'groundwater' | 'circuit-transient' | 'digital-input' | 'aquacrop' | 'fao56-weather' | 'irrigation-search' | 'operations' | 'water-oxygen' | 'animal-cohort' | 'tank-loop' | 'hydraulic-network' | 'water-world' | 'water-world-search' | 'battery' | 'battery-sizing' | 'powered-water' | 'calphad' | 'weather-grid' | 'solar-pv' | 'wind-power' | 'port-tide' | 'shore-power' | 'quay-crane' | 'rail-power-replay' | 'rail-fleet-power-replay' | ForestrySolverId | 'orchard-phenology' | 'orchard-root-zone' | 'board-thermal' | 'fluid-manifold' | 'hydraulic-heat' | 'thermal-buffer' | 'auxiliary-heat' | 'mujoco-cloth' | 'mujoco-garment' | 'garment-inspection' | 'garment-revision' | 'myohub-elbow' | 'myohub-elbow-inverse' | 'soft-indentation' | 'mushroom-room' | 'spacecraft-thermal' | 'coastal-wave' | 'geodesic-coastal-wave'
 
 export interface GazeboImuInput {
@@ -143,6 +143,7 @@ export interface PhysicsNeMoGroundwaterInput {
   readonly domainId: string
   readonly modelId: string
   readonly maximumRmseM: number
+  readonly fallback?: 'reject' | 'native'
 }
 
 interface CoastalWaveCase {
@@ -2008,6 +2009,84 @@ export interface WorldAdvanceResult {
   readonly events?: { readonly source: AssetStateSource; readonly items: readonly Readonly<Record<string, unknown>>[] }
 }
 
+export interface WorldSessionOpenRequest {
+  readonly projectId: string
+  readonly worldRevision: string
+  readonly collision: {
+    readonly schemaVersion: 1
+    readonly assetId: string
+    readonly modelId: string
+    readonly frameId: string
+    readonly meshFrameId: string
+    readonly sourceFile: string
+    readonly sourceSha256: string
+    readonly meshToWorld: NonNullable<WorldAdvanceRequest['observation']>['gaussianToWorld']
+    readonly scene?: {
+      readonly schemaVersion: 1
+      readonly dtSeconds: number
+      readonly gravityMps2?: number
+      readonly ground?: boolean
+      readonly bodies: readonly {
+        readonly id: string; readonly shape: 'box'; readonly sizeM: AssetStateVector
+        readonly positionM: AssetStateVector; readonly densityKgM3?: number
+      }[]
+    }
+  }
+  readonly usdScene?: {
+    readonly modelId: string; readonly sourceFile: string; readonly sourceSha256: string
+    readonly dtSeconds: number; readonly ground?: boolean
+  }
+  readonly imuBodyId?: string
+  readonly imuEverySteps?: number
+  readonly camera?: { readonly everySteps: number; readonly observation: NonNullable<WorldAdvanceRequest['observation']> }
+}
+
+export interface WorldSessionState {
+  readonly step: number
+  readonly timeSeconds: number
+  readonly bodies: NonNullable<WorldAdvanceResult['finalBodies']>
+}
+
+export interface WorldSession {
+  readonly schema: 'panai.world-session.v1'
+  readonly id: string
+  readonly projectId: string
+  readonly worldRevision: string
+  readonly solver: 'gazebo-mesh'
+  readonly status: 'active' | 'interrupted' | 'closed'
+  readonly recoveryMode: 'verified-replay'
+  readonly state: WorldSessionState
+  readonly stepSeconds: number
+  readonly maxSteps: number
+  readonly runtimeVersion: string
+  readonly usdSource?: { readonly artifact: string; readonly sha256: string; readonly sourceSha256: string }
+  readonly frameCount: number
+  readonly frames: readonly { readonly step: number; readonly artifact: string; readonly sha256: string }[]
+}
+
+export interface WorldSessionStepRequest {
+  readonly expectedStep: number
+  readonly steps: number
+  readonly actions: Extract<WorldAdvanceRequest['actions'], { kind: 'rigid-velocity' }>['commands']
+}
+
+export interface WorldSessionFrame {
+  readonly sessionId: string
+  readonly worldRevision: string
+  readonly startStep: number
+  readonly state: WorldSessionState
+  readonly artifact: string
+  readonly imu: readonly {
+    readonly stampNs: number; readonly assetId: string
+    readonly orientationXyzw: readonly [number, number, number, number]
+    readonly specificForceMps2: AssetStateVector; readonly angularVelocityRadS: AssetStateVector
+  }[]
+  readonly cameras: readonly ({ readonly step: number; readonly timeSeconds: number } & (
+    | { readonly status: 'captured'; readonly artifact: string; readonly rgbSha256: string; readonly depthSha256: string }
+    | { readonly status: 'failed'; readonly error: string }
+  ))[]
+}
+
 export interface DepthRunRequest {
   readonly source: WorldAdvanceSource
   readonly worldRevision: string
@@ -2459,6 +2538,25 @@ export class PanAIPlatformClient {
     return this.request('/depth-runs', {
       method: 'POST', signal: options.signal, headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(request),
     })
+  }
+  openWorldSession(request: WorldSessionOpenRequest, idempotencyKey: string, options: { signal?: AbortSignal } = {}): Promise<WorldSession> {
+    return this.request('/world-sessions', {
+      method: 'POST', signal: options.signal, headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(request),
+    })
+  }
+  worldSession(sessionId: string, options: { signal?: AbortSignal } = {}): Promise<WorldSession> {
+    return this.request(`/world-sessions/${encodeURIComponent(sessionId)}`, { signal: options.signal })
+  }
+  stepWorldSession(sessionId: string, request: WorldSessionStepRequest, idempotencyKey: string, options: { signal?: AbortSignal } = {}): Promise<WorldSessionFrame> {
+    return this.request(`/world-sessions/${encodeURIComponent(sessionId)}/steps`, {
+      method: 'POST', signal: options.signal, headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(request),
+    })
+  }
+  restoreWorldSession(sessionId: string, options: { signal?: AbortSignal } = {}): Promise<WorldSession> {
+    return this.request(`/world-sessions/${encodeURIComponent(sessionId)}/restore`, { method: 'POST', signal: options.signal })
+  }
+  closeWorldSession(sessionId: string, options: { signal?: AbortSignal } = {}): Promise<WorldSession> {
+    return this.request(`/world-sessions/${encodeURIComponent(sessionId)}/close`, { method: 'POST', signal: options.signal })
   }
   /** Return the first terminal state, including failed, blocked, and cancelled jobs. */
   async waitForJob(jobId: string, options: { timeoutMs?: number; pollMs?: number; signal?: AbortSignal } = {}): Promise<WorkflowJob> {

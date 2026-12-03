@@ -1,6 +1,7 @@
 find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
 configure_file(app.py.in panai-platform @ONLY)
 configure_file(world_store.py panai_world_store.py COPYONLY)
+configure_file(world_sessions.py panai_world_sessions.py COPYONLY)
 configure_file(result_transfer.py panai_result_transfer.py COPYONLY)
 configure_file(depth_policy.py panai_depth_policy.py COPYONLY)
 configure_file(branch_search.py panai_branch_search.py COPYONLY)
@@ -23,6 +24,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_backends.json"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species.json"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species_catalog.py"
   "${CMAKE_CURRENT_BINARY_DIR}/panai_world_store.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/panai_world_sessions.py"
   "${CMAKE_CURRENT_BINARY_DIR}/panai_result_transfer.py"
   "${CMAKE_CURRENT_BINARY_DIR}/panai_depth_policy.py"
   "${CMAKE_CURRENT_BINARY_DIR}/panai_branch_search.py"

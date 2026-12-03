@@ -9,7 +9,7 @@ import runpy
 import subprocess
 
 
-def run_job(_backend, _device, request):
+def prepare_scene(request):
     root = Path(__file__).parent
     world = runpy.run_path(str(root / "physical_ai_world.py"))
     snapshot = runpy.run_path(str(root / "physical_ai_lidar_map.py"))["snapshot"]
@@ -75,9 +75,6 @@ def run_job(_backend, _device, request):
             or type(triangles) is not int or not 1 <= triangles <= 2_000_000):
         raise RuntimeError("Open3D returned an invalid collision mesh receipt")
 
-    gazebo = runpy.run_path(str(root / "physical_ai_gazebo_world.py"))
-    frames = gazebo["frames"](*scene, world["body_state"], collision_mesh=(output, position, rotation),
-                              refresh_velocity_steps=frozenset(refresh))
     mesh = {"schema": "panai.gazebo-static-mesh.v1", "assetId": case["assetId"], "modelId": case["modelId"],
             "frameId": case["frameId"], "meshFrameId": case["meshFrameId"],
             "meshToWorld": {"positionM": position, "orientationXyzw": rotation},
@@ -85,6 +82,16 @@ def run_job(_backend, _device, request):
             "collisionFile": output.name, "vertices": vertices, "triangles": triangles}
     receipt = Path("gazebo-collision-mesh.json")
     receipt.write_text(json.dumps(mesh, allow_nan=False) + "\n", encoding="utf-8")
-    result = world["archive_world"](scene, frames, [request.name, source.name, output.name, receipt.name,
-                                                    "gazebo-scene.sdf"])
+    return scene, mesh, (output, position, rotation), frozenset(refresh), [
+        request.name, source.name, output.name, receipt.name, "gazebo-scene.sdf"]
+
+
+def run_job(_backend, _device, request):
+    root = Path(__file__).parent
+    world = runpy.run_path(str(root / "physical_ai_world.py"))
+    scene, mesh, collider, refresh, files = prepare_scene(request)
+    gazebo = runpy.run_path(str(root / "physical_ai_gazebo_world.py"))
+    frames = gazebo["frames"](*scene, world["body_state"], collision_mesh=collider,
+                              refresh_velocity_steps=refresh)
+    result = world["archive_world"](scene, frames, files)
     return {**result, "collisionMesh": mesh}

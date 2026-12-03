@@ -22,6 +22,7 @@ from panai_decision_search import (apply_native_values, compile_native_decision,
 from panai_depth_policy import depth_stop
 from panai_rigid_scene import parse_scene, scalar as rigid_scalar, vector as rigid_vector
 from panai_world_store import WorldConflict, WorldStore, bind_asset, checked, identifier, revision_id
+from panai_world_sessions import WorldSessions
 from panai_result_transfer import RESULT_ADAPTERS, resolve_spacecraft_shared_bus
 
 VERSION = "@PANAI_RELEASE_VERSION@"
@@ -1830,6 +1831,7 @@ class Store:
         self.hub = EventHub([], threading.Lock()); self.processes = {}; self.cancelled = set(); self.lock = threading.RLock()
         self.commands = self._commands()
         self.physical_ai = self._physical_ai()
+        self.world_sessions = WorldSessions(self, args_for_asset, receipt_path)
         self._recover()
 
     def _physical_ai(self):
@@ -3415,6 +3417,8 @@ class Handler(BaseHTTPRequestHandler):
                 for k,v in SOLVERS.items()]})
             if path=="/api/v1/projects": return self.json(200,{"projects":self.store.list_projects()})
             if path=="/api/v1/species": return self.json(200,{"species":SPECIES})
+            if len(parts)==4 and parts[:3]==["api","v1","world-sessions"]:
+                return self.json(200,self.store.world_sessions.get(parts[3]))
             if len(parts) in (5, 6) and parts[:3] == ["api", "v1", "projects"] and parts[4] == "world":
                 return self.json(200, self.store.world_for(parts[3]).read(parts[5] if len(parts) == 6 else None))
             if len(parts) == 6 and parts[:3] == ["api", "v1", "projects"] and parts[4] == "analysis":
@@ -3459,6 +3463,14 @@ class Handler(BaseHTTPRequestHandler):
             path=urlparse(self.path).path; parts=path.strip("/").split("/")
             if path=="/api/v1/projects": return self.json(201,self.store.create_project(self.body()))
             if path=="/api/v1/jobs": return self.json(202,self.store.submit(self.body()))
+            if path=="/api/v1/world-sessions":
+                return self.json(201,self.store.world_sessions.create(self.body(),self.headers.get("Idempotency-Key")))
+            if len(parts)==5 and parts[:3]==["api","v1","world-sessions"]:
+                sessions, session = self.store.world_sessions, parts[3]
+                if parts[4]=="steps":
+                    return self.json(200,sessions.step(session,self.body(),self.headers.get("Idempotency-Key")))
+                if parts[4]=="restore": return self.json(200,sessions.restore(session))
+                if parts[4]=="close": return self.json(200,sessions.close(session))
             if path=="/api/v1/world-advances":
                 job = self.store.submit_world_advance(self.body(), self.headers.get("Idempotency-Key"))
                 return self.json(200 if job["state"] in TERMINAL else 202, job)
@@ -3497,6 +3509,7 @@ class Handler(BaseHTTPRequestHandler):
         except WorldConflict as e: self.json(409,{"error":str(e)})
         except FileNotFoundError as e: self.json(404,{"error":f"not found: {e}"})
         except (KeyError,TypeError,ValueError,FileExistsError) as e: self.json(400,{"error":str(e)})
+        except (OSError,RuntimeError) as e: self.json(502,{"error":str(e)})
     def do_PUT(self):
         parts = unquote(urlparse(self.path).path).strip("/").split("/")
         if len(parts) != 5 or parts[:3] != ["api", "v1", "projects"] or parts[4] != "world":

@@ -88,10 +88,16 @@ def main():
     json_options = sorted({b["input"]["option"] for b in BACKENDS.values() if "input" in b})
     for option in json_options:
         payload.add_argument(option)
+    payload.add_argument("--gazebo-session-json")
     args = parser.parse_args()
     option_values = [(option, getattr(args, option[2:].replace("-", "_"))) for option in json_options
                      if getattr(args, option[2:].replace("-", "_")) is not None]
     job_option, job = option_values[0] if option_values else (None, None)
+    live = args.gazebo_session_json
+    if live is not None:
+        if args.backend != "gazebo-mesh" or len(live.encode("utf-8")) > 65536:
+            parser.error("Only gazebo-mesh accepts a bounded --gazebo-session-json")
+        job_option, job = "--gazebo-mesh-json", live
     if job is not None and len(job.encode("utf-8")) > 65536:
         parser.error("Job JSON exceeds 64 KiB")
     if args.backend == "capabilities":
@@ -128,6 +134,11 @@ def main():
         worker_args.append(name)
     try:
         env = dict(os.environ, PANAI_PHYSICAL_AI_PROJECT_ROOT=str(Path.cwd()))
+        if live is not None:
+            session = Path(__file__).resolve().with_name("physical_ai_gazebo_session.py")
+            env["PANAI_SESSION_RUNTIME_VERSION"] = spec["requiredVersion"]
+            os.chdir(output)
+            os.execve(executable, [executable, "-I", "-B", session, *worker_args], env)
         result = subprocess.run([executable, "-I", "-B", task, args.backend, device, *worker_args],
                                 cwd=output, env=env, timeout=900, check=False,
                                 stdout=sys.stderr if "versionModule" in spec else None)

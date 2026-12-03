@@ -68,7 +68,7 @@ def normalized_prediction(network, inputs):
     return 1 - x + 4 * x * (1 - x) * network(inputs)[:, 0]
 
 
-def trusted_model(model_id, geometry, identity, conductivity):
+def trusted_model(model_id, geometry, identity, conductivity, rejected):
     import torch
 
     registry = Path(os.environ["PANAI_PHYSICSNEMO_GROUNDWATER_REGISTRY"]).resolve(strict=True)
@@ -78,7 +78,7 @@ def trusted_model(model_id, geometry, identity, conductivity):
     if registration["schema"] != MODEL_SCHEMA or registration["modelId"] != model_id:
         raise ValueError("Unknown groundwater model")
     if registration["geometry"] != geometry:
-        raise ValueError("The model was trained for a different MODFLOW grid")
+        raise rejected("model-domain", "The model was trained for a different MODFLOW grid")
     seen = registration["trainingCases"]
     if (not isinstance(seen, list) or not 2 <= len(seen) <= 1024
             or any(not isinstance(d, str) or not SHA256.fullmatch(d) for d in seen) or len(set(seen)) != len(seen)):
@@ -87,7 +87,7 @@ def trusted_model(model_id, geometry, identity, conductivity):
         raise ValueError("Validation reference was used to train the groundwater model")
     low, high = registration["trainingConductivityMS"]
     if float(conductivity.min()) < low or float(conductivity.max()) > high:
-        raise ValueError("Case conductivity lies outside the model training envelope")
+        raise rejected("model-domain", "Case conductivity lies outside the model training envelope")
     filename = registration["weights"]
     if not isinstance(filename, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}\.pt", filename):
         raise ValueError("Invalid checkpoint filename")
@@ -105,32 +105,45 @@ def trusted_model(model_id, geometry, identity, conductivity):
 
 
 def run_job(_backend, _device, request):
-    import numpy as np
     import torch
 
     world = runpy.run_path(str(Path(__file__).with_name("physical_ai_world.py")))
+    admission = runpy.run_path(str(Path(__file__).with_name("physical_ai_field_admission.py")))
     job = json.loads(request.read_bytes(), object_pairs_hook=world["unique_object"])
-    world["record"](job, ("schemaVersion", "domainId", "modelId", "maximumRmseM", "reference"))
+    world["record"](job, ("schemaVersion", "domainId", "modelId", "maximumRmseM", "reference"), ("fallback",))
     if (type(job["schemaVersion"]) is not int or job["schemaVersion"] != 1
             or not all(isinstance(job[key], str) and MODEL_ID.fullmatch(job[key]) for key in ("domainId", "modelId"))
             or job["reference"]["domainId"] != job["domainId"]):
         raise ValueError("Expected schema version 1 and the bound groundwater domain")
     limit = world["scalar"](job["maximumRmseM"], 1e-6, 100.)
+    fallback = job.get("fallback", "reject")
+    if fallback not in ("reject", "native"):
+        raise ValueError("Choose reject or native for a rejected surrogate")
     reference = job["reference"]
     geometry, identity, conductivity, native, west, east = native_case(reference)
-    network, digest = trusted_model(job["modelId"], geometry, identity, conductivity)
-    torch.set_num_threads(1)
-    with torch.inference_mode():
-        estimate = normalized_prediction(network, features(conductivity)[None])[0].numpy()
-    if (estimate.shape != native.shape or not np.all(np.isfinite(estimate))
-            or np.min(estimate) < -1e-6 or np.max(estimate) > 1.000001):
-        raise RuntimeError("PhysicsNeMo returned a head field outside the physical boundary range")
     head_range = west - east
-    error = (estimate - native) * head_range
-    rmse = float(np.sqrt(np.mean(error * error)))
-    maximum = float(np.max(np.abs(error)))
-    if rmse > limit:
-        raise ValueError(f"Held-out MODFLOW water-head RMSE {rmse:g} m exceeds {limit:g} m")
+    rejected = admission["ProxyRejected"]
+    digest = None
+    try:
+        network, digest = trusted_model(job["modelId"], geometry, identity, conductivity, rejected)
+        torch.set_num_threads(1)
+        with torch.inference_mode():
+            estimate = normalized_prediction(network, features(conductivity)[None])[0].numpy()
+        compared = admission["compare"](estimate, native, -1e-6, 1.000001, head_range, limit)
+    except rejected as error:
+        if fallback == "reject":
+            raise
+        selected = {"schema": "panai.groundwater-head-selection.v1", "domainId": job["domainId"],
+                    "modelId": job["modelId"], "modelSha256": digest, "referenceCaseSha256": identity,
+                    "referenceSolverVersion": reference["solverVersion"], "grid": reference["grid"], "unit": "m",
+                    "source": "native", "reason": error.reason, "maximumRmseM": limit,
+                    "rmseM": error.metrics.get("rmse"),
+                    "maximumAbsoluteErrorM": error.metrics.get("maximumAbsoluteError")}
+        filename = "groundwater-head-selection.json"
+        Path(filename).write_text(json.dumps({**selected, "headM": reference["headM"]},
+                                            allow_nan=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        return {**selected, "files": [request.name, filename]}
+    rmse, maximum = compared["rmse"], compared["maximumAbsoluteError"]
     metrics = {"schema": "panai.groundwater-head-prediction.v1", "domainId": job["domainId"],
                "modelId": job["modelId"], "modelSha256": digest, "referenceCaseSha256": identity,
                "referenceSolverVersion": reference["solverVersion"], "heldOut": True, "grid": reference["grid"],
@@ -138,4 +151,9 @@ def run_job(_backend, _device, request):
     filename = "groundwater-head-prediction.json"
     Path(filename).write_text(json.dumps({**metrics, "predictedHeadM": (east + estimate * head_range).tolist()},
                                          allow_nan=False, separators=(",", ":")), encoding="utf-8")
-    return {**metrics, "files": [request.name, filename]}
+    selection = "groundwater-head-selection.json"
+    Path(selection).write_text(json.dumps({**metrics, "schema": "panai.groundwater-head-selection.v1", "source": "surrogate",
+                                          "reason": "accepted", "maximumRmseM": limit,
+                                          "headM": (east + estimate * head_range).tolist()},
+                                         allow_nan=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    return {**metrics, "files": [request.name, filename, selection]}

@@ -101,7 +101,7 @@ def run_job(_backend, _device, request):
                 or not 1 <= len(bodies) <= 16):
             raise ValueError("Expected the archived Gazebo box states")
         body_count = len(bodies)
-        time = world["scalar"](rigid["timeSeconds"], 0, 15)
+        time = world["scalar"](rigid["timeSeconds"], 0, 300)
         config.extend([(1,), pose(world, data["meshToWorld"]), (body_count,)])
         mounts = []
         for body in bodies:

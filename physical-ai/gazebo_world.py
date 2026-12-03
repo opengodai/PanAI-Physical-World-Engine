@@ -27,8 +27,7 @@ def box_xml(name, size, position, density=None, imu=False):
             f'<size>{dimensions}</size></box></geometry></collision>{sensor}</link></model>')
 
 
-def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=None, imu_samples=None, collision_mesh=None,
-           refresh_velocity_steps=()):
+def open_scene(dt, gravity, ground, bodies, body_state, imu_body=None, imu_samples=None, collision_mesh=None):
     os.environ.update(GZ_IP="127.0.0.1", GZ_PARTITION="panai-" + uuid.uuid4().hex)
     os.environ.pop("GZ_RELAY", None)
     from gz.math import Vector3d
@@ -61,7 +60,9 @@ def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=Non
     initial = {name: body_state(position, (0, 0, 0, 1), (0, 0, 0), (0, 0, 0))
                for name, (_, position, _) in bodies.items()}
     fixture = TestFixture(str(path))
-    links, samples, errors = {}, [initial], []
+    links, samples, errors = {}, [], []
+    step = target_step = first_step = 0
+    actions, refresh_velocity_steps = {}, ()
     sensor_signal = threading.Condition()
     transport = None
     if imu_body is not None:
@@ -72,7 +73,7 @@ def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=Non
             stamp = message.header.stamp
             q, w, a = message.orientation, message.angular_velocity, message.linear_acceleration
             with sensor_signal:
-                if len(imu_samples) <= steps + 1:
+                if len(imu_samples) <= target_step + 1:
                     imu_samples.append((stamp.sec * 1_000_000_000 + stamp.nsec,
                                         (q.x, q.y, q.z, q.w), (w.x, w.y, w.z), (a.x, a.y, a.z)))
                 sensor_signal.notify_all()
@@ -98,12 +99,12 @@ def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=Non
                         raise RuntimeError(f"Gazebo did not create the link for {body}")
                     link.enable_velocity_checks(ecm)
                     links[body] = link
-            step = len(samples) - 1
-            for name, speed in actions.get(step, {}).items():
+            interval_step = step - first_step
+            for name, speed in actions.get(interval_step, {}).items():
                 link = links[name]
                 rotation = link.world_pose(ecm).rot()
                 link.set_linear_velocity(ecm, rotation.rotate_vector_reverse(Vector3d(*speed)))
-                if step in refresh_velocity_steps and not any(speed):
+                if interval_step in refresh_velocity_steps and not any(speed):
                     # Gazebo can keep the previous telemetry when a link's pose stops changing.
                     link.enable_velocity_checks(ecm, False)
                     link.enable_velocity_checks(ecm)
@@ -111,10 +112,11 @@ def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=Non
             errors.append(str(error))
 
     def after(info, ecm):
+        nonlocal step
         if errors or info.paused:
             return
         try:
-            if not math.isclose(info.sim_time.total_seconds(), len(samples) * dt, rel_tol=1e-8, abs_tol=1e-6):
+            if not math.isclose(info.sim_time.total_seconds(), (step + 1) * dt, rel_tol=1e-8, abs_tol=1e-6):
                 raise RuntimeError("Gazebo simulation clock does not match the requested step")
             frame = {}
             for body, link in links.items():
@@ -126,18 +128,37 @@ def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=Non
                 frame[body] = body_state((p.x(), p.y(), p.z()), (q.x(), q.y(), q.z(), q.w()),
                                          (linear.x(), linear.y(), linear.z()), (angular.x(), angular.y(), angular.z()))
             samples.append(frame)
+            step += 1
         except Exception as error:
             errors.append(str(error))
 
     fixture.on_pre_update(before)
     fixture.on_post_update(after)
     fixture.finalize()
-    server = fixture.server()
-    if not server.run(True, steps, False) or errors or len(samples) != steps + 1:
-        raise RuntimeError(errors[0] if errors else "Gazebo did not finish every requested step")
-    if transport is not None:
-        with sensor_signal:
-            sensor_signal.wait_for(lambda: bool(imu_samples) and imu_samples[-1][0] >=
-                                  round((steps - 1) * dt * 1_000_000_000), timeout=2.)
-        transport.unsubscribe("/panai/imu")
-    return samples
+
+    def advance(steps, commands, refresh=()):
+        nonlocal target_step, first_step, actions, samples, refresh_velocity_steps
+        first_step, target_step = step, step + steps
+        actions, refresh_velocity_steps, samples = commands, refresh, []
+        if not fixture.server().run(True, steps, False) or errors or len(samples) != steps:
+            raise RuntimeError(errors[0] if errors else "Gazebo did not finish every requested step")
+        if transport is not None:
+            with sensor_signal:
+                sensor_signal.wait_for(lambda: bool(imu_samples) and imu_samples[-1][0] >=
+                                      round((target_step - 1) * dt * 1_000_000_000), timeout=2.)
+        return samples
+
+    def close():
+        if transport is not None:
+            transport.unsubscribe("/panai/imu")
+
+    return initial, advance, close
+
+
+def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=None, imu_samples=None, collision_mesh=None,
+           refresh_velocity_steps=()):
+    initial, advance, close = open_scene(dt, gravity, ground, bodies, body_state, imu_body, imu_samples, collision_mesh)
+    try:
+        return [initial, *advance(steps, actions, refresh_velocity_steps)]
+    finally:
+        close()

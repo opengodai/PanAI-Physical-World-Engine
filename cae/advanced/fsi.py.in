@@ -19,6 +19,7 @@ from panai_fsi_foam import ZERO, add, dot, require, scale
 from panai_fsi_mapping import forces, interpolate, make_map, surface
 import panai_fsi_precice as precice
 from panai_foam_runtime import runtime
+from panai_interface_contract import contract, exchange, publish
 
 
 def numeric(value, positive=False):
@@ -41,7 +42,7 @@ def configuration(path):
     fields(p,("schema","fluidMesh","solidMesh","materials","supports","solidBoundary","boundaries",
               "fluidDensity","kinematicViscosity","dt","steps"),
            ("relativeTolerance","displacementToleranceM","forceToleranceN","mappingToleranceM","maxIterations","relaxation",
-            "restart","couplingMethod"))
+            "restart","couplingMethod","interfaceContract"))
     require(p["schema"]=="panai.fsi.si.v1","Unknown FSI schema")
     method=p.pop("couplingMethod","aitken")
     require(method in ("aitken","precice"),"Expected couplingMethod aitken or precice")
@@ -139,6 +140,14 @@ def solve(p,case,bin_dir,env,resources):
     p=dict(p)
     path=precice.library() if p.get("couplingMethod")=="precice" else None
     release=precice.version(path) if path else None
+    declared = p.pop("interfaceContract", None)
+    descriptor = contract("precice-implicit" if path else "aitken-implicit", p["dt"],
+                          [exchange("fluid", "solid", "force", "N", "world", "solid-interface-nodes"),
+                           exchange("solid", "fluid", "displacement", "m", "world", "solid-interface-nodes")],
+                          {"forceToleranceN": p["forceToleranceN"], "displacementToleranceM": p["displacementToleranceM"],
+                           "relativeTolerance": p["relativeTolerance"], "maximumIterations": p["maxIterations"]},
+                          "iteration-checkpoint" if path else "accepted-window-replay")
+    interface_sha = publish(case / "interface-contract.json", descriptor, declared)
     inputs=case/"inputs"; inputs.mkdir()
     for key in ("solidMesh","fluidMesh"):
         origin=p[key]; snapshot=inputs/(key+origin.suffix)
@@ -289,7 +298,7 @@ def solve(p,case,bin_dir,env,resources):
                 *(f for f in prev_fluid.rglob("*") if f.is_file())]
     return dict(solver="fluid-structure",fluid="OpenFOAM 13 incompressibleFluid ALE",solid="MFEM Newmark",
                 units="SI",converged=True,steps=p["steps"],endStep=initial_step+p["steps"],
-                interfaceIterations=iterations,signature=signature,
+                interfaceIterations=iterations,signature=signature,interfaceContractSha256=interface_sha,
                 restartFiles={str(f.relative_to(case)):digest(f) for f in checkpoint},
                 **({"couplingMethod":"precice","preciceVersion":release} if coupling else {}),**records[-1])
 

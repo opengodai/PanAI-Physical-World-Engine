@@ -2590,7 +2590,10 @@ def geology_grid_to_groundwater(source, target, parameters):
 
 def groundwater_head_config(parameters, target):
     record(parameters, ())
-    return record(target, ("schemaVersion", "domainId", "modelId", "maximumRmseM"))
+    target = record(target, ("schemaVersion", "domainId", "modelId", "maximumRmseM"), ("fallback",))
+    if target.get("fallback", "reject") not in ("reject", "native"):
+        raise ValueError("Choose reject or native for a rejected surrogate")
+    return target
 
 
 def groundwater_head_to_physicsnemo(source, target, parameters):

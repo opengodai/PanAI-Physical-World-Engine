@@ -90,6 +90,16 @@ def body_state(position, orientation, linear, angular):
     return dict(zip(("positionM", "orientationXyzw", "linearVelocityMps", "angularVelocityRadS"), values))
 
 
+def newton_boxes(builder, bodies, newton, wp):
+    indices = {}
+    for name, (size, position, density) in bodies.items():
+        index = builder.add_body(xform=wp.transform(wp.vec3(*position), wp.quat_identity()), label=name)
+        builder.add_shape_box(index, hx=size[0]/2, hy=size[1]/2, hz=size[2]/2,
+                              cfg=newton.ModelBuilder.ShapeConfig(density=density))
+        indices[name] = index
+    return indices
+
+
 def newton_frames(device, dt, steps, gravity, ground, bodies, actions):
     import newton
     import warp as wp
@@ -97,12 +107,7 @@ def newton_frames(device, dt, steps, gravity, ground, bodies, actions):
     builder = newton.ModelBuilder(gravity=(0, 0, gravity))
     if ground:
         builder.add_ground_plane()
-    indices = {}
-    for name, (size, position, density) in bodies.items():
-        index = builder.add_body(xform=wp.transform(wp.vec3(*position), wp.quat_identity()), label=name)
-        builder.add_shape_box(index, hx=size[0]/2, hy=size[1]/2, hz=size[2]/2,
-                              cfg=newton.ModelBuilder.ShapeConfig(density=density))
-        indices[name] = index
+    indices = newton_boxes(builder, bodies, newton, wp)
     model = builder.finalize(device=device)
     state, next_state = model.state(), model.state()
     solver, control = newton.solvers.SolverXPBD(model), model.control()

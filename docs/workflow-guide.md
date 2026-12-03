@@ -72,6 +72,32 @@ Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向
 
 构建时启用 `ARCHGPT_BUILD_OPEN3D` 与 `PANAI_BUILD_GAUSSIAN_OBSERVATION`，并使用包含 Vulkan GUI 渲染器的 Open3D C++ SDK。配置 `PANAI_OPEN3D_RESOURCE_DIR` 指向 SDK 的渲染资源目录。可通过 `PANAI_GAUSSIAN_EXECUTABLE` 指定 `panai-open3d-gaussian` 的绝对路径。Linux 合成工况使用 Vulkan 软件设备验证了末态 RGB 与深度输出。 [Open3D 0.20.0 Gaussian 渲染](https://github.com/isl-org/Open3D/releases/tag/v0.20.0)
 
+### 持续世界会话
+
+`POST /api/v1/world-sessions` 或 SDK 的 `openWorldSession(request, key)` 在已有项目的指定世界版本中创建持续运行的 Gazebo 场景。请求包含 `projectId`、`worldRevision` 和 `collision`。碰撞配置使用已登记的 PLY，刚体 `scene` 声明步长、刚体和可选的重力与地面。创建时从第 0 步开始。
+
+- `imuBodyId` 绑定一个刚体，`imuEverySteps` 给出 IMU 观测间隔。`camera: {everySteps, observation}` 使用已登记的 Gaussian 模型和世界或随体相机。RGB／深度回执对应相机采样点的刚体状态，IMU 样本保留原生仿真时间戳。
+- `POST /api/v1/world-sessions/{id}/steps` 接收 `expectedStep`、`steps` 和区间内速度 `actions`，同时要求 `Idempotency-Key`。不同请求在同一求解器实例中追加动作。每批至多 120 步和 8 个相机采样点，每个会话至多 12000 步、256 批。帧回执包含末态、IMU 样本和相机文件引用。
+- `GET /api/v1/world-sessions/{id}` 查询状态与已归档帧。会话进程中断后，可通过 `POST /api/v1/world-sessions/{id}/restore` 以归档的网格和动作重建，并逐批验证状态摘要。此后端的恢复模式为 `verified-replay`。已有相机帧继续引用原归档。`POST /api/v1/world-sessions/{id}/close` 关闭并释放会话。
+
+### 导入 OpenUSD 物理场景
+
+`openusd-physics --usd-physics-json` 从项目 `usd-inputs/` 读取自包含的 USDA 或 USDC。工况包含 `schemaVersion: 1`、`assetId`、`modelId`、`frameId`、`sourceFile`、`sourceSha256`。使用 `usd-physics` 世界模型绑定登记源文件，将 `PANAI_OPENUSD_PHYSICS_PYTHON` 指向安装了 OpenUSD Python 绑定的解释器。结果保留原 Prim 路径、轴向和长度／质量单位，以及刚体、碰撞体、关节、驱动、材质和相机信息。
+
+创建持续会话时可用 `usdScene: {modelId, sourceFile, sourceSha256, dtSeconds, ground}` 提供刚体场景，此时省略 `collision.scene`。`ground` 为可选开关。用 `usd-rigid-body` 绑定将每个 USD Prim 路径登记为世界资产，`entityId` 使用原 Prim 路径。会话转换米制、质量和 Y-up／Z-up，归档读取回执并从转换后的刚体初态推进。当前 Gazebo 导入支持轴对齐的动态盒体，要求显式质量或密度。关节、关节组、物理材质和额外碰撞体保留在描述结果中，超出当前 Gazebo 导入范围的配置会被拒绝。
+
+### Newton 批量世界轨迹
+
+`newton-batch --newton-batch-json` 在同一个 Newton 模型中运行互相隔离的刚体世界。配置 `PANAI_NEWTON_BATCH_PYTHON` 使用安装了 Newton 和 Warp 的解释器。工况包含 `schemaVersion: 1`、现有刚体 `scene`、`worlds`、`episodes`、`seed` 和 `sampleEverySteps`。`horizontalJitterM` 可给每个回合的各世界施加可复现的初始水平偏移。`actionsByWorld` 可用 `world`、`step`、`body`、`setVelocityMps` 指定单世界速度动作。同一步同一刚体的单世界动作优先于场景动作。
+
+结果按回合、世界编号和仿真时刻导出刚体状态。每个回合从同一模型的初态重置，并重新应用偏移。回执记录设备、环境步数和包含轨迹归档的耗时。该接口提供批量仿真与训练数据入口。
+
+### 耦合接口约定
+
+OpenFOAM／MFEM 流固耦合和 MuJoCo 刚柔接触都会发布 `interface-contract.json`。同一格式记录参与方、交换的物理量、单位、坐标系、采样位置、时间窗、接受条件和回滚能力。原生结果回执包含约定文件的 SHA-256。
+
+需要固定接口版本的调用方可将先前归档的约定作为输入 `interfaceContract`。求解器在执行前核对单位、时间窗和其他字段。preCICE 记录迭代检查点，Aitken 流固耦合记录上个接受窗口的重放，MuJoCo 刚柔接触记录同一个原生求解器的单步约束和网格接受条件。
+
 ### MARSIM LiDAR 扫描
 
 在 Linux amd64 环境中，从仓库根目录运行 `bash scripts/build-lidar-native.sh` 可构建四个 LiDAR 后端共用的 Noetic 容器环境。脚本使用固定上游提交，默认将产物写入 `build-lidar-native/`，并打印需要设置的运行时路径。已准备本地镜像时，可通过 `PANAI_LIDAR_NATIVE_IMAGE` 复用。项目源文件与构建环境分开存放，作业容器使用隔离网络。
@@ -756,7 +782,9 @@ Linux 构建时通过 `PANAI_FSVOLLIB_INCLUDE_DIR` 和 `PANAI_FSVOLLIB_LIBRARY` 
 
 脚本 [train-groundwater-fno.py](../scripts/train-groundwater-fno.py) 通过 PanAI 调用 MODFLOW 6 生成训练与留出工况，用 PhysicsNeMo 2.3 的 FNO 训练。调用格式为 `python scripts/train-groundwater-fno.py ENGINE OUTPUT`。输出目录包含按 SHA-256 登记的权重以及留出误差和线性基线。同一网格支持单层稳态承压流、东西两侧定水头及其余边界无流。
 
-设置 `PANAI_PHYSICSNEMO_GROUNDWATER_PYTHON` 指向 PhysicsNeMo 环境，设置 `PANAI_PHYSICSNEMO_GROUNDWATER_REGISTRY` 指向生成的 `registry.json`。将 `groundwater` 的 `headReference` 端口绑定到同一世界资产上的 `physicsnemo-groundwater` 节点。预测输入为导水率和边界条件，MODFLOW 原生水头用于评估。工作台归档水头场、米制误差、原生来源和模型摘要，并拒绝训练集内的评估工况或超过给定 RMSE 的结果。 [PhysicsNeMo FNO](https://docs.nvidia.com/physicsnemo/latest/physicsnemo/examples/cfd/darcy_fno/README.html)
+设置 `PANAI_PHYSICSNEMO_GROUNDWATER_PYTHON` 指向 PhysicsNeMo 环境，设置 `PANAI_PHYSICSNEMO_GROUNDWATER_REGISTRY` 指向生成的 `registry.json`。将 `groundwater` 的 `headReference` 端口绑定到同一世界资产上的 `physicsnemo-groundwater` 节点。预测输入为导水率和边界条件，MODFLOW 原生水头用于评估。工作台归档水头场、米制误差、原生来源和模型摘要，并拒绝训练集内的评估工况及校验失败的权重。
+
+`fallback` 默认为 `reject`。设置为 `native` 时，代理超出适用范围、违反物理边界或超过 RMSE 阈值会使 `selectedHead` 端口返回此次归档的 MODFLOW 水头。端口记录采用来源、拒绝原因、阈值及已计算的误差。代理通过检查时，`selectedHead` 与 `headPrediction` 都提供代理水头。 [PhysicsNeMo FNO](https://docs.nvidia.com/physicsnemo/latest/physicsnemo/examples/cfd/darcy_fno/README.html)
 
 ```json
 {"node":"native-flow","port":"headReference","adapter":"groundwater-head-to-physicsnemo","parameters":{}}

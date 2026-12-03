@@ -2,8 +2,11 @@ find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
 configure_file(run.py.in panai-physical-ai @ONLY)
 configure_file(tasks.py physical_ai_tasks.py COPYONLY)
 configure_file(world.py physical_ai_world.py COPYONLY)
+configure_file(newton_batch.py physical_ai_newton_batch.py COPYONLY)
 configure_file(gazebo_world.py physical_ai_gazebo_world.py COPYONLY)
 configure_file(gazebo_mesh.py physical_ai_gazebo_mesh.py COPYONLY)
+configure_file(gazebo_session.py physical_ai_gazebo_session.py COPYONLY)
+configure_file(usd_physics.py physical_ai_usd_physics.py COPYONLY)
 configure_file(gaussian_observation.py physical_ai_gaussian_observation.py COPYONLY)
 configure_file(gazebo_imu.py physical_ai_gazebo_imu.py COPYONLY)
 configure_file(carla_vehicle.py physical_ai_carla_vehicle.py COPYONLY)
@@ -83,6 +86,8 @@ configure_file(milling_energy.py physical_ai_milling_energy.py COPYONLY)
 configure_file(mineral_processing.py physical_ai_mineral_processing.py COPYONLY)
 configure_file(groundwater.py physical_ai_groundwater.py COPYONLY)
 configure_file(groundwater_fno.py physical_ai_groundwater_fno.py COPYONLY)
+configure_file(field_admission.py physical_ai_field_admission.py COPYONLY)
+configure_file(interface_contract.py panai_interface_contract.py COPYONLY)
 configure_file(borehole_geology.py physical_ai_borehole_geology.py COPYONLY)
 configure_file(circuit.py physical_ai_circuit.py COPYONLY)
 configure_file(board_thermal.py physical_ai_board_thermal.py COPYONLY)
@@ -130,8 +135,11 @@ if(PANAI_FSVOLLIB_INCLUDE_DIR OR PANAI_FSVOLLIB_LIBRARY)
 endif()
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_world.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_newton_batch.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gazebo_world.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gazebo_mesh.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gazebo_session.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_usd_physics.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gaussian_observation.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gazebo_imu.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_carla_vehicle.py"
@@ -194,6 +202,8 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_mineral_processing.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_groundwater.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_groundwater_fno.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_field_admission.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/panai_interface_contract.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_borehole_geology.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_circuit.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_board_thermal.py"

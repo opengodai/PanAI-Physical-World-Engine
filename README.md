@@ -2,7 +2,9 @@
 
 **面向物理 AI 的世界引擎。** PanAI 将场景、刚体、传感器和多物理系统绑定到同一个世界版本。应用可以施加动作、推进仿真、读取观测，并从归档状态续算。每次作业保留资产、仿真时钟、输入、求解器版本和结果来源。
 
-[下载 v0.6.0](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.6.0) · [构建引擎](docs/engine-guide.md#构建和入口) · [工作流示例](docs/workflow-guide.md) · [项目授权](LICENSE.md)
+[下载 v0.7.0](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.7.0) · [构建引擎](docs/engine-guide.md#构建和入口) · [工作流示例](docs/workflow-guide.md) · [项目授权](LICENSE.md)
+
+v0.7.0 加入持续世界会话。应用可在同一 Gazebo 场景里连续提交动作、采集同步观测，并从归档动作逐批校验恢复。 [版本说明](docs/release-v0.7.0.md)
 
 ## 从物理状态到下一步动作
 
@@ -49,15 +51,15 @@ CARLA 和 Cosmos 3 已提供可选接入。CARLA 原生车辆运行、Cosmos 3 �
 
 | 交付 | 版本与入口 |
 |---|---|
-| 浏览器 SDK | [v0.6.0 安装包](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.6.0/panai-physical-world-engine-sdk-0.6.0.tgz) · [SHA-256 清单](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.6.0/SHA256SUMS) |
-| Linux 引擎、工作台与 C++ SDK | [v0.6.0 发行附件](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.6.0) · [全平台包说明](docs/engine-guide.md#全平台发布包) |
+| 浏览器 SDK | [v0.7.0 安装包](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.7.0/panai-physical-world-engine-sdk-0.7.0.tgz) · [SHA-256 清单](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.7.0/SHA256SUMS) |
+| Linux 引擎、工作台与 C++ SDK | [v0.7.0 发行附件](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.7.0) · [全平台包说明](docs/engine-guide.md#全平台发布包) |
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
-mkdir panai-v0.6.0
-tar -xzf PanAI-Physical-World-Engine-0.6.0-1e7627f-platform-linux-x86_64.tar.gz -C panai-v0.6.0
-./panai-v0.6.0/panai capabilities
-./panai-v0.6.0/panai serve --host 127.0.0.1 --port 8077
+mkdir panai-v0.7.0
+tar -xzf PanAI-Physical-World-Engine-0.7.0-*-platform-linux-x86_64.tar.gz -C panai-v0.7.0
+./panai-v0.7.0/panai capabilities
+./panai-v0.7.0/panai serve --host 127.0.0.1 --port 8077
 ```
 
 打开 `http://127.0.0.1:8077` 查看工作台。程序包依赖宿主提供的原生库与上游运行环境。按发行附件中的 `PLATFORM-MANIFEST.json` 配置需要的后端。 [全平台安装说明](docs/engine-guide.md#全平台发布包)
@@ -67,7 +69,7 @@ tar -xzf PanAI-Physical-World-Engine-0.6.0-1e7627f-platform-linux-x86_64.tar.gz 
 **浏览器 SDK**
 
 ```sh
-npm install ./panai-physical-world-engine-sdk-0.6.0.tgz
+npm install ./panai-physical-world-engine-sdk-0.7.0.tgz
 ```
 
 `PanAIPlatformClient` 可提交场景、查询状态和继续推进世界。通过 `runDepth()` 提交连续深度控制作业后，可查询每轮动作、深度依据和下一次续算来源。 [浏览器 SDK](sdk/browser) · [深度控制请求](docs/workflow-guide.md#由深度观测推进世界)
