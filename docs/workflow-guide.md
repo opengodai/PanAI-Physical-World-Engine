@@ -43,6 +43,38 @@ Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向
 
 `gazebo --scene-json` 使用 Gazebo Sim 10.7 和 DART 执行 PanAI 的盒体场景。将 `PANAI_GAZEBO_PYTHON` 指向同时安装 `gz-sim-python` 和配套 `gz-math-python` 的 Conda 环境。原生 SDF、位姿、线速度、角速度和末态随作业归档，可用统一世界推进接口施加速度动作并续算。 [Gazebo Sim Python API](https://gazebosim.org/api/sim/10/python_interfaces.html)
 
+### MARSIM LiDAR 扫描
+
+在 Linux amd64 环境中，从仓库根目录运行 `bash scripts/build-lidar-native.sh` 可构建四个 LiDAR 后端共用的 Noetic 容器环境。脚本使用固定上游提交，默认将产物写入 `build-lidar-native/`，并打印需要设置的运行时路径。已准备本地镜像时，可通过 `PANAI_LIDAR_NATIVE_IMAGE` 复用。项目源文件与构建环境分开存放，作业容器使用隔离网络。
+
+`marsim --marsim-json` 从绑定到世界资产的 PCD 地图生成合成 LiDAR 观测。工况提供 `schemaVersion: 1`、`assetId`、`modelId`、`frameId`、`sourceFile`、`sourceSha256`、`positionM`、`yawRad` 和 `rangeM`。输入 PCD 位于项目的 `lidar-inputs/`。结果端口归档世界坐标系下的点云、点数和源地图摘要。
+
+`PANAI_MARSIM_EXECUTABLE` 指向已配置的启动器。启动器在隔离网络中启用 ROS Noetic 和 MARSIM 的 `map_pub`、`pcl_render_node`，并将原有三个参数（归档地图、工况 JSON、结果 PCD）按顺序传给 `scripts/marsim-ros-scan.py`。三个文件路径相对于作业目录。ROS 原生日志随作业归档。 [MARSIM 上游源码](https://github.com/hku-mars/MARSIM/tree/2a287bb196eb35375636c3aa6ac6c6be45ebb1f3)
+
+Linux 运行包提供 `panai-marsim-container` 启动器。将 `PANAI_LIDAR_NATIVE_IMAGE` 设置为本地 ROS 镜像的完整 `sha256:` ID，并将 `PANAI_LIDAR_NATIVE_WORKSPACE` 设置为已在容器中按 `/work` 布局构建的 catkin 工作区根目录。启动器从该目录读取 `out/catkin/devel/setup.bash`，容器仅可写当前作业目录。
+
+为 MARSIM 工况设置 `runLio: true` 时，同一作业会把原生扫描转换为带重力和点时间的静止传感器合成录包，再运行 FAST-LIVO2。可再设置 `reconstructMesh: true` 让 ImMesh 直接处理配准点云。MARSIM 扫描保留源地图坐标，后两项产物使用 FAST-LIVO2 的局部 `camera_init` 坐标。作业归档各阶段的原生工件。
+
+### FAST-LIVO2 与 ImMesh
+
+`fast-livo2 --fast-livo2-json` 回放项目 `lidar-inputs/` 下不超过 12 秒的合成 ROS 1 录包。工况提供 `schemaVersion: 1`、`assetId`、`frameId`、`childFrameId`、`sourceFile`、`sourceSha256`、`mode`、`extrinsics` 和 `camera`。LiDAR 与 IMU 分别使用 `/livox/lidar` 的 Livox CustomMsg 和 `/livox/imu` 的 Imu。`lio` 模式读取这两路，`livo` 模式还读取 `/left_camera/image`。标定键与 FAST-LIVO2 的 `extrin_calib` 及 Pinhole 相机配置一致。原生位姿与配准点云随作业归档，地图坐标与 FAST-LIVO2 的 `camera_init` 对齐。
+
+将 `PANAI_FAST_LIVO2_EXECUTABLE` 指向 `panai-fast-livo2-container`，并配置与 MARSIM 相同的工作区和镜像变量。工况设 `reconstructMesh: true` 且配置 `PANAI_IMMESH_EXECUTABLE` 后，作业直接把配准后的点云交给 ImMesh，输出同一坐标系下的 PLY 三角网格。
+
+`immesh --immesh-json` 也可处理已登记的 PCD 地图。工况包含 `schemaVersion: 1`、`assetId`、`frameId`、`modelId`、`sourceFile` 和 `sourceSha256`。将 `PANAI_IMMESH_EXECUTABLE` 指向 `panai-immesh-container`。在构建 ImMesh 前，对固定源码应用 `scripts/immesh-panai-offline.patch`，以启用复用上游三角化及 PLY 导出的批处理入口。 [FAST-LIVO2](https://github.com/hku-mars/FAST-LIVO2/tree/0d2c0346107b75b59934975adec9a6eeeb913c64) · [ImMesh](https://github.com/hku-mars/ImMesh/tree/3bbc89e4cd2acfa4797834e79b06e8e86b3fa891)
+
+### BALM 多帧精修
+
+`balm --balm-json` 接收同一传感器坐标系中的 3 至 20 帧 PCD。工况包含 `schemaVersion: 1`、`assetId`、`frameId`、`childFrameId`、`voxelSizeM` 和 `scans`。每帧包含 ROS `stamp`、`sourceFile`、`sourceSha256`、`positionM` 和 `orientationXyzw`。PCD 放在项目的 `lidar-inputs/`。输出保留输入时钟和首帧的世界位姿，并归档精修后的位姿序列、原生平面残差和扫描输入。
+
+共用构建脚本使用上游 BALM2 源码及 PCL、ROS `rostime` 生成 `out/balm-refine-native`。将 `PANAI_BALM_EXECUTABLE` 设为 `panai-balm-container` 的绝对路径，并设置构建脚本打印的 `PANAI_BALM_NATIVE_BINARY` 与 `PANAI_LIDAR_NATIVE_IMAGE`。已有本机原生程序时可将 `PANAI_BALM_EXECUTABLE` 直接指向该程序。 [BALM2 原生求解实现](https://github.com/hku-mars/BALM/tree/5dc1bf927fcb65ef17f0e687f553c234d6b17365/src/benchmark)
+
+### CARLA 车辆动力学
+
+`carla --carla-vehicle-json` 把 CARLA 车辆动力学接入 PanAI 工作流。使用已部署的专用本机 CARLA 实例，将 `PANAI_CARLA_PYTHON` 指向装有同版本客户端的解释器，并设置 `PANAI_CARLA_RPC_PORT`。作业要求实例已加载所需地图，并已配置为同步模式和指定的固定步长。PanAI 是该实例唯一推进时钟的客户端。
+
+输入包含 `schemaVersion: 1`、车辆 `assetId`、世界原点 `frameId`、`mapName`、车辆 `blueprint`、`spawnIndex`、`dtSeconds`（0.01 至 0.05）以及 1 至 120 帧的 `controls`。每帧控制包含 `throttle`、`steer`、`brake`，其中转向范围为 -1 至 1，油门和制动范围为 0 至 1。世界原点与 CARLA 地图原点重合，坐标轴通过 Y 轴反号转换为右手坐标。状态查询提供位置、速度分量及速率，作业归档原生帧号、控制输入和轨迹。 [CARLA Python API](https://carla-ue5.readthedocs.io/en/latest/python_api/)
+
 ### MOOSE 瞬态热扩散
 
 `moose-heat --moose-heat-json` 用 MOOSE 对一维平板求解瞬态热扩散。将 `PANAI_MOOSE_EXECUTABLE` 指向 INL 官方运行时的 `moose-opt`，工况以 SI 单位给出板厚、热扩散率、初始和两端温度、探针位置及固定时间步。工作台可将工况绑定到热体或墙板资产。原生输入、日志和 CSV 随作业归档。查询物理量为 `temperature`，单位 K。 [MOOSE 官方运行时](https://mooseframework.inl.gov/getting_started/installation/moose_conda_binary.html)

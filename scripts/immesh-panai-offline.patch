@@ -1,0 +1,52 @@
+diff --git a/src/ImMesh_node.cpp b/src/ImMesh_node.cpp
+index f3d25f8..d44371e 100644
+--- a/src/ImMesh_node.cpp
++++ b/src/ImMesh_node.cpp
+@@ -205,8 +205,47 @@ void get_last_avr_pose( int current_frame_idx, Eigen::Quaterniond &q_avr, vec_3
+     q_avr = q_avr * Eigen::Quaterniond( lidar_frame_to_camera_frame );
+ }
+
++void incremental_mesh_reconstruction(pcl::PointCloud<pcl::PointXYZI>::Ptr, Eigen::Quaterniond, Eigen::Vector3d, int);
++
++int panai_offline_mesh(const std::string& input, const std::string& output)
++{
++    pcl::PointCloud<pcl::PointXYZI>::Ptr points(new pcl::PointCloud<pcl::PointXYZI>());
++    pcl::PCLPointCloud2 header;
++    pcl::PCDReader reader;
++    if (reader.readHeader(input, header) < 0 || static_cast<uint64_t>(header.width) * header.height > 500000
++        || reader.read(input, *points) < 0 || points->size() < 100 || points->size() > 500000)
++        return 2;
++    for (auto& point : *points) {
++        if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z)
++            || std::abs(point.x) > 10000. || std::abs(point.y) > 10000. || std::abs(point.z) > 10000.)
++            return 2;
++        if (!std::isfinite(point.intensity))
++            point.intensity = 0;
++    }
++    g_triangles_manager.m_pointcloud_map = &g_map_rgb_pts_mesh;
++    g_triangles_manager.m_region_size = region_size;
++    g_map_rgb_pts_mesh.set_minimum_dis(minimum_pts);
++    g_map_rgb_pts_mesh.set_voxel_resolution(g_meshing_voxel_size);
++    g_map_rgb_pts_mesh.m_recent_visited_voxel_activated_time = 0;
++    g_eigen_vec_vec.resize(2);
++    incremental_mesh_reconstruction(points, Eigen::Quaterniond::Identity(), Eigen::Vector3d::Zero(), 0);
++    std::vector<Triangle_set> triangles;
++    if (g_map_rgb_pts_mesh.m_rgb_pts_vec.size() < 12
++        || g_triangles_manager.get_all_triangle_list(triangles, nullptr, 0) <= 0)
++        return 3;
++    save_to_ply_file(output, 0., 20.);
++    return 0;
++}
++
+ int main( int argc, char **argv )
+ {
++    if (argc == 4 && std::string(argv[1]) == "--panai-offline") {
++        const int result = panai_offline_mesh(argv[2], argv[3]);
++        std::cout.flush();
++        std::cerr.flush();
++        // The GUI process globals are not safe to tear down outside the GUI lifecycle.
++        std::_Exit(result);
++    }
+     // Setup window
+     pcl::console::setVerbosityLevel( pcl::console::L_ALWAYS );
+     Common_tools::printf_software_version();

@@ -4,8 +4,30 @@ configure_file(tasks.py physical_ai_tasks.py COPYONLY)
 configure_file(world.py physical_ai_world.py COPYONLY)
 configure_file(gazebo_world.py physical_ai_gazebo_world.py COPYONLY)
 configure_file(gazebo_imu.py physical_ai_gazebo_imu.py COPYONLY)
+configure_file(carla_vehicle.py physical_ai_carla_vehicle.py COPYONLY)
 configure_file(lidar_odometry.py physical_ai_lidar_odometry.py COPYONLY)
 configure_file(lidar_map.py physical_ai_lidar_map.py COPYONLY)
+configure_file(marsim_scan.py physical_ai_marsim_scan.py COPYONLY)
+configure_file(balm_refine.py physical_ai_balm_refine.py COPYONLY)
+configure_file(fast_livo2.py physical_ai_fast_livo2.py COPYONLY)
+configure_file(immesh.py physical_ai_immesh.py COPYONLY)
+configure_file(../scripts/marsim-ros-scan.py panai-marsim-ros-scan COPYONLY)
+configure_file(../scripts/fast-livo2-ros.py panai-fast-livo2-ros COPYONLY)
+configure_file(../scripts/marsim-container.sh panai-marsim-container COPYONLY
+  FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+configure_file(../scripts/balm-container.sh panai-balm-container COPYONLY
+  FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+configure_file(../scripts/fast-livo2-container.sh panai-fast-livo2-container COPYONLY
+  FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+configure_file(../scripts/immesh-container.sh panai-immesh-container COPYONLY
+  FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/panai-marsim-ros-scan"
+                 "${CMAKE_CURRENT_BINARY_DIR}/panai-marsim-container"
+                 "${CMAKE_CURRENT_BINARY_DIR}/panai-balm-container"
+                 "${CMAKE_CURRENT_BINARY_DIR}/panai-fast-livo2-ros"
+                 "${CMAKE_CURRENT_BINARY_DIR}/panai-fast-livo2-container"
+                 "${CMAKE_CURRENT_BINARY_DIR}/panai-immesh-container"
+  DESTINATION bin COMPONENT EngineRuntime)
 configure_file(moose_heat.py physical_ai_moose_heat.py COPYONLY)
 configure_file(code_aster_heat.py physical_ai_code_aster_heat.py COPYONLY)
 configure_file(code_aster_structure.py physical_ai_code_aster_structure.py COPYONLY)
@@ -108,8 +130,13 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_world.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gazebo_world.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_gazebo_imu.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_carla_vehicle.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_lidar_odometry.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_lidar_map.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_marsim_scan.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_balm_refine.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_fast_livo2.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_immesh.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_moose_heat.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_code_aster_heat.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_code_aster_structure.py"
