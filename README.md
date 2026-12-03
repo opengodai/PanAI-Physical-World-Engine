@@ -59,6 +59,12 @@ PanAI 从维基共享资源的 **19 张实拍照片**中注册了 **16 个视角
 
 PanAI 在 WGS84 世界中登记国际空间站（NORAD 25544），从 **2026 年 6 月 19 日**的公开两行轨道根数传播 **93 分钟**，同步归档高度、星下轨迹与日照。该时段采样高度为 **416.2–435.3 km**，计算得到约 **36.0 分钟**处于地球本影。三维视图使用 NASA/JSC 的空间站模型和 NASA 地球影像，轨道与日照面板回放同一次 PanAI 作业。三维视角和站体姿态用于展示模型。 [运行工况](physical-ai/iss-orbit-example.json) · [归档与日照接口](docs/workflow-guide.md#民用卫星轨道与地面可见窗口) · [CelesTrak 轨道根数](https://celestrak.org/software/tutorials/sgp4.php) · [NASA/JSC IGOAL 空间站模型](https://science.nasa.gov/3d-resources/international-space-station-iss-d-igoal/) · [NASA Blue Marble 地球影像](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/)
 
+### 双水源供水与泵站调度
+
+[![PanAI 回放 EPA Net3 供水管网中的压力、主干流向、泵站开关和水箱水位](docs/images/panai-net3-water.gif)](docs/net3-water-network.md)
+
+PanAI 用 **EPA Net3** 的原始管网、泵曲线和水箱控制运行 24 小时。需水倍率从 **1.00** 调到 **1.15** 后，335 号泵的运行时间由 **6.90 h** 增至 **15.08 h**。动图同步显示管网压力、泵站运行状态及两种工况的水箱水位和泵组功率。 [输入来源、结果与复现命令](docs/net3-water-network.md)
+
 ### 求解器与接口验收
 
 <details>
