@@ -14,7 +14,7 @@
 
 算例采用单端固定、另一端向下施加 **2 kN** 的静力试载。35 mm 目标网格尺寸生成 **8,055 个节点**，最大位移 **4.324 mm**，较同工况梁理论值 **4.318 mm** 高 **0.15%**。60 mm 网格的结果为 **4.252 mm**。动图将静态位移逐步放大至 **25 倍**以便观察。算例保留原始 IFC 的 SHA-256、构件身份、网格、边界条件和 MED 求解结果。 [运行入口](cae/advanced/ifc_i_beam.py)
 
-[北京天坛实景重建](#北京天坛祈年殿实景重建) · [汽车行驶与充电](#专业场景)
+[北京天坛实景重建](#北京天坛祈年殿实景重建) · [吉普角斗士行驶工况](#专业场景)
 
 ## 六轴联动加工
 
@@ -34,7 +34,7 @@ python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
 
 [![PanAI 原创飞行器外观概念，机背带有「PanAI原创第六代战斗机」标识](docs/images/panai-aircraft-concept-marked.gif)](docs/images/panai-aircraft-concept-marked.gif)
 
-这是用 AI 辅助构建的虚构飞行器外观概念。机背印有「PanAI原创第六代战斗机」字样，镜头绕行一周并保持整机在画面内。F-47 的公开艺术渲染作为造型参考。 [美空军公开参考图](https://www.edwards.af.mil/News/Photos/Art/igphoto/2003675237/)
+这是用 AI 辅助构建的虚构飞行器外观概念。机背标识为 `PanAI原创第六代战斗机`。镜头绕行一周并保持整机在画面内。F-47 的公开艺术渲染作为造型参考。 [美空军公开参考图](https://www.edwards.af.mil/News/Photos/Art/igphoto/2003675237/)
 
 ### 北京天坛祈年殿实景重建
 
@@ -45,12 +45,12 @@ PanAI 从维基共享资源的 **19 张实拍照片**中注册了 **16 个视角
 ## 专业场景
 
 <p align="center">
-  <a href="docs/workflow-guide.md#到站充电与配电负载"><img src="docs/images/pro-ev.gif" width="48%" alt="汽车 · 行驶到充电。按驾驶循环回放车速与电耗，接着展示到站队列、占用及受馈线限制后的充电功率。"></a>
+  <a href="https://www.fueleconomy.gov/feg/noframes/47620.shtml"><img src="docs/images/panai-jeep-gladiator.gif" width="48%" alt="吉普角斗士双排座皮卡外观模型，结合公开城市驾驶循环显示目标车速与折算距离。"></a>
   <a href="docs/workflow-guide.md#肌骨工程仿真"><img src="docs/images/pro-biomechanics.gif" width="48%" alt="医疗工程 · 肌骨动力学。在 MyoHub 肱骨、桡骨与尺骨网格上回放关节运动，显示肌肉力矩。"></a>
-  <br><a href="docs/workflow-guide.md#到站充电与配电负载"><strong>汽车 · 行驶到充电</strong></a> · <a href="docs/workflow-guide.md#肌骨工程仿真"><strong>医疗工程 · 肌骨动力学</strong></a>
+  <br><a href="https://www.fueleconomy.gov/feg/noframes/47620.shtml"><strong>吉普角斗士 · 城市驾驶循环</strong></a> · <a href="docs/workflow-guide.md#肌骨工程仿真"><strong>医疗工程 · 肌骨动力学</strong></a>
 </p>
 
-- **行驶与充电。** PanAI 将车辆到站时刻与净耗电传给站点排程，再按配电馈线可用功率重放充电计划，输出等待时间、供电功率和未完成电量。 [工况与输出](docs/workflow-guide.md#到站充电与配电负载) · [车模与 CC0 说明](https://www.innerscene.com/tools/library/3d-parts/electric-performance-sedan-four-doors-generic-grey-v2-bb3adb5c)
+- **吉普角斗士。** 按 Jeep Gladiator 4WD 汽油皮卡外观建模，回放 EPA UDDS 城市驾驶循环的前 125 秒。车速和累计距离取自标准目标曲线，油耗数字采用 EPA 的车型标签。 [Jeep 车型外观](https://www.jeep.com/az/2024/gladiator/gallery.html) · [EPA 标准驾驶循环](https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules) · [EPA 车型油耗](https://www.fueleconomy.gov/feg/noframes/47620.shtml) · [电动车充电工作流](docs/workflow-guide.md#到站充电与配电负载)
 - **肘关节动力学。** 在 PanAI 工作台将肌骨模型绑定为世界资产，按时段施加肌肉激活和外力矩，回读关节角度、肌肉张力及各肌肉的力矩贡献。 [工况与求解接口](docs/workflow-guide.md#肌骨工程仿真) · [MyoHub 模型与授权](https://github.com/MyoHub/myo_sim/tree/5cd36ee4d823bced6cbd7c02424458ed0fefb2b2)
 
 ### 国际空间站轨道与日照
