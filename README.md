@@ -30,11 +30,11 @@ python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
 
 ## 仿真与验收画廊
 
-### 歼-36 整机外观展示
+### 第六代AI战斗机
 
-[![歼-36 整机外观示意，绕视展示宽体、无尾布局及近菱形翼面](docs/images/panai-j36-exterior.gif)](docs/images/panai-j36-exterior.gif)
+[![第六代AI战斗机整机外观示意，绕视展示宽体、无尾布局及近菱形翼面](docs/images/panai-ai-fighter-concept.gif)](docs/images/panai-ai-fighter-concept.gif)
 
-动图按公开影像重建宽体、无尾和近菱形翼面的可见轮廓，镜头绕行一周并保持整机在画面内。「歼-36」沿用公开报道中的称呼，画面为外观示意。 [公开影像参考](https://www.janes.com/defence-intelligence-insights/defence-news/defence/second-j-36-prototype-breaks-cover)
+整机外观示意参考公开报道中的歼-36影像。镜头绕行一周，展示宽体、无尾布局和近菱形翼面的可见轮廓。 [公开影像参考](https://www.janes.com/defence-intelligence-insights/defence-news/defence/second-j-36-prototype-breaks-cover)
 
 ### 北京天坛祈年殿实景重建
 
