@@ -23,7 +23,7 @@ from panai_rigid_scene import parse_scene
 from panai_world_store import WorldConflict, WorldStore, bind_asset, checked, identifier, revision_id
 from panai_result_transfer import RESULT_ADAPTERS, resolve_spacecraft_shared_bus
 
-VERSION = "@PROJECT_VERSION@"
+VERSION = "@PANAI_RELEASE_VERSION@"
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 TERMINAL = {"succeeded", "failed", "cancelled", "blocked"}
 WORLD_ADVANCE_MODES = {"newton": "verified-native-replay", "genesis-world": "verified-native-replay",

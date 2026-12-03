@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
-project(PanAIPhysicalWorldEngine VERSION 0.4.0 LANGUAGES CXX)
+project(PanAIPhysicalWorldEngine VERSION 0.5.0 LANGUAGES CXX)
+set(PANAI_RELEASE_VERSION "${PROJECT_VERSION}-preview.1")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(CTest)
