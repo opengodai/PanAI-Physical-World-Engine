@@ -1,3 +1,4 @@
 /build*/
+__pycache__/
 /sdk/browser/dist/
 /sdk/browser/node_modules/
