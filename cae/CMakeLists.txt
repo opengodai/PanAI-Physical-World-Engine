@@ -8,6 +8,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     advanced/fracture.cpp advanced/thermal.cpp advanced/checkpoint.cpp advanced/probe.cpp advanced/thermal-load.cpp)
   target_link_libraries(panai-advanced-cae PRIVATE mfem)
   install(FILES advanced/README.md advanced/tension.case advanced/check_fsi.py advanced/check.py
+    advanced/ifc_i_beam.py advanced/ifc_floor_grillage.py
     DESTINATION share/panai/cae/advanced COMPONENT EngineRuntime)
   install(FILES bar.mesh DESTINATION share/panai/cae COMPONENT EngineRuntime)
   find_package(OpenMP QUIET COMPONENTS CXX)

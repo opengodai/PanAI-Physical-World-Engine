@@ -18,7 +18,10 @@ STEEL_E = 210e9
 
 def member(source, guid):
     model = ifcopenshell.open(str(source))
-    beam = model.by_guid(guid)
+    return member_from_model(model, model.by_guid(guid), unit.calculate_unit_scale(model))
+
+
+def member_from_model(model, beam, metres):
     if not beam.is_a("IfcBeam") or not beam.ObjectPlacement or not beam.Representation:
         raise ValueError("Expected a placed IfcBeam with a Body representation")
     items = [item for rep in beam.Representation.Representations
@@ -33,7 +36,6 @@ def member(source, guid):
         raise ValueError("Expected a symmetric I-section with sharp corners and parallel flange faces")
     if not np.allclose(solid.ExtrudedDirection.DirectionRatios, (0, 0, 1)):
         raise ValueError("The extrusion must follow the local section normal")
-    metres = unit.calculate_unit_scale(model)
     w, h, web, flange, length = [float(v) * metres for v in (
         profile.OverallWidth, profile.OverallDepth, profile.WebThickness,
         profile.FlangeThickness, solid.Depth)]
@@ -49,7 +51,7 @@ def member(source, guid):
     if not np.all(np.isfinite(transform)) or not np.allclose(basis.T @ basis, np.eye(3), atol=1e-8):
         raise ValueError("The IFC placement must be a finite rigid transform")
     return {
-        "globalId": guid, "entityId": beam.id(), "name": beam.Name, "ifcSchema": model.schema,
+        "globalId": beam.GlobalId, "entityId": beam.id(), "name": beam.Name, "ifcSchema": model.schema,
         "sectionName": profile.ProfileName, "widthM": w, "depthM": h, "webM": web,
         "flangeM": flange, "lengthM": length, "worldFromSection": transform.tolist(),
     }
@@ -118,7 +120,11 @@ def solve(source, guid, gmsh, solver, out, size, force):
     (out / "member.geo").write_text(geometry(section, size))
     mesh = out / "member.med"
     run_tool([gmsh, "member.geo", "-3", "-format", "med", "-o", mesh, "-v", "2"], out, "gmsh.log")
-    engine = runpy.run_path(str(Path(__file__).resolve().parents[2] / "physical-ai/code_aster_structure.py"))
+    location = Path(__file__).resolve()
+    adapter = location.parents[2] / "physical-ai/code_aster_structure.py"
+    if not adapter.is_file():
+        adapter = location.parents[4] / "bin/physical_ai_code_aster_structure.py"
+    engine = runpy.run_path(str(adapter))
     deck = aster_deck(local / area)
     engine["restricted_deck"](deck)
     commands = out / "member.comm"
