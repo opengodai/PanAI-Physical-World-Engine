@@ -8,38 +8,20 @@ PanAI 调用 COLMAP 4.2.1，用 1,680 像素上限完成特征提取与相机注
 
 发行附件包含完整的本次融合输出，可解压后用点云查看器读取。 [下载 PLY 与来源说明](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.8.1/panai-temple-of-heaven-point-cloud.tar.gz)
 
+## 复现照片、点云与动图
+
+从仓库根目录执行。照片准备使用 Pillow 和 curl。重建和预览使用具备 CUDA 的 PyCOLMAP 4.2.1，渲染还需要 NumPy、SciPy、Pillow 和 DejaVu Sans 字体。将 `PANAI_ENGINE` 设置为可执行的 PanAI 引擎路径。
+
 ```sh
-panai-physical-world-engine reconstruct photos sparse-result --max-image-size 1680 --threads 8
+python scripts/gallery/temple_fetch.py photos
+python scripts/gallery/temple_reconstruct.py "$PANAI_ENGINE" photos tiantan-result
+python scripts/gallery/temple_render.py tiantan-result/dense \
+  tiantan-result/tiantan-geometric.ply panai-temple-of-heaven.gif
 ```
 
-在具备 CUDA 的 PyCOLMAP 环境中，从同一目录运行稠密阶段。
+已有原图时可以向照片准备脚本传入 `--originals DIRECTORY`，用表中的三位数字文件名保存未经缩放的原图。脚本核对预处理后 JPEG 的摘要；重跑时可复用摘要一致的文件。已有同一组照片的 PanAI 稀疏重建结果时，向重建脚本传入 `--sparse DIRECTORY` 可直接运行稠密重建。
 
-```python
-import json
-from pathlib import Path
-import pycolmap as colmap
-
-sparse = Path("sparse-result")
-selected = json.loads((sparse / "result.json").read_text())["selectedModel"]
-dense = Path("tiantan-dense")
-dense.mkdir()
-colmap.undistort_images(
-    output_path=dense, input_path=sparse / selected, image_path=Path("photos"),
-    num_threads=8, undistort_options=colmap.UndistortCameraOptions(max_image_size=1152),
-)
-profile = dense / "stereo/patch-match.cfg"
-profile.write_text(profile.read_text().replace("__auto__, 20", "__auto__, 8"))
-colmap.patch_match_stereo(
-    workspace_path=dense,
-    options=colmap.PatchMatchOptions(
-        gpu_index="0", max_image_size=1152, geom_consistency=True, num_threads=8,
-    ),
-)
-colmap.stereo_fusion(
-    Path("tiantan-geometric.ply"), dense, input_type="geometric", output_type="ply",
-    options=colmap.StereoFusionOptions(num_threads=8, min_num_pixels=2),
-)
-```
+用 `python scripts/gallery/temple_review.py tiantan-result/dense review.jpg 013.jpg tiantan-result/tiantan-geometric.ply` 可检查点云在原照视角中的投影。
 
 ## 照片来源与授权
 

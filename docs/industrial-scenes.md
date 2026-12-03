@@ -19,6 +19,12 @@ done
 
 运行需要 CadQuery、OCCT、Gmsh 和已启用 MFEM 的 PanAI 引擎。每个冷却目录包含 `model.mesh`、`temperature.gf`、`liquid-fraction.gf` 和 `cooling.csv`。
 
+在生成 STEP 和冷却结果的目录运行以下命令。将 `PANAI_SOURCE` 设置为仓库路径。渲染需要 CadQuery、支持 EGL 的 VTK、NumPy、Pillow 和 DejaVu Sans 字体。输出目录中的 `gearbox.gif` 为动图。
+
+```sh
+python "$PANAI_SOURCE/scripts/gallery/gearbox_render.py" gearbox.step . gearbox-frames
+```
+
 ## 算力芯片 INT8 矩阵计算单元
 
 [RTL](../hdl/systolic-int8.sv)实现 4×4 脉动阵列。两组有符号 INT8 操作数分别从西侧和北侧输入，每拍经过一个处理单元。数据有效位随操作数传播，处理单元进行乘法和 INT32 累加。
@@ -31,3 +37,12 @@ panai-physical-world-engine hdl verilator "$VERILATOR" tb int8-run \
 ```
 
 运行目录保留 `compile.log`、`simulation.log` 和 `result.json`。逐拍记录以 `TILE` 开头，输入记录以 `INPUT` 开头。
+
+从仓库根目录运行以下命令可用 Pillow、DejaVu Sans 字体和 FFmpeg 从日志生成动图。
+
+```sh
+python scripts/gallery/chip_render.py int8-run/simulation.log int8-frames
+ffmpeg -framerate 4 -i int8-frames/chip-%02d.png \
+  -lavfi 'split [a][b];[a] palettegen [p];[b][p] paletteuse=dither=bayer' \
+  -loop 0 panai-int8-systolic.gif
+```
