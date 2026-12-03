@@ -2,31 +2,44 @@
 
 **面向物理 AI 的世界引擎。** PanAI 将场景、刚体、传感器和多物理系统绑定到同一个世界版本。应用可以施加动作、推进仿真、读取观测，并从归档状态续算。每次作业保留资产、仿真时钟、输入、求解器版本和结果来源。
 
-[下载 v0.7.0](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.7.0) · [构建引擎](docs/engine-guide.md#构建和入口) · [工作流示例](docs/workflow-guide.md) · [项目授权](LICENSE.md)
+[下载 v0.7.0](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.7.0) · [仿真画廊](#仿真与验收画廊) · [原生 IFC](#原生-ifc-与工程求解) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
 
 v0.7.0 加入持续世界会话。应用可在同一 Gazebo 场景里连续提交动作、采集同步观测，并从归档动作逐批校验恢复。 [版本说明](docs/release-v0.7.0.md)
 
 ## 从物理状态到下一步动作
 
-[![PanAI 深度控制仿真回放，蓝色载体在橙色障碍前停止，随体相机测得约 0.42 米深度](docs/images/panai-world-hero.jpg)](docs/workflow-guide.md#由深度观测推进世界)
+[![Gazebo 载体停车时的 Open3D 深度观测，画面显示 0.30 米](docs/images/panai-depth-feedback-v2.jpg)](docs/workflow-guide.md#由深度观测推进世界)
 
-Gazebo 推进载体位姿，Open3D 输出随体相机深度。PanAI 用上一帧观测选择下一轮速度，自动执行 5 轮后停车。停车时，相机测得的墙面深度约为 **0.42 m**。 [工况与复现步骤](docs/workflow-guide.md#由深度观测推进世界)
+Gazebo 推进载体位姿，Open3D 输出随体相机深度。每轮推进 36 步，步长 5 ms，停车阈值设为 0.31 m。第 7 轮相机测得 **0.30 m**，控制器发出停车动作，末态速度为零。 [深度反馈接口与工况说明](docs/workflow-guide.md#由深度观测推进世界)
 
 ## 仿真与验收画廊
 
 ### 世界推进与物理交互
 
-| 深度反馈控制 | OpenUSD 关节限位 | Newton CUDA 批量仿真 |
-|---|---|---|
-| [![随体相机的视距逐渐缩短，刚体接近障碍后停车](docs/images/panai-world-demo.gif)](docs/workflow-guide.md#由深度观测推进世界) | [![转动关节到达 20 度限位后反向转动](docs/images/panai-joint-limit.gif)](docs/workflow-guide.md#导入-openusd-物理场景) | [![八个隔离环境中只有编号 00 的刚体按动作平移](docs/images/panai-newton-batch.gif)](docs/workflow-guide.md#newton-批量世界轨迹) |
-| Gazebo 动作和相机观测按仿真时间对应。 | 当前 `main` 的 Gazebo 回执记录限位和反向动作。 | 展示一个回合。逐环境动作只改变 00 号环境中的刚体。 |
-
-| MuJoCo 刚柔接触 | OpenFOAM／MFEM 流固耦合 | COLMAP 实景重建 |
-|---|---|---|
-| [![球形压头加载后，弹性样块表面网格产生变形](docs/images/panai-soft-contact.gif)](docs/workflow-guide.md#三维软体压入) | [![蓝色流体网格与橙色固体在界面处耦合](docs/images/panai-fsi-interface.jpg)](cae/advanced/README.md#双向流固耦合) | [![从城堡照片重建的彩色稠密点云](docs/images/panai-colmap-scene.jpg)](docs/verification-guide.md#colmap-稠密重建) |
-| 根据压头位置和四面体节点位移回放加载、保持与卸载。 | preCICE 交换界面力与位移。图中界面位移放大 1500 倍。 | Sceaux 城堡照片重建结果的三维视图，裁去距中心最远的 0.5% 点。 |
+<table>
+  <tr>
+    <td width="33%" valign="top"><a href="docs/workflow-guide.md#由深度观测推进世界"><img src="docs/images/panai-depth-feedback-v2.gif" width="320" alt="相机显示逐轮深度，载体在 0.30 米处停车"></a><br><strong>深度反馈控制</strong><br>画中画用伪彩色显示 Open3D 原生深度帧，读数按控制采样更新。</td>
+    <td width="33%" valign="top"><a href="docs/workflow-guide.md#导入-openusd-物理场景"><img src="docs/images/panai-joint-90.gif" width="320" alt="OpenUSD 转动关节到达 90 度限位并在恢复后反向转动"></a><br><strong>OpenUSD 关节限位</strong><br>当前 <code>main</code> 的算例到达 90° 限位，第 120 步恢复后反向推进。</td>
+    <td width="33%" valign="top"><a href="docs/workflow-guide.md#newton-批量世界轨迹"><img src="docs/images/panai-newton-collision.gif" width="320" alt="八个隔离的 CUDA 环境执行不同初速和方向的刚体动作"></a><br><strong>Newton CUDA 批量仿真</strong><br>8 个环境并行推进。00 号静止，其余环境按各自动作碰撞并推动目标刚体。</td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top"><a href="docs/workflow-guide.md#三维软体压入"><img src="docs/images/panai-soft-contact.gif" width="320" alt="球形压头加载时，弹性样块表面网格产生变形"></a><br><strong>MuJoCo 刚柔接触</strong><br>根据压头位置和四面体节点位移回放加载、保持与卸载。</td>
+    <td width="33%" valign="top"><a href="cae/advanced/README.md#双向流固耦合"><img src="docs/images/panai-fsi-interface.jpg" width="320" alt="流体网格与固体在界面处耦合"></a><br><strong>OpenFOAM／MFEM 流固耦合</strong><br>preCICE 交换界面力与位移。图中界面位移放大 1500 倍。</td>
+    <td width="33%" valign="top"><a href="docs/verification-guide.md#colmap-稠密重建"><img src="docs/images/panai-colmap-orbit.gif" width="320" alt="绕视 Sceaux 城堡照片重建的彩色稠密点云"></a><br><strong>COLMAP 实景重建</strong><br>在三维视角下查看 Sceaux 城堡的照片重建点云。</td>
+  </tr>
+</table>
 
 以上画面使用 Blender 根据归档数据渲染。关节和批量仿真在归档采样间插值。底座、路径与视锥为示意叠加。
+
+### 原生 IFC 与工程求解
+
+[![IFC 直梁轴线转换为 18 个 MED 梁单元，并读取 Code_Aster 的位移场](docs/images/panai-ifc-analysis.gif)](docs/workflow-guide.md#ifc-直梁自动分析与网格)
+
+PanAI 读取原生 `IfcBeam` 的轴线、父级放置和长度单位，以构件 GlobalId 和源文件摘要关联分析结果。算例将 2.5 m 悬臂梁离散为 18 个 MED 梁单元，施加 6 kN 横向端载荷，Code_Aster 算得端部位移 **9.375 mm**。矩形截面由工况给定，动图按载荷比例插值并将位移放大 32 倍。
+
+- **原生建模与交付**可生成 IFC 扫掠构件，用精确几何后端读取模型，导出 GLB 给浏览器和 WebXR 使用。 [设计、工程与现场数据](docs/engine-guide.md#设计工程和现场数据)
+- **构件到结构计算**可从 IFC 直轴矩形截面梁自动生成分析网格和计算命令，归档源 IFC、MED 网格及位移场。 [自动网格与 Code_Aster](docs/workflow-guide.md#ifc-直梁自动分析与网格)
+- **空间到建筑能源**可根据 IFC 空间及围护边界建立 EnergyPlus 热区，读取逐时负荷，并将用电时序交给电池模型回放。 [IFC 热区与逐时负荷](docs/workflow-guide.md#ifc-建筑热区与逐时负荷)
 
 ### 工程与跨领域工作流
 
@@ -39,7 +52,7 @@ Gazebo 推进载体位姿，Open3D 输出随体相机深度。PanAI 用上一帧
   <tr>
     <td width="33%" valign="top"><a href="docs/verification-guide.md#v030-求解器与工作台"><img src="docs/images/panai-structural-gallery.gif" width="320" alt="MFEM 试件从初态拉伸到自由端位移 25 毫米"></a><br><strong>非线性结构</strong><br>按归档载荷步插值回放，Neo-Hookean 试件自由端位移达到 25 mm。</td>
     <td width="33%" valign="top"><a href="docs/verification-guide.md#kicad-板体与-c-sdk-原生-ifc"><img src="docs/images/panai-pcb-gallery.jpg" width="320" alt="STEP 板体上叠加 KiCad 源文件的焊盘和铜线"></a><br><strong>KiCad 与精确 CAD</strong><br>在回读的 STEP 板体上叠加源文件中的焊盘和走线。</td>
-    <td width="33%" valign="top"><a href="docs/workflow-guide.md#热泵耗电与电池供电"><img src="docs/images/panai-energy-gallery.jpg" width="320" alt="EnergyPlus 热区及冬夏设计日逐时热泵用电"></a><br><strong>建筑热区与能源</strong><br>线框取自 EnergyPlus 热区边界，柱高对应冬、夏设计日的逐时用电。</td>
+    <td width="33%" valign="top"><a href="docs/workflow-guide.md#热泵耗电与电池供电"><img src="docs/images/panai-ifc-energy-day.gif" width="320" alt="沿本地时间播放 IFC 热区的冬夏设计日逐时热泵用电"></a><br><strong>IFC 建筑热区与能源</strong><br>按本地时刻播放同一 IFC 热区在冬、夏设计日的逐时用电。</td>
   </tr>
 </table>
 
