@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "satelliteId": "iss-zarya",
+  "elements": {
+    "tle": [
+      "1 25544U 98067A   26170.51159304  .00008252  00000-0  15605-3 0  9991",
+      "2 25544  51.6332 288.5889 0004596 205.0015 155.0751 15.49315858572116"
+    ]
+  },
+  "startOffsetSeconds": 0,
+  "durationSeconds": 5580,
+  "stepSeconds": 30,
+  "solarIllumination": {
+    "ephemerisSha256": "08b20db2ae22488650641c5a9033e5bfda4b1c4b440cfeaf20f621cfa18ecdb3",
+    "stepSeconds": 30
+  }
+}
