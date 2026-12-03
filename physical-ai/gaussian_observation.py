@@ -22,6 +22,16 @@ def pose(world, value):
     return (*position, *(v / norm for v in q))
 
 
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def rotate(vector, orientation):
+    xyz, w = orientation[:3], orientation[3]
+    t = tuple(2 * value for value in cross(xyz, vector))
+    return tuple(v + w * d + c for v, d, c in zip(vector, t, cross(xyz, t)))
+
+
 def run_job(_backend, _device, request):
     root = Path(__file__).parent
     world = runpy.run_path(str(root / "physical_ai_world.py"))
@@ -44,12 +54,19 @@ def run_job(_backend, _device, request):
         raise ValueError("Specify the Gaussian source SHA-256")
     gaussian = pose(world, case["gaussianToWorld"])
 
-    camera = world["record"](case["camera"], ("width", "height", "eyeM", "targetM", "up", "fovYDeg", "nearM", "farM"))
+    camera = world["record"](case["camera"], ("width", "height", "eyeM", "targetM", "up", "fovYDeg", "nearM", "farM"),
+                             ("mountBodyId",))
+    mount_id = camera.get("mountBodyId")
+    if "mountBodyId" in camera and (not isinstance(mount_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", mount_id) or "rigidObservation" not in case):
+        raise ValueError("A mounted camera needs one body from the archived physics state")
     width, height = camera["width"], camera["height"]
     if type(width) is not int or type(height) is not int or not 16 <= width <= 1920 or not 16 <= height <= 1080:
         raise ValueError("Expected observation dimensions between 16x16 and 1920x1080")
     eye, target = (world["vector"](camera[key], -10000, 10000) for key in ("eyeM", "targetM"))
     up = world["vector"](camera["up"], -1, 1)
+    if math.hypot(*cross(tuple(t - e for e, t in zip(eye, target)), up)) < 1e-8:
+        raise ValueError("The observation camera has a degenerate basis")
     fov = world["scalar"](camera["fovYDeg"], 10, 150)
     near = world["scalar"](camera["nearM"], .001, 100)
     far = world["scalar"](camera["farM"], .002, 10000)
@@ -62,7 +79,7 @@ def run_job(_backend, _device, request):
     project = Path(os.environ["PANAI_PHYSICAL_AI_PROJECT_ROOT"]).resolve(strict=True)
     source = Path("observation-source" + Path(filename).suffix)
     snapshot(project / "lidar-inputs", filename, source, digest)
-    config = [(width, height, fov, near, far), (*eye, *target, *up), gaussian]
+    config = []
     files = [request.name, source.name]
     body_count, time = 0, None
     if "rigidObservation" in case:
@@ -86,12 +103,23 @@ def run_job(_backend, _device, request):
         body_count = len(bodies)
         time = world["scalar"](rigid["timeSeconds"], 0, 15)
         config.extend([(1,), pose(world, data["meshToWorld"]), (body_count,)])
+        mounts = []
         for body in bodies:
             world["record"](body, ("id", "sizeM", "positionM", "orientationXyzw"))
             state = {key: body[key] for key in ("positionM", "orientationXyzw")}
-            config.append((*world["vector"](body["sizeM"], .01, 10), *pose(world, state)))
+            body_pose = pose(world, state)
+            config.append((*world["vector"](body["sizeM"], .01, 10), *body_pose))
+            if body["id"] == mount_id:
+                mounts.append(body_pose)
+        if mount_id is not None:
+            if len(mounts) != 1:
+                raise ValueError("The mounted camera body is missing or ambiguous in the physics state")
+            position, q = mounts[0][:3], mounts[0][3:]
+            eye, target = (tuple(a + b for a, b in zip(position, rotate(point, q))) for point in (eye, target))
+            up = rotate(up, q)
     else:
         config.extend([(0,), (0,)])
+    config = [(width, height, fov, near, far), (*eye, *target, *up), gaussian, *config]
     camera_file = Path("observation-native.txt")
     camera_file.write_text("".join(" ".join(map(str, row)) + "\n" for row in config), encoding="ascii")
 
@@ -111,6 +139,7 @@ def run_job(_backend, _device, request):
         raise RuntimeError("Open3D did not publish both observation files")
     info = {"schema": "panai.gaussian-observation.v1", "assetId": case["assetId"], "frameId": frame,
             "modelId": case["modelId"], "sourceSha256": digest, "splatCount": splats, "camera": camera,
+            "cameraWorld": {"eyeM": eye, "targetM": target, "up": up},
             "gaussianToWorld": case["gaussianToWorld"], "bodyCount": body_count, "simulationTimeSeconds": time,
             "rgbFile": rgb.name, "depthFile": depth.name, "depthUnit": "m", "depthConvention": "camera-view-z"}
     if "rigidObservation" in case:

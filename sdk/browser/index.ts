@@ -1946,6 +1946,7 @@ export interface WorldAdvanceRequest {
       readonly width: number; readonly height: number
       readonly eyeM: AssetStateVector; readonly targetM: AssetStateVector; readonly up: AssetStateVector
       readonly fovYDeg: number; readonly nearM: number; readonly farM: number
+      readonly mountBodyId?: string
     }
   }
   readonly actions:
@@ -1953,6 +1954,8 @@ export interface WorldAdvanceRequest {
     | { readonly kind: 'rigid-velocity'; readonly commands: readonly {
         readonly step: number; readonly body: string; readonly setVelocityMps: AssetStateVector
       }[] }
+    | { readonly kind: 'depth-stop'; readonly observationNodeId: string; readonly body: string
+        readonly cruiseSpeedMps: number; readonly stopDistanceM: number }
 }
 
 export interface WorldAdvancePlan {
@@ -1970,6 +1973,17 @@ export interface WorldAdvancePlan {
   readonly collisionMeshSha256?: string
   readonly collisionReceiptSha256?: string
   readonly observationNodeId?: string
+  readonly depthDecision?: {
+    readonly body: string
+    readonly reason: 'clear' | 'obstacle' | 'no-valid-depth'
+    readonly clearanceM: number | null
+    readonly validSamples: number
+    readonly stopDistanceM: number
+    readonly simulationTimeSeconds: number
+    readonly setVelocityMps: AssetStateVector
+    readonly observationSource: AssetStateSource
+    readonly depthSource: AssetStateSource
+  }
   readonly runtimeVersion?: string
   readonly device?: string
 }
@@ -1992,6 +2006,28 @@ export interface WorldAdvanceResult {
   readonly finalTankLevelsM?: Readonly<Record<string, number>>
   readonly balances?: Readonly<Record<string, number>>
   readonly events?: { readonly source: AssetStateSource; readonly items: readonly Readonly<Record<string, unknown>>[] }
+}
+
+export interface DepthRunRequest {
+  readonly source: WorldAdvanceSource
+  readonly worldRevision: string
+  readonly stepsPerCycle: number
+  readonly maxCycles: number
+  readonly actions: Extract<WorldAdvanceRequest['actions'], { readonly kind: 'depth-stop' }>
+}
+
+export interface DepthRunProgress {
+  readonly request: DepthRunRequest
+  readonly nextSource: WorldAdvanceSource
+  readonly activeJobId?: string
+  readonly stopReason?: 'obstacle' | 'no-valid-depth' | 'cycle-limit'
+  readonly observation?: WorldAdvanceResult['observation']
+  readonly cycles: readonly {
+    readonly jobId: string
+    readonly state: JobState
+    readonly stopSeconds: number
+    readonly decision: NonNullable<WorldAdvancePlan['depthDecision']>
+  }[]
 }
 
 export type AssetFieldSample = AssetStateIdentity & (
@@ -2076,6 +2112,7 @@ export interface WorkflowJob {
   readonly robustPlan?: RobustForecastPlan | RobustSearchPlan
   readonly decisionPlan?: NativeDecisionPlan
   readonly worldAdvance?: WorldAdvancePlan
+  readonly depthRun?: DepthRunProgress
   readonly nodes: readonly (WorkflowNode & {
     readonly state: JobState
     readonly exitCode: number | null
@@ -2417,6 +2454,11 @@ export class PanAIPlatformClient {
   }
   worldAdvanceResult(jobId: string, options: { signal?: AbortSignal } = {}): Promise<WorldAdvanceResult> {
     return this.request(`/jobs/${encodeURIComponent(jobId)}/world-advance`, { signal: options.signal })
+  }
+  runDepth(request: DepthRunRequest, idempotencyKey: string, options: { signal?: AbortSignal } = {}): Promise<WorkflowJob> {
+    return this.request('/depth-runs', {
+      method: 'POST', signal: options.signal, headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(request),
+    })
   }
   /** Return the first terminal state, including failed, blocked, and cancelled jobs. */
   async waitForJob(jobId: string, options: { timeoutMs?: number; pollMs?: number; signal?: AbortSignal } = {}): Promise<WorkflowJob> {

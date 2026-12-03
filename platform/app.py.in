@@ -19,7 +19,8 @@ from panai_robust_forecast import (apply_forecast, compile_policy, compile_robus
                                   forecast_report, robust_search_report, validate_forecast_targets)
 from panai_decision_search import (apply_native_values, compile_native_decision, decision_metric_value,
                                   schedule_layout, validate_decision_report)
-from panai_rigid_scene import parse_scene
+from panai_depth_policy import depth_stop
+from panai_rigid_scene import parse_scene, scalar as rigid_scalar, vector as rigid_vector
 from panai_world_store import WorldConflict, WorldStore, bind_asset, checked, identifier, revision_id
 from panai_result_transfer import RESULT_ADAPTERS, resolve_spacecraft_shared_bus
 
@@ -1963,16 +1964,33 @@ class Store:
                 return original
             worlds = self.world_for(project_id)
             world = worlds.read(revision)["world"]
-            if mode == "joint-checkpoint":
-                node, advance = self.coupled_advance_case(project_id, source, reference, steps, body["actions"])
-            else:
-                node, advance = self.rigid_advance_case(worlds.project, world, source, reference, steps, body["actions"])
+            actions = body["actions"]
+            observation = body.get("observation")
+            want_observation = "observation" in body
             mesh_replay = source["solver"] == "gazebo-mesh"
+            decision = None
+            if isinstance(actions, dict) and actions.get("kind") == "depth-stop":
+                if not mesh_replay:
+                    raise ValueError("Depth stop requires a Gazebo mesh advance")
+                actions, decision, previous_camera = self.depth_advance_case(worlds.project, previous, source, actions)
+                if not want_observation:
+                    observation, want_observation = previous_camera, True
+            if mode == "joint-checkpoint":
+                node, advance = self.coupled_advance_case(project_id, source, reference, steps, actions)
+            else:
+                node, advance = self.rigid_advance_case(worlds.project, world, source, reference, steps, actions)
+            if decision is not None:
+                advance["depthDecision"] = decision
+                if decision["reason"] != "clear":
+                    index = job_payload_index(node, node["args"])
+                    payload = json.loads(node["args"][index])
+                    payload.setdefault("refreshVelocitySteps", []).append(advance["startStep"])
+                    node["args"][index] = json.dumps(payload, separators=(",", ":"))
             nodes = [node]
-            if "observation" in body:
+            if want_observation:
                 if not mesh_replay:
                     raise ValueError("This observation requires a Gazebo mesh advance")
-                camera = checked(body["observation"], ("modelId", "sourceFile", "sourceSha256", "gaussianToWorld", "camera"))
+                camera = checked(observation, ("modelId", "sourceFile", "sourceSha256", "gaussianToWorld", "camera"))
                 payload = {**camera, "schemaVersion": 1, "assetId": node["assetId"],
                            "frameId": world["referenceFrame"]["origin"]}
                 nodes.append({"id": "observation", "solver": "gaussian-observation", "assetId": node["assetId"],
@@ -1985,6 +2003,145 @@ class Store:
             job.update(id=job_id, advanceRequest=identity, worldAdvance={**advance, "mode": mode, "solver": source["solver"],
                        "steps": steps, "nodeId": node["id"]})
             return self.start_job(job)
+
+    @staticmethod
+    def depth_advance_case(work, previous, source, actions):
+        checked(actions, ("kind", "observationNodeId", "body", "cruiseSpeedMps", "stopDistanceM"))
+        body_id = identifier(actions["body"])
+        sensor_id = identifier(actions["observationNodeId"])
+        sensor = next((entry for entry in previous["nodes"] if entry["id"] == sensor_id), {})
+        binding = sensor.get("resultBinding", {})
+        if (source["state"] != "succeeded" or sensor.get("state") != "succeeded"
+                or sensor.get("solver") != "gaussian-observation" or binding.get("fromNode") != source["id"]
+                or binding.get("adapter") != "gazebo-mesh-to-gaussian"):
+            raise ValueError("Depth stop needs a completed camera frame from this physics node")
+        state, state_source = artifact_json(work, source, "world-final-state.json")
+        if binding.get("transfer", {}).get("worldStateArtifact") != state_source:
+            raise ValueError("The camera frame belongs to a different archived physics state")
+        contents, observation_source = artifact_json(work, sensor, "observation.json")
+        frame = json.loads(contents)
+        camera = frame.get("camera", {})
+        if (frame.get("schema") != "panai.gaussian-observation.v1" or camera.get("mountBodyId") != body_id
+                or frame.get("simulationTimeSeconds") != json.loads(state)["timeSeconds"]
+                or frame.get("depthFile") != "observation-depth.pfm" or frame.get("depthUnit") != "m"
+                or frame.get("depthConvention") != "camera-view-z"):
+            raise ValueError("Depth stop requires same-time metric depth from the camera mounted on the requested body")
+        path, depth_source, limit = artifact_location(work, sensor, "observation-depth.pfm",
+                                                       1920 * 1080 * 4 + 128, exact_name=True)
+        if not path.is_file():
+            raise ValueError("The camera depth artifact is missing")
+        with path.open("rb") as stream:
+            depth = stream.read(limit + 1)
+        if len(depth) > limit or hashlib.sha256(depth).hexdigest() != depth_source["sha256"]:
+            raise ValueError("The camera depth artifact exceeded its size limit or changed")
+        eye, target = (rigid_vector(frame["cameraWorld"][key], -20000, 20000) for key in ("eyeM", "targetM"))
+        speed = rigid_scalar(actions["cruiseSpeedMps"], .01, 5)
+        near, far = rigid_scalar(camera["nearM"], .001, 100), rigid_scalar(camera["farM"], .002, 10000)
+        distance = rigid_scalar(actions["stopDistanceM"], near, far)
+        decision = depth_stop(depth, camera["width"], camera["height"], near, far, eye, target, speed, distance)
+        decision.update(body=body_id, stopDistanceM=distance, simulationTimeSeconds=frame["simulationTimeSeconds"],
+                        observationSource=observation_source, depthSource=depth_source)
+        commands = {"kind": "rigid-velocity", "commands": [
+            {"step": 0, "body": body_id, "setVelocityMps": decision["setVelocityMps"]}]}
+        archived, _ = artifact_input(work, sensor)
+        request = json.loads(archived)
+        camera_setup = {key: request[key] for key in ("modelId", "sourceFile", "sourceSha256", "gaussianToWorld", "camera")}
+        return commands, decision, camera_setup
+
+    def submit_depth_run(self, body, key, retry_of=None):
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", key):
+            raise ValueError("Provide an Idempotency-Key of 1 to 128 letters, digits, dots, underscores or hyphens")
+        checked(body, ("source", "worldRevision", "stepsPerCycle", "maxCycles", "actions"))
+        reference = checked(body["source"], ("jobId", "nodeId"), ("sha256",))
+        previous = self.get(identifier(reference["jobId"]))
+        project, revision = previous["projectId"], revision_id(body["worldRevision"])
+        if previous.get("worldRevision") != revision:
+            raise ValueError("A depth run requires the source job's immutable world revision")
+        steps, cycles = body["stepsPerCycle"], body["maxCycles"]
+        if type(steps) is not int or type(cycles) is not int or not 1 <= steps <= 600 or not 1 <= cycles <= 16:
+            raise ValueError("A depth run requires 1 to 600 steps per cycle and 1 to 16 cycles")
+        checked(body["actions"], ("kind", "observationNodeId", "body", "cruiseSpeedMps", "stopDistanceM"))
+        if body["actions"]["kind"] != "depth-stop":
+            raise ValueError("A depth run requires depth-stop actions")
+        request_hash = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+        key_hash = hashlib.sha256(key.encode("ascii")).hexdigest()
+        identity = {"keySha256": key_hash, "requestSha256": request_hash}
+        job_id = uuid.uuid5(uuid.NAMESPACE_URL, f"panai:depth-run:{project}:{key_hash}").hex
+        with self.lock:
+            if self.path(job_id).exists():
+                job = self.get(job_id)
+                if job.get("depthRunRequest") != identity:
+                    raise WorldConflict("This depth run key belongs to a different request")
+                return job
+            node_id = identifier(reference["nodeId"])
+            source = next((item for item in previous["nodes"] if item["id"] == node_id), {})
+            if source.get("solver") != "gazebo-mesh" or not self.solver_available("gazebo-mesh") or not self.solver_available("gaussian-observation"):
+                raise ValueError("A depth run requires available Gazebo mesh and Gaussian observation runtimes")
+            worlds = self.world_for(project)
+            world = worlds.read(revision)["world"]
+            actions, _, _ = self.depth_advance_case(worlds.project, previous, source, body["actions"])
+            _, plan = self.rigid_advance_case(worlds.project, world, source, reference, steps, actions)
+            if plan["startStep"] + steps * cycles > 600:
+                raise ValueError("The requested depth run could exceed the native replay step budget")
+            request = {**body, "source": plan["source"]}
+            now = time.time()
+            return self.start_job({"id": job_id, "projectId": project, "worldRevision": revision, "name": "Depth control",
+                                   "state": "queued", "progress": 0, "createdAt": now, "startedAt": None,
+                                   "finishedAt": None, "retryOf": retry_of, "nodes": [], "depthRunRequest": identity,
+                                   "depthRun": {"request": request, "cycles": [], "nextSource": plan["source"]}})
+
+    def _run_depth(self, job):
+        run, job_id = job["depthRun"], job["id"]
+        request = run["request"]
+        state = "succeeded"
+        try:
+            for index in range(request["maxCycles"]):
+                with self.lock:
+                    if job_id in self.cancelled:
+                        break
+                    child = self.submit_world_advance(
+                        {"source": run["nextSource"], "worldRevision": job["worldRevision"], "steps": request["stepsPerCycle"],
+                         "actions": {**request["actions"], "observationNodeId":
+                                     "observation" if run["cycles"] else request["actions"]["observationNodeId"]}},
+                        f"depth-run-{job_id}-{index}")
+                    run["activeJobId"] = child["id"]
+                    self.save(job)
+                deadline = time.monotonic() + 240
+                while child["state"] not in TERMINAL and time.monotonic() < deadline:
+                    time.sleep(.1)
+                    child = self.get(child["id"])
+                if child["state"] not in TERMINAL:
+                    self.cancel(child["id"])
+                    raise RuntimeError("Depth control cycle exceeded its execution deadline")
+                result = self.world_advance_result(child["id"])
+                decision = result["plan"]["depthDecision"]
+                with self.lock:
+                    run.pop("activeJobId")
+                    run["cycles"].append({"jobId": child["id"], "state": child["state"], "decision": decision,
+                                          "stopSeconds": result["plan"]["stopSeconds"]})
+                    if child["state"] == "succeeded":
+                        run["nextSource"] = result["nextSource"]
+                        run["observation"] = result["observation"]
+                    job["progress"] = round(100 * len(run["cycles"]) / request["maxCycles"])
+                    if job_id not in self.cancelled:
+                        self.save(job)
+                if child["state"] != "succeeded":
+                    state = child["state"]
+                    break
+                if decision["reason"] != "clear":
+                    run["stopReason"] = decision["reason"]
+                    break
+            else:
+                run["stopReason"] = "cycle-limit"
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
+            job["error"] = str(error)
+            state = "failed"
+        with self.lock:
+            if job_id in self.cancelled:
+                state = "cancelled"
+            job.update(state=state, finishedAt=time.time(), progress=100)
+            self.save(job)
+            self.cancelled.discard(job_id)
 
     def coupled_advance_case(self, project_id, source, reference, steps, actions):
         checked(actions, ("kind", "forcing"))
@@ -2885,12 +3042,22 @@ class Store:
             if not ready: raise ValueError("workflow contains a dependency cycle")
             done |= ready
     def _run(self, job_id):
-        job=self.get(job_id); job["state"]="running"; job["startedAt"]=time.time(); self.save(job)
-        while True:
+        with self.lock:
+            job = self.get(job_id)
+            job["state"] = "cancelling" if job_id in self.cancelled else "running"
+            job["startedAt"] = time.time()
+            self.save(job)
+        if "depthRun" in job:
+            self._run_depth(job)
+            return
+        while job["state"] != "cancelling":
             pending=[n for n in job["nodes"] if n["state"]=="queued"]
             if not pending: break
             states={n["id"]:n["state"] for n in job["nodes"]}; progressed=False
             for node in pending:
+                if job_id in self.cancelled:
+                    job["state"] = "cancelling"
+                    break
                 deps=[states[d] for d in node.get("dependsOn", [])]
                 if any(s in {"failed","cancelled","blocked"} for s in deps):
                     node["state"]="blocked"; node["finishedAt"]=time.time(); progressed=True; continue
@@ -3123,7 +3290,13 @@ class Store:
         except OSError as error:
             node.update(state="failed", exitCode=127, finishedAt=time.time(), stderr=f"Launch: {error}")
             return
-        with self.lock: self.processes[job["id"]]=process
+        with self.lock:
+            self.processes[job["id"]] = process
+            if job["id"] in self.cancelled:
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
         stdout,stderr=process.communicate(input=native_input);
         with self.lock: self.processes.pop(job["id"],None)
         node["stdout"],node["stderr"]=stdout[-65536:],stderr[-65536:]
@@ -3180,14 +3353,28 @@ class Store:
             except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
                 node.update(state="failed", exitCode=65, stderr=f"Native result: {error}")
     def cancel(self, job_id):
-        job=self.get(job_id)
-        if job["state"] in TERMINAL: return job
-        job["state"]="cancelling"; self.cancelled.add(job_id); self.save(job)
-        with self.lock: process=self.processes.get(job_id)
-        if process: os.killpg(process.pid, signal.SIGTERM)
+        with self.lock:
+            job = self.get(job_id)
+            if job["state"] in TERMINAL: return job
+            job["state"] = "cancelling"
+            self.cancelled.add(job_id)
+            self.save(job)
+            process = self.processes.get(job_id)
+            child = job.get("depthRun", {}).get("activeJobId")
+            if child:
+                self.cancel(child)
+        if process:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
         return job
     def retry(self, job_id):
         old=self.get(job_id)
+        if "depthRun" in old:
+            if old["state"] not in TERMINAL:
+                raise ValueError("Retry a depth run after it reaches a terminal state")
+            return self.submit_depth_run(old["depthRun"]["request"], uuid.uuid4().hex, old["id"])
         if any(key in old for key in ("branchPlan", "robustPlan", "decisionPlan", "worldAdvance")):
             job = self.prepare_job({"projectId": old["projectId"], "name": old["name"],
                                     "worldRevision": old["worldRevision"], "nodes": old["nodes"]}, old["id"],
@@ -3274,6 +3461,9 @@ class Handler(BaseHTTPRequestHandler):
             if path=="/api/v1/jobs": return self.json(202,self.store.submit(self.body()))
             if path=="/api/v1/world-advances":
                 job = self.store.submit_world_advance(self.body(), self.headers.get("Idempotency-Key"))
+                return self.json(200 if job["state"] in TERMINAL else 202, job)
+            if path=="/api/v1/depth-runs":
+                job = self.store.submit_depth_run(self.body(), self.headers.get("Idempotency-Key"))
                 return self.json(200 if job["state"] in TERMINAL else 202, job)
             if path=="/api/v1/workflows/validate":
                 job = self.store.prepare_job(self.body())

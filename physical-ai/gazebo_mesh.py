@@ -15,7 +15,7 @@ def run_job(_backend, _device, request):
     snapshot = runpy.run_path(str(root / "physical_ai_lidar_map.py"))["snapshot"]
     case = json.loads(request.read_bytes(), object_pairs_hook=world["unique_object"])
     world["record"](case, ("schemaVersion", "assetId", "modelId", "frameId", "meshFrameId",
-                           "meshToWorld", "scene"), ("sourceFile", "sourceSha256", "archivedMesh"))
+                           "meshToWorld", "scene"), ("sourceFile", "sourceSha256", "archivedMesh", "refreshVelocitySteps"))
     if type(case["schemaVersion"]) is not int or case["schemaVersion"] != 1:
         raise ValueError("Expected Gazebo mesh collision schemaVersion 1")
     for key in ("assetId", "modelId"):
@@ -54,6 +54,10 @@ def run_job(_backend, _device, request):
         raise ValueError("Expected a unit mesh-to-world quaternion")
     rotation = tuple(value / norm for value in q)
     scene = world["parse_scene"](case["scene"])
+    refresh = case.get("refreshVelocitySteps", [])
+    if (not isinstance(refresh, list) or any(type(step) is not int or step not in scene[5]
+             or not any(not any(speed) for speed in scene[5][step].values()) for step in refresh)):
+        raise ValueError("Velocity refresh steps must match zero-velocity commands")
     if case["assetId"] in scene[4]:
         raise ValueError("The static mesh asset ID must differ from the dynamic body IDs")
 
@@ -72,7 +76,8 @@ def run_job(_backend, _device, request):
         raise RuntimeError("Open3D returned an invalid collision mesh receipt")
 
     gazebo = runpy.run_path(str(root / "physical_ai_gazebo_world.py"))
-    frames = gazebo["frames"](*scene, world["body_state"], collision_mesh=(output, position, rotation))
+    frames = gazebo["frames"](*scene, world["body_state"], collision_mesh=(output, position, rotation),
+                              refresh_velocity_steps=frozenset(refresh))
     mesh = {"schema": "panai.gazebo-static-mesh.v1", "assetId": case["assetId"], "modelId": case["modelId"],
             "frameId": case["frameId"], "meshFrameId": case["meshFrameId"],
             "meshToWorld": {"positionM": position, "orientationXyzw": rotation},

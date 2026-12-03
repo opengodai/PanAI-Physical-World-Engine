@@ -27,7 +27,8 @@ def box_xml(name, size, position, density=None, imu=False):
             f'<size>{dimensions}</size></box></geometry></collision>{sensor}</link></model>')
 
 
-def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=None, imu_samples=None, collision_mesh=None):
+def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=None, imu_samples=None, collision_mesh=None,
+           refresh_velocity_steps=()):
     os.environ.update(GZ_IP="127.0.0.1", GZ_PARTITION="panai-" + uuid.uuid4().hex)
     os.environ.pop("GZ_RELAY", None)
     from gz.math import Vector3d
@@ -97,10 +98,15 @@ def frames(dt, steps, gravity, ground, bodies, actions, body_state, imu_body=Non
                         raise RuntimeError(f"Gazebo did not create the link for {body}")
                     link.enable_velocity_checks(ecm)
                     links[body] = link
-            for name, speed in actions.get(len(samples) - 1, {}).items():
+            step = len(samples) - 1
+            for name, speed in actions.get(step, {}).items():
                 link = links[name]
                 rotation = link.world_pose(ecm).rot()
                 link.set_linear_velocity(ecm, rotation.rotate_vector_reverse(Vector3d(*speed)))
+                if step in refresh_velocity_steps and not any(speed):
+                    # Gazebo can keep the previous telemetry when a link's pose stops changing.
+                    link.enable_velocity_checks(ecm, False)
+                    link.enable_velocity_checks(ecm)
         except Exception as error:
             errors.append(str(error))
 

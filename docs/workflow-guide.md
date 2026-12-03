@@ -60,6 +60,16 @@ Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向
 
 将碰撞作业设为上游依赖，再配置 `resultFrom: {"node":"physics","port":"collisionMesh","adapter":"gazebo-mesh-to-gaussian","parameters":{}}`，即可将归档静态网格和刚体末态送入同一相机。相机、源模型和刚体状态共用世界坐标系，输出回执保留物理时刻和源网格摘要。
 
+`camera.mountBodyId` 可绑定归档世界中的动态刚体。此时 `eyeM`、`targetM` 和 `up` 使用刚体局部坐标。每次渲染按当时的刚体位置和四元数计算 `cameraWorld`，并输出经该相机采样的 RGB、米制深度和仿真时刻。相机在仿真刚体上的安装位置应留出无遮挡视野。
+
+### 由深度观测推进世界
+
+世界推进可提交 `actions: {"kind":"depth-stop","observationNodeId":"observation","body":"robot","cruiseSpeedMps":0.5,"stopDistanceM":0.6}`。选定深度帧与上一物理节点位于同一作业，且相机绑定到 `body`。PanAI 核对仿真时刻和归档摘要，再以图像中央区域的最近有效深度选取速度。距离低于阈值或没有有效深度时发出零速度，距离充足时沿相机方向在世界 XY 平面前进。下一作业默认复用原相机并生成新观测。结果的 `plan.depthDecision` 记录决定、距离、采样数和观测来源。该控制逻辑用于仿真工况。
+
+可通过 `POST /api/v1/depth-runs` 或浏览器 SDK 的 `runDepth(request, idempotencyKey)` 连续运行。请求包含 `source`、`worldRevision`、每轮推进的 `stepsPerCycle`、`maxCycles` 和同样的 `depth-stop` 动作。作业每轮读取最新完成的归档观测，并生成下一帧。发现障碍或深度缺失时完成停车轮，达到上限时结束。总步数遵守原生重放的 600 步预算。
+
+通过普通作业查询或事件流查看进度。`depthRun.cycles` 保留各轮子作业和决定，`depthRun.nextSource` 指向最后一轮成功推进。取消可同时停止当前子作业，重试从原始已归档观测启动新的序列。
+
 构建时启用 `ARCHGPT_BUILD_OPEN3D` 与 `PANAI_BUILD_GAUSSIAN_OBSERVATION`，并使用包含 Vulkan GUI 渲染器的 Open3D C++ SDK。配置 `PANAI_OPEN3D_RESOURCE_DIR` 指向 SDK 的渲染资源目录。可通过 `PANAI_GAUSSIAN_EXECUTABLE` 指定 `panai-open3d-gaussian` 的绝对路径。Linux 合成工况使用 Vulkan 软件设备验证了末态 RGB 与深度输出。 [Open3D 0.20.0 Gaussian 渲染](https://github.com/isl-org/Open3D/releases/tag/v0.20.0)
 
 ### MARSIM LiDAR 扫描
