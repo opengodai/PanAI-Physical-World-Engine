@@ -32,14 +32,18 @@ python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
 
 ### 流固耦合与现场重建
 
-<p align="center">
-  <a href="cae/advanced/README.md#双向流固耦合"><img src="docs/images/panai-fsi-interface.jpg" width="47%" alt="PanAI 双向流固耦合算例，界面变形按 1500 倍显示。"></a>
-  <a href="docs/verification-guide.md#colmap-稠密重建"><img src="docs/images/panai-colmap-orbit.gif" width="47%" alt="PanAI 重建流程验收，由 11 张实拍照片生成的 Sceaux 城堡彩色点云。"></a>
-  <br><a href="cae/advanced/README.md#双向流固耦合"><strong>双向流固耦合</strong></a> · <a href="docs/verification-guide.md#colmap-稠密重建"><strong>照片到现场点云</strong></a>
-</p>
+[![PanAI 柔性悬臂片双向流固耦合。动图同步显示三维流道速度剖面、片尖位移曲线和放大后的片体截面。](docs/images/panai-fsi-vane.gif)](cae/advanced/fsi_vane_demo.py)
 
-- **流固耦合。** PanAI 在流体与结构的不同网格之间映射载荷与位移，检查耦合收敛后归档该时间步。网格加密后，首步界面位移和平均壁压相对一维对照值的误差均降至约 0.86%。 [耦合与续算](cae/advanced/README.md#双向流固耦合) · [加密结果](docs/verification-guide.md#v030-求解器与工作台)
-- **现场重建。** 画面使用重建验收生成的 Sceaux 城堡点云，来自 11 张实拍照片。PanAI 还可将登记的三角网格加载为碰撞几何，供场景推进使用。 [点云验收](docs/verification-guide.md#colmap-稠密重建) · [碰撞网格工作流](docs/workflow-guide.md#gazebo-重建网格碰撞)
+**柔性悬臂片。** 空气以 **2.4 m/s** 进入流道并绕过单端固定的柔性片。PanAI 在两个网格之间反复交换界面载荷和位移，收敛后归档流场与结构场。这段数值算例共接受 **36 个时间步**，覆盖 **72 ms**，片体最大位移为 **0.841 mm**。主画面显示原尺度几何和速度剖面，局部剖面将位移放大 **14 倍**。 [生成算例](cae/advanced/fsi_vane_demo.py) · [耦合与续算](cae/advanced/README.md#双向流固耦合)
+
+```sh
+python cae/advanced/fsi_vane_demo.py vane-case
+panai-physical-world-engine fluid-structure vane-case/case.json vane-result
+```
+
+**现场重建。** 画面使用重建验收生成的 Sceaux 城堡点云，来自 11 张实拍照片。PanAI 还可将登记的三角网格加载为碰撞几何，供场景推进使用。 [点云验收](docs/verification-guide.md#colmap-稠密重建) · [碰撞网格工作流](docs/workflow-guide.md#gazebo-重建网格碰撞)
+
+<a href="docs/verification-guide.md#colmap-稠密重建"><img src="docs/images/panai-colmap-orbit.gif" width="62%" alt="Sceaux 城堡由实拍照片生成的彩色点云"></a>
 
 ## 专业场景
 
