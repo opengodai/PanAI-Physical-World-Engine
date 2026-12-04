@@ -1,16 +1,16 @@
 # P1 离线验收
 
-本轮使用数值工况和本机仿真运行时，设备接入和现场数据验证按现阶段约定暂缓。
+验收使用数值工况和仿真运行时。设备接入和现场数据验证按项目范围暂缓。
 
 ## 地下水代理
 
 PanAI 可从注册的 PhysicsNeMo FNO 模型直接预测单层承压含水层水头。输入包含模型标识、网格、东西边界水头和两个方向的导水系数。输出标记为临时预测，记录模型与工况摘要。现有参考解入口可对比 MODFLOW 水头，并在启用原生回退时选用已校验的 MODFLOW 场。
 
-本次用既有 48 个训练工况的冻结模型，新增种子 1005–1016 的 12 个独立 MODFLOW 工况。12 个均通过模型输入检查和 25 mm 的 RMSE 验收门槛。平均 RMSE 为 **2.26 mm**，最坏工况 RMSE 为 **4.14 mm**，同批线性水头基线平均 RMSE 为 **44.85 mm**。验证脚本检查参考场摘要、留出工况身份、东西两侧水头边界，也覆盖越域拒绝、误差超限拒绝和启用原生回退时选用完整参考场。
+冻结模型使用 48 个训练工况。验收使用种子 1005–1016 的 12 个独立 MODFLOW 留出工况，均通过模型输入检查和 25 mm 的 RMSE 验收门槛。平均 RMSE 为 **2.26 mm**，最坏工况 RMSE 为 **4.14 mm**，同批线性水头基线平均 RMSE 为 **44.85 mm**。验证脚本检查参考场摘要、留出工况身份、东西两侧水头边界，也覆盖越域拒绝、误差超限拒绝和启用原生回退时选用完整参考场。
 
 CPU 常驻推理的中位数为 **0.41 ms**，计入每次输入检查和预测计算，共 96 次。每请求独立启动 Python、加载模型并落盘时，中位数为 **9.29 s**，完整 MODFLOW 作业为 **1.82 s**。两条进程级路径分别测量。
 
-实测模型适用域为 8×12 网格、10 m×10 m 单元、固定东西边界。模型准入检查导水系数的数值范围，留出证据来自和训练案例同族的新数值场。
+已验收的数值工况适用域为 8×12 网格、10 m×10 m 单元、固定东西边界。模型准入检查导水系数的数值范围，留出工况与训练工况属于同一类数值场。
 
 ## v0.7.0 发行包回放
 
@@ -35,7 +35,7 @@ CPU 常驻推理的中位数为 **0.41 ms**，计入每次输入检查和预测�
 
 ```bash
 python -I -B verification/p1_release.py \
-  build-v070-release/release build-physical-ai/newton-env/bin/python \
+  "$RELEASE_DIR" "$NEWTON_PYTHON" \
   build-p1-offline/release-replay
 ```
 
@@ -51,4 +51,4 @@ OPENBLAS_NUM_THREADS=1 \
 
 单独运行预测时，用模型环境执行 `python physical-ai/groundwater_fno.py INPUT OUTPUT`，以 `PANAI_PHYSICSNEMO_GROUNDWATER_REGISTRY` 指定注册表。验收脚本生成的 `prediction-input.json` 可作为输入样例。
 
-本轮输出位于 `build-p1-offline/groundwater-verified/acceptance.json` 和 `build-p1-offline/release/acceptance.json`。
+两个验收脚本分别在各自的输出目录生成 `acceptance.json`。
