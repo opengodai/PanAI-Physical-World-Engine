@@ -2,11 +2,11 @@
 
 **PanAI-Physical-World-Engine 是面向真实工程场景的物理 AI 仿真引擎。** PanAI 维护可版本化的世界状态，将工程模型、物理求解器、学习预测和观测反馈串进同一套作业。工作台、CLI、REST 和 SDK 共用工况、作业状态与结果归档。
 
-[下载 v0.8.2](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.2) · [钢结构分析](#钢结构别墅全楼骨架) · [机器人刻字](#一台六轴机器人雕刻-panai) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
+[下载 v0.8.3](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.3) · [钢结构分析](#钢结构别墅全楼骨架) · [机器人刻字](#一台六轴机器人雕刻-panai) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
 
 在同一世界会话中，应用可提交动作、推进仿真、读取同步观测，再据此更新下一步动作。会话中断后，PanAI 可用已归档的网格和动作重建场景，继续推进前逐批核对状态摘要。 [会话接口](docs/workflow-guide.md#持续世界会话)
 
-地下水神经算子在 12 个留出数值工况上相对 MODFLOW 的平均 RMSE 为 **2.26 mm**。FMI、电池和水箱联算通过中断恢复对照。下方场景给出输入模型、求解范围和复现入口。 [学习预测验收](verification/p1-offline.md) · [联合仿真验收](verification/p0-offline.md) · [版本说明](docs/release-v0.8.2.md)
+地下水神经算子在 12 个留出数值工况上相对 MODFLOW 的平均 RMSE 为 **2.26 mm**。FMI、电池和水箱联算通过中断恢复对照。下方场景给出输入模型、求解范围和复现入口。 [学习预测验收](verification/p1-offline.md) · [联合仿真验收](verification/p0-offline.md) · [版本说明](docs/release-v0.8.3.md)
 
 ## 钢结构别墅全楼骨架
 
@@ -63,6 +63,7 @@ PanAI 回放三种计算架构的 RTL 仿真日志，可逐拍核对指令写回
 </p>
 
 - **吉普角斗士。** 按 Jeep Gladiator 4WD 汽油皮卡外观建模，回放 EPA UDDS 城市驾驶循环的前 125 秒。车速和累计距离取自标准目标曲线，油耗数字采用 EPA 的车型标签。 [Jeep 车型外观](https://www.jeep.com/az/2024/gladiator/gallery.html) · [EPA 标准驾驶循环](https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules) · [EPA 车型油耗](https://www.fueleconomy.gov/feg/noframes/47620.shtml) · [电动车充电工作流](docs/workflow-guide.md#到站充电与配电负载)
+- **交互车辆实验室。** 从工作台顶部打开「车辆实验室」。可旋转车辆、换色和查看座舱剖视，调整货斗载重及道路坡度，回放同一目标车速下的悬架俯仰、四轮载荷和轮端驱动功，并下载逐帧结果。车身与内饰采用示意几何，物理结果适用于当前离线算例。
 - **肘关节动力学。** 在 PanAI 工作台将肌骨模型绑定为世界资产，按时段施加肌肉激活和外力矩，回读关节角度、肌肉张力及各肌肉的力矩贡献。 [工况与求解接口](docs/workflow-guide.md#肌骨工程仿真) · [MyoHub 模型与授权](https://github.com/MyoHub/myo_sim/tree/5cd36ee4d823bced6cbd7c02424458ed0fefb2b2)
 
 ### 国际空间站轨道与日照
@@ -105,7 +106,7 @@ PanAI 用 **EPA Net3** 的原始管网、泵曲线和水箱控制运行 24 小�
 | 预测与方案比较 | 回放观测、校准参数并比较分支与约束方案。地下水代理在有参考结果时核验预测误差，并按工况配置决定是否回退。 | [地下水代理验收](docs/workflow-guide.md#physicsnemo-地下水代理) |
 | 工作台与 SDK | 用 DAG 编排场景和求解器，异步提交、取消或重试作业，查看时间轴和结果对比。支持 CLI、REST、C++ SDK 和浏览器 SDK。 | [工作台与接口](docs/engine-guide.md#设计工程和现场数据) · [接入应用](#接入应用) |
 
-**验证范围。** 现有结果覆盖离线物理求解、特定领域的学习预测和仿真闭环。原生会话快照和通用策略训练器接入仍在开发。CARLA 原生车辆运行和 Cosmos 3 原生视频生成已有入口，端到端验收待完成。设备实测按当前项目范围暂缓。 [v0.8.2 发布说明](docs/release-v0.8.2.md)
+**验证范围。** 现有结果覆盖离线物理求解、特定领域的学习预测和仿真闭环。原生会话快照和通用策略训练器接入仍在开发。CARLA 原生车辆运行和 Cosmos 3 原生视频生成已有入口，端到端验收待完成。设备实测按当前项目范围暂缓。 [v0.8.3 发布说明](docs/release-v0.8.3.md)
 
 ## 跨领域算例
 
@@ -128,15 +129,15 @@ PanAI 用 **EPA Net3** 的原始管网、泵曲线和水箱控制运行 24 小�
 
 | 交付 | 版本与入口 |
 |---|---|
-| 浏览器 SDK | [v0.8.2 安装包](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.8.2/panai-physical-world-engine-sdk-0.8.2.tgz) · [SHA-256 清单](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.8.2/SHA256SUMS) |
-| Linux 引擎、工作台与 C++ SDK | [v0.8.2 发行附件](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.2) · [全平台包说明](docs/engine-guide.md#全平台发布包) |
+| 浏览器 SDK | [v0.8.3 安装包](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.8.3/panai-physical-world-engine-sdk-0.8.3.tgz) · [SHA-256 清单](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.8.3/SHA256SUMS) |
+| Linux 引擎、工作台与 C++ SDK | [v0.8.3 发行附件](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.3) · [全平台包说明](docs/engine-guide.md#全平台发布包) |
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
-mkdir panai-v0.8.2
-tar -xzf PanAI-Physical-World-Engine-0.8.2-*-platform-linux-x86_64.tar.gz -C panai-v0.8.2
-./panai-v0.8.2/panai capabilities
-./panai-v0.8.2/panai serve --host 127.0.0.1 --port 8077
+mkdir panai-v0.8.3
+tar -xzf PanAI-Physical-World-Engine-0.8.3-*-platform-linux-x86_64.tar.gz -C panai-v0.8.3
+./panai-v0.8.3/panai capabilities
+./panai-v0.8.3/panai serve --host 127.0.0.1 --port 8077
 ```
 
 打开 `http://127.0.0.1:8077` 查看工作台。程序包依赖宿主提供的原生库与上游运行环境。按发行附件中的 `PLATFORM-MANIFEST.json` 配置需要的后端。 [全平台安装说明](docs/engine-guide.md#全平台发布包)
@@ -146,7 +147,7 @@ tar -xzf PanAI-Physical-World-Engine-0.8.2-*-platform-linux-x86_64.tar.gz -C pan
 **浏览器 SDK**
 
 ```sh
-npm install ./panai-physical-world-engine-sdk-0.8.2.tgz
+npm install ./panai-physical-world-engine-sdk-0.8.3.tgz
 ```
 
 `PanAIPlatformClient` 可提交场景、查询状态和继续推进世界。通过 `runDepth()` 提交连续深度控制作业后，可查询每轮动作、深度依据和下一次续算来源。 [浏览器 SDK](sdk/browser) · [深度控制请求](docs/workflow-guide.md#由深度观测推进世界)

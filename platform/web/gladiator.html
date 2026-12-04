@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>吉普角斗士 · PanAI 车辆实验室</title>
+  <link rel="stylesheet" href="./gladiator.css">
+</head>
+<body>
+  <header><a href="./">PanAI <span>物理世界工作台</span></a><small>车辆实验室</small></header>
+  <main>
+    <section class="viewer" aria-labelledby="title">
+      <div class="intro"><p>2024 / SPORT 4×4</p><h1 id="title">吉普角斗士</h1><p>整备质量 2,114 kg <span>·</span> 轴距 3,487 mm</p></div>
+      <canvas id="vehicle" aria-label="可旋转的吉普角斗士三维模型" tabindex="0"></canvas>
+      <div id="renderMessage" role="status" hidden>当前浏览器无法启动 WebGL，驾驶计算仍可直接使用。</div>
+      <div class="view-buttons" role="group" aria-label="车辆视图">
+        <button id="exterior" aria-pressed="true">车身</button>
+        <button id="interior" aria-pressed="false">座舱剖视</button>
+        <button id="rotateLeft" aria-label="向左旋转">←</button><button id="rotateRight" aria-label="向右旋转">→</button>
+      </div>
+      <div class="palette" role="group" aria-label="车漆">
+        <button data-paint="#748370" style="--paint:#748370" aria-label="苔绿" aria-pressed="true"></button>
+        <button data-paint="#9c6652" style="--paint:#9c6652" aria-label="陶红" aria-pressed="false"></button>
+        <button data-paint="#c2c5c3" style="--paint:#c2c5c3" aria-label="钛银" aria-pressed="false"></button>
+      </div>
+    </section>
+    <section class="controls" aria-labelledby="simulationTitle">
+      <h2 id="simulationTitle">坡道驾驶</h2>
+      <form id="scenario">
+        <label for="payload">货斗载重 <output id="payloadValue">250 kg</output></label>
+        <input id="payload" type="range" min="0" max="400" step="25" value="250">
+        <label for="grade">道路坡度 <output id="gradeValue">6%</output></label>
+        <input id="grade" type="range" min="-12" max="12" step="1" value="6">
+        <button class="run" type="submit">运行工况</button>
+      </form>
+      <p id="runStatus" role="status"></p>
+      <div class="stats">
+        <div><span>目标车速</span><strong id="speed"></strong><small>km/h</small></div>
+        <div><span>累计驱动功</span><strong id="energy"></strong><small>kWh</small></div>
+        <div><span>悬架俯仰</span><strong id="pitch"></strong><small>°</small></div>
+      </div>
+      <h3>四轮法向载荷</h3>
+      <div class="wheels" id="loads"></div>
+      <label for="timeline">时间 <output id="timeValue">0.0 s</output></label>
+      <div class="timeline"><button id="play" type="button">播放</button><input id="timeline" type="range" min="0" max="36" step=".1" value="0"></div>
+      <button id="download" type="button">下载工况与结果</button>
+      <details><summary>车型参数与计算方法</summary>
+        <p>轴距与整备质量采用 Sport 自动挡公开参数。车身和座舱为示意几何。坡度固定，回放预设目标车速，输出轮端机械功和纵向准静态载荷。重心、阻力和轴弹簧刚度采用算例设定。</p>
+        <a href="https://s3.amazonaws.com/chryslermedia.iconicweb.com/mediasite/specs/2024_JP_Gladiator_SPqsblublp94vcjnfthqnmb0dt0q.pdf">车型规格表</a>
+      </details>
+    </section>
+  </main>
+  <script type="module" src="./gladiator.mjs"></script>
+</body>
+</html>
