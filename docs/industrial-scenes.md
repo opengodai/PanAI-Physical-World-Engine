@@ -1,18 +1,47 @@
 # 重型机械制造与算力芯片设计
 
+## 六轴工业机器人 C12-C1401 参考上下料
+
+按《爱普生工业机器人产品型号及选件》六轴总览，以最大负载优先、同一机型系列选标准循环时间更短的版本，选定 **C12-C1401 标准型，配 RC800-A**。PDF 第 38 页（印刷第 73–74 页）给出了规格、外形尺寸和工作包络。 [爱普生 C 系列官方规格](https://www.epson.jp/products/robots/lineup/6axis/c/)
+
+| 规格 | C12-C1401 |
+| --- | ---: |
+| 最大／额定负载 | 12 kg／3 kg |
+| J1 至 J5 中心／J6 手腕法兰面 | 1,400.6 mm／1,480.6 mm |
+| 重复定位精度 | ±0.05 mm |
+| 标准循环时间 | 0.484 s |
+
+厂商循环时间对应 1 kg 负载、水平 300 mm、垂直 25 mm 的往返拱形运动，以及最优行程和速度条件。PanAI 的算例采用独立的 **6.6 s** 演示轨迹，夹具和工件名义合计 **2.4 kg**。机器人按公开臂展和关节速度上限建立近似 6R 运动学模型，求解 67 个末端位姿，用独立正运动学回读校验位置与姿态，检查六关节采样速度。渲染使用项目自建三维几何，演示工件抬升、腕部转姿和放置。控制器调参、动力学、夹持力和碰撞认证需要独立验证。
+
+```sh
+python physical-ai/epson_reference_tending.py c12-cell.json
+blender --background --factory-startup --python-exit-code 1 \
+  --python scripts/gallery/epson_reference_render.py -- c12-cell.json c12-frames
+ffmpeg -framerate 5 -i c12-frames/frame-%03d.png \
+  -lavfi 'split [a][b];[a] palettegen=stats_mode=diff [p];[b][p] paletteuse=dither=bayer:bayer_scale=4' \
+  -loop 0 panai-c12-machine-tending.gif
+```
+
+求解需要 NumPy 和 SciPy。渲染需要 Blender Cycles 和 FFmpeg，使用原始轨迹的隔帧样本。JSON 保存全部六关节角、各关节空间位置、夹具状态和工件位姿。
+
 ## 矿用带式输送机驱动站总装
 
 [整机建模入口](../casting/conveyor_drive.py)将 97 个命名零部件装入同一个 STEP 总装，保持各部件几何和材质标识。输送带宽 760 mm，两滚筒中心距 2,600 mm。总装包括床身与脚座、驱动和回程滚筒、轴承座与托辊、电机、联轴器、减速箱、闭合输送带及护栏。PanAI 重开总装 STEP，读回 97 个实体。
 
-动图按床身装配、滚筒与轴承安装、驱动链装配、输送带安装和护栏装配五个阶段回放。几何表示名义总装；载荷、制造公差、干涉和实际产线节拍需要相应的工程输入才能验收。
+首页动图直接读取 STEP 的 97 个实体，在车间环境里展示总装、电机和减速箱近景、输送带侧视。车间布景与颗粒移动用于展示尺度和使用场景。载荷、制造公差、干涉和实际产线节拍需要相应的工程输入才能验收。五阶段装配图仍可用原装配渲染脚本复现。
 
 ```sh
 python casting/conveyor_drive.py conveyor-drive
 panai-physical-world-engine cad inspect conveyor-drive/conveyor-drive.step
-python scripts/gallery/conveyor_render.py conveyor-drive panai-conveyor-drive.gif
+python scripts/gallery/conveyor_factory.py conveyor-drive conveyor-meshes.json
+blender --background --factory-startup --python-exit-code 1 \
+  --python scripts/gallery/conveyor_factory.py -- conveyor-meshes.json conveyor-frames --frames 30
+ffmpeg -framerate 7 -i conveyor-frames/frame-%03d.png \
+  -lavfi 'split [a][b];[a] palettegen=stats_mode=diff [p];[b][p] paletteuse=dither=bayer:bayer_scale=4' \
+  -loop 0 panai-conveyor-drive.gif
 ```
 
-建模需要 CadQuery。动图读取导出的 STEP 部件及清单，还需要支持 EGL 的 VTK、NumPy、Pillow 与 DejaVu Sans。
+建模与 STEP 网格转换需要 CadQuery。车间动图使用 Blender Cycles 与 FFmpeg，优先用 CUDA 渲染。可运行 `python scripts/gallery/conveyor_render.py conveyor-drive assembly-sequence.gif` 生成五阶段装配图，该脚本需要支持 EGL 的 VTK、NumPy、Pillow 与 DejaVu Sans。
 
 ## 重型减速箱壳体铸后冷却
 
@@ -38,6 +67,27 @@ done
 ```sh
 python "$PANAI_SOURCE/scripts/gallery/gearbox_render.py" gearbox.step . gearbox-frames
 ```
+
+## Vera Rubin NVL72 机柜级推理仿真
+
+本场景参考 NVIDIA 公布的 **36 颗 Vera CPU、72 颗 Rubin GPU**。模型采用官方标称的单 GPU **HBM4 19.2 TB/s**、**FP16/BF16 4 PFLOP/s（稠密）**和机柜级 **NVLink 216 TB/s** 作为速率上限。动图中的机柜是逻辑布局。 [NVIDIA NVL72 官方规格](https://www.nvidia.com/en-us/data-center/vera-rubin-nvl72/)
+
+PanAI 把 72 个 GPU 工作者分成 9 组，每组 8 个，执行 3 波共 27 个合成解码批次。每组由一个主机调度队列提交，GPU 先读 HBM，再执行张量计算，最后经历组内 ring all-reduce。模型按端点收发量计算通信服务时间，同时施加单端点和整机柜带宽上限。集合通信在一条共享服务队列上串行处理，GPU 在本组通信结束后才接收下一批。输入工作量、串行队列、无计算通信重叠及作用域均为本算例假设。
+
+| 同一合成负载 | 批次 P95 延迟 | 完成 27 批用时 |
+| --- | ---: | ---: |
+| 公开规格作为模型上限 | 2.22 ms | 2.45 ms |
+| 仅 HBM 带宽减半 | 2.25 ms | 2.48 ms |
+| 仅 NVLink 带宽减半 | 4.49 ms | 4.83 ms |
+
+在参考工况中，共享通信服务队列忙碌率为 **97.2%**，72 个 GPU 工作者平均张量计算忙碌率为 **4.2%**。这组假设下的主要瓶颈是集合通信。改变批大小、分组或通信重叠方式会改变瓶颈。结果用于比较模型参数，真实系统性能需要原生硬件基准测量。
+
+```sh
+python physical-ai/rubin_rack.py rubin-rack.json
+python scripts/gallery/rubin_rack_render.py rubin-rack.json panai-vera-rubin-rack.gif
+```
+
+仿真脚本使用 Python 标准库。渲染需要 Pillow 和 DejaVu Sans。JSON 保留每批的 HBM 读取量、通信端点收发量，以及各事件的就绪、开始和结束时间，单位分别为十进制 MB 和微秒。
 
 ## CPU / GPU / TPU 算力架构
 

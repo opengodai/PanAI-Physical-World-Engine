@@ -2,17 +2,15 @@
 
 **PanAI 是用于工程仿真、数字孪生和物理 AI 的世界引擎。** 在同一世界版本中登记模型、构件、坐标系和工况，把一个计算节点的结果交给下一节点，再按资产查询位移、温度或传感器观测。工作台、CLI、REST 和 SDK 使用同一套作业与结果记录。
 
-[下载 v0.8.1](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.1) · [钢结构分析](#钢结构别墅构件分析) · [六轴加工](#六轴联动加工) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
+[下载 v0.8.1](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.1) · [钢结构分析](#钢结构别墅整层楼面分析) · [六轴加工](#六轴联动加工) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
 
 应用可通过 PanAI API 在同一世界会话中反复执行「提交动作 → 推进仿真 → 读取同步观测」。会话进程中断后，PanAI 用归档的网格和动作重建场景，逐批核对状态摘要。 [会话接口](docs/workflow-guide.md#持续世界会话) · [版本说明](docs/release-v0.8.1.md)
 
-## 钢结构别墅构件分析
+## 钢结构别墅整层楼面分析
 
-[![PanAI 钢结构分析工作流，从别墅原模型定位 L024 并回放节点位移场](docs/images/panai-villa-beam-analysis.gif)](cae/advanced/ifc_i_beam.py)
+[![PanAI 回放钢结构别墅二层楼面 99 根梁的联合求解结果，整层梁系居中展示](docs/images/panai-villa-floor-analysis.gif)](verification/p0-offline.md#完整二层楼面梁系)
 
-场地画面来自 Arch-GPT 的《钢结构 IFC 深化》原始 Blender 模型。PanAI 按 IFC GlobalId 读取别墅中钢梁 **L024** 的原生 **H300×200×8×12** 截面、**5.366 m** 挤出长度和项目坐标。结构分析入口根据原生几何构造实体网格与边界条件、提交求解并回读节点位移。动图通过同一构件的 IFC 放置矩阵将网格与位移场回映到原模型。 [分析入口与后端调用](cae/advanced/ifc_i_beam.py)
-
-算例采用单端固定、另一端向下施加 **2 kN** 的静力试载。35 mm 目标网格尺寸生成 **8,055 个节点**，最大位移 **4.324 mm**，较同工况梁理论值 **4.318 mm** 高 **0.15%**。60 mm 网格的结果为 **4.252 mm**。动图将静态位移逐步放大至 **25 倍**以便观察。算例保留原始 IFC 的 SHA-256、构件身份、网格、边界条件和 MED 求解结果。 [运行入口](cae/advanced/ifc_i_beam.py)
+PanAI 读取原 IFC 截面、定位和连接，将二层楼面的 **99 根主梁、次梁和边梁**作为同一梁系求解。0.25 m 档模型包含 **1,792 个梁单元**及 **114 处理想化支承**。均布试载合计 **404.405 kN**，最大绝对竖向位移 **11.619 mm**。动图按 IFC GlobalId 回放整层静态位移分布，竖向变形为显示而放大。分析范围为二层楼面梁系，柱身、楼板和整栋抗侧体系需独立建模。 [模型假设与复现](verification/p0-offline.md#完整二层楼面梁系)
 
 [北京天坛实景重建](#北京天坛祈年殿实景重建) · [吉普角斗士行驶工况](#专业场景)
 
@@ -44,17 +42,23 @@ PanAI 从维基共享资源的 **31 张实拍照片**中注册了 **30 个视角
 
 ## 专业场景
 
+### 六轴工业机器人 · C12-C1401 参考上下料
+
+[![工业机械臂在上料台与机床工位之间完成抓取、抬升、转运和放置](docs/images/panai-c12-machine-tending.gif)](docs/industrial-scenes.md#六轴工业机器人-c12-c1401-参考上下料)
+
+以爱普生目录内最大负载 **12 kg**、约 **1.4 m** 臂长的 **C12-C1401／RC800-A** 为参考，PanAI 建立六旋转关节的机床上下料场景。动图回放逐帧逆运动学、正运动学复核和夹具转运。 [选型依据与仿真复现](docs/industrial-scenes.md#六轴工业机器人-c12-c1401-参考上下料)
+
 ### 重型机械制造 · 矿用带式输送机驱动站总装
 
-[![矿用带式输送机驱动站按工序显示床身、轴承及滚筒、电机和减速箱、传送带与护栏](docs/images/panai-conveyor-drive.gif)](docs/industrial-scenes.md#矿用带式输送机驱动站总装)
+[![矿用带式输送机驱动站车间总览、电机与减速箱近景和输送带侧视](docs/images/panai-conveyor-drive.gif)](docs/industrial-scenes.md#矿用带式输送机驱动站总装)
 
-总装包含焊接床身、驱动及回程滚筒、轴承、托辊、驱动电机与联轴器、减速箱、**760 mm 输送带**和护栏。PanAI 从整机 STEP 重开核对 **97 个实体部件**，动图按五个装配阶段显示同一总装。减速箱铸后冷却作为零件工序单独保留。 [整机总装与零件工序](docs/industrial-scenes.md#矿用带式输送机驱动站总装)
+总装包含焊接床身、驱动及回程滚筒、轴承、托辊、驱动电机与联轴器、减速箱、**760 mm 输送带**和护栏。PanAI 从整机 STEP 重开核对 **97 个实体部件**。动图依次展示车间内的整机、驱动链近景和输送带侧视。 [整机总装与零件工序](docs/industrial-scenes.md#矿用带式输送机驱动站总装)
 
-### CPU / GPU / TPU 算力芯片架构设计
+### 机柜级 AI 算力仿真 · Vera Rubin NVL72 参考
 
-[![RISC-V CPU 指令流、8 通道 GPU SIMT 分支掩码和 8×8 TPU 类张量阵列的原生 RTL 日志回放](docs/images/panai-cpu-gpu-tpu.gif)](docs/industrial-scenes.md#cpu--gpu--tpu-算力架构)
+[![PanAI 机柜级推理仿真，显示 CPU 调度、GPU 张量计算、HBM 读取、NVLink 交换及带宽对比](docs/images/panai-vera-rubin-rack.gif)](docs/industrial-scenes.md#vera-rubin-nvl72-机柜级推理仿真)
 
-同一场景并排运行三种 RTL 参考架构。CPU 执行 **RV32I 指令子集**，含算术、访存与分支。GPU 以 **8 通道 SIMT** 执行分流和掩码运算。TPU 类张量单元用 **8×8 INT8 脉动阵列**执行矩阵乘法，每拍读回 INT32 部分和。 [设计源码、原生日志与验证边界](docs/industrial-scenes.md#cpu--gpu--tpu-算力架构)
+PanAI 按 Vera Rubin NVL72 的公开规模搭建 **36 CPU、72 GPU** 的逻辑机柜，一次仿真串联主机调度、HBM 读取、张量计算和 NVLink 集合通信。对同一批合成推理任务，将模型中的 HBM 带宽减半后，批次 P95 延迟从 **2.22 ms** 变为 **2.25 ms**。将 NVLink 带宽减半后，P95 变为 **4.49 ms**。这些数字来自 PanAI 的离散事件模型。 [参数、假设与复现命令](docs/industrial-scenes.md#vera-rubin-nvl72-机柜级推理仿真)
 
 <p align="center">
   <a href="https://www.fueleconomy.gov/feg/noframes/47620.shtml"><img src="docs/images/panai-jeep-gladiator.gif" width="48%" alt="吉普角斗士双排座皮卡外观模型，结合公开城市驾驶循环显示目标车速与折算距离。"></a>

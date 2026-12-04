@@ -48,3 +48,9 @@ python verification/p0_offline_systems.py "$IFC" \
 ```
 
 各梁系结果目录包含 `result.json` 和 `member-displacement.json`。联算验收在 `acceptance/p0-acceptance.json` 发布摘要，同时保留基线、失败和续算的本地工作台归档。
+
+可从细网格结果生成首页的整层梁系动图。渲染按每帧实际投影范围居中取景，用颜色显示位移绝对值，竖向形变按帧放大至 35 倍。渲染需要 Pillow、NumPy 和 DejaVu Sans 字体。
+
+```sh
+python scripts/gallery/villa_floor_render.py build-p0-offline/floor-025 panai-villa-floor-analysis.gif
+```

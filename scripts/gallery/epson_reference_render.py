@@ -1,0 +1,291 @@
+"""Render the PanAI 6R cell from a solved reference trajectory in Blender."""
+
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Quaternion, Vector
+
+
+def render(source, output, preview):
+    trace = json.loads(source.read_text())
+    frames = trace["frames"][::2]
+    if preview is not None and not 0 <= preview < len(frames):
+        raise ValueError("Preview index outside the rendered frame range")
+    output.mkdir()
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 28
+    scene.cycles.use_denoising = True
+    scene.cycles.max_bounces = 6
+    scene.render.use_persistent_data = True
+    preferences = bpy.context.preferences.addons["cycles"].preferences
+    try:
+        preferences.compute_device_type = "CUDA"
+        preferences.refresh_devices()
+        cards = [device for device in preferences.devices if device.type == "CUDA"]
+        if cards:
+            for device in preferences.devices:
+                device.use = device == cards[0]
+            scene.cycles.device = "GPU"
+    except TypeError:
+        pass
+    scene.render.resolution_x, scene.render.resolution_y = 960, 540
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.view_settings.exposure = -0.40
+    scene.world = bpy.data.worlds.new("Cell ambient")
+    scene.world.color = (0.18, 0.20, 0.25)
+
+    def material(name, color, metallic, roughness):
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        shader = mat.node_tree.nodes.get("Principled BSDF")
+        shader.inputs["Base Color"].default_value = (*color, 1)
+        shader.inputs["Metallic"].default_value = metallic
+        shader.inputs["Roughness"].default_value = roughness
+        return mat
+
+    white = material("Ceramic-white cast housings", (0.57, 0.64, 0.68), 0.27, 0.28)
+    blue = material("Indigo joint collars", (0.035, 0.10, 0.30), 0.47, 0.30)
+    steel = material("Brushed steel", (0.34, 0.39, 0.42), 0.83, 0.26)
+    dark = material("Dark anodized fixture", (0.046, 0.068, 0.086), 0.45, 0.42)
+    floor = material("Concrete floor", (0.25, 0.28, 0.30), 0.08, 0.65)
+    machine = material("Machine panels", (0.24, 0.31, 0.34), 0.34, 0.34)
+    amber = material("Cell safety marking", (0.85, 0.41, 0.034), 0.19, 0.42)
+    red = material("Operator stop button", (0.67, 0.035, 0.02), 0.15, 0.32)
+    fastener = material("Black oxide fasteners", (0.04, 0.046, 0.055), 0.70, 0.32)
+
+    def finish(obj, name, mat, bevel):
+        obj.name = name
+        obj.data.materials.append(mat)
+        if bevel:
+            mod = obj.modifiers.new("Machined edge radius", "BEVEL")
+            mod.width, mod.segments = bevel, 3
+            normal = obj.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
+            normal.keep_sharp = True
+        return obj
+
+    def box(name, p, dims, mat, bevel=0.006):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=p)
+        obj = bpy.context.object
+        obj.scale = dims
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        return finish(obj, name, mat, bevel)
+
+    def cylinder(name, p, r, depth, mat, v=64, bevel=0.003):
+        bpy.ops.mesh.primitive_cylinder_add(
+            vertices=v, radius=r, depth=depth, location=p
+        )
+        obj = bpy.context.object
+        for poly in obj.data.polygons:
+            poly.use_smooth = abs(poly.normal.z) < 0.75
+        return finish(obj, name, mat, bevel)
+
+    def attach(obj, parent, location, angles=(0, 0, 0)):
+        obj.parent = parent
+        obj.location = location
+        obj.rotation_euler = angles
+        return obj
+
+    def pivot(name):
+        obj = bpy.data.objects.new(name, None)
+        scene.collection.objects.link(obj)
+        return obj
+
+    def text(label, where, size, mat, rotation=(0, 0, 0)):
+        curve = bpy.data.curves.new(label, "FONT")
+        curve.body, curve.size, curve.extrude = label, size, 0.0003
+        obj = bpy.data.objects.new(label, curve)
+        scene.collection.objects.link(obj)
+        obj.location, obj.rotation_euler = where, rotation
+        obj.data.materials.append(mat)
+
+    box("Sealed concrete", (0, 0, -0.10), (20, 20, 0.20), floor, 0.0)
+    box("Rear workshop wall", (-1.3, 0, 1.8), (0.10, 14, 3.6), machine)
+    for y in (-2.9, -1.6, 0, 1.6, 2.9):
+        box("Wall column", (-1.21, y, 1.8), (0.14, 0.09, 3.6), dark)
+    for y in (-0.95, 0.95):
+        box("Yellow perimeter line", (0.65, y, 0.002), (2.45, 0.038, 0.004), amber, 0)
+    box("CNC base", (0.64, 0.83, 0.19), (0.84, 0.79, 0.38), dark, 0.032)
+    box("CNC rear housing", (0.66, 1.17, 0.85), (0.83, 0.13, 1.10), machine, 0.027)
+    box("CNC roof", (0.65, 0.93, 1.39), (0.84, 0.60, 0.09), machine, 0.022)
+    box("CNC left enclosure", (0.26, 0.91, 0.88), (0.087, 0.54, 1.02), machine, 0.018)
+    box("Machine face upright", (1.03, 0.91, 0.89), (0.09, 0.56, 0.97), machine, 0.018)
+    box("Operator panel", (1.11, 0.78, 1.12), (0.15, 0.13, 0.24), dark, 0.011)
+    box("Control screen", (1.111, 0.711, 1.142), (0.11, 0.009, 0.155), blue, 0.006)
+    cylinder(
+        "Emergency stop", (1.113, 0.701, 1.022), 0.019, 0.019, red
+    ).rotation_euler.x = math.pi / 2
+    box("Infeed pedestal", (0.76, -0.48, 0.21), (0.52, 0.43, 0.40), dark, 0.016)
+    box("Infeed top plate", (0.76, -0.48, 0.401), (0.52, 0.43, 0.016), steel)
+    box("Machine table", (0.79, 0.56, 0.39), (0.51, 0.54, 0.033), steel)
+    box("Spindle head", (0.82, 0.97, 1.19), (0.28, 0.24, 0.19), dark, 0.027)
+    cylinder("Retracted spindle nose", (0.82, 0.89, 1.067), 0.047, 0.098, steel)
+    for x, y in ((0.76, -0.48), (0.82, 0.48)):
+        cylinder("Part receiving nest", (x, y, 0.408), 0.115, 0.013, dark)
+        for dx in (-0.12, 0.12):
+            for dy in (-0.12, 0.12):
+                cylinder(
+                    "Fixture screw", (x + dx, y + dy, 0.413), 0.013, 0.008, fastener, 12
+                )
+    cylinder("Robot mounting plinth", (0, 0, 0.10), 0.182, 0.2, dark)
+    cylinder("Robot pedestal", (0, 0, 0.221), 0.142, 0.182, white)
+    cylinder("Base rotation collar", (0, 0, 0.31), 0.153, 0.042, blue)
+    text(
+        "PanAI  /  MACHINE TENDING",
+        (0.29, 0.613, 1.409),
+        0.038,
+        white,
+        (math.pi / 2, 0, 0),
+    )
+
+    base, upper, fore, roll, bend, tool, payload = [
+        pivot(name)
+        for name in (
+            "J1 turret",
+            "J2 shoulder",
+            "J3 elbow",
+            "J4 forearm roll",
+            "J5 wrist bend",
+            "J6 tool roll",
+            "Transfer part",
+        )
+    ]
+    attach(
+        box("Cast shoulder support", (0, 0, 0), (0.29, 0.25, 0.21), white, 0.046),
+        base,
+        (0.06, 0, -0.06),
+    )
+    attach(
+        box("Upper arm casting", (0, 0, 0), (0.59, 0.151, 0.174), white, 0.061),
+        upper,
+        (0.295, 0, 0),
+    )
+    attach(
+        box("Forearm casting", (0, 0, 0), (0.62, 0.120, 0.126), white, 0.050),
+        fore,
+        (0.317, 0, 0),
+    )
+    for obj, r, width in ((upper, 0.118, 0.215), (fore, 0.088, 0.155)):
+        attach(
+            cylinder("Transverse gearbox joint", (0, 0, 0), r, width, white),
+            obj,
+            (0, 0, 0),
+            (math.pi / 2, 0, 0),
+        )
+        attach(
+            cylinder("Joint cover", (0, 0, 0), r * 0.82, 0.013, blue),
+            obj,
+            (0, -width / 2 - 0.003, 0),
+            (math.pi / 2, 0, 0),
+        )
+        for k in range(6):
+            t = k * math.tau / 6
+            attach(
+                cylinder("Cover screw", (0, 0, 0), 0.006, 0.006, steel, 12),
+                obj,
+                (r * 0.65 * math.cos(t), -width / 2 - 0.012, r * 0.65 * math.sin(t)),
+                (math.pi / 2, 0, 0),
+            )
+    attach(
+        cylinder("Roll axis sleeve", (0, 0, 0), 0.058, 0.082, blue),
+        roll,
+        (-0.036, 0, 0),
+        (0, math.pi / 2, 0),
+    )
+    attach(
+        box("Wrist body", (0, 0, 0), (0.104, 0.106, 0.101), white, 0.027),
+        bend,
+        (0.029, 0, 0),
+    )
+    attach(
+        cylinder("Tool mounting flange", (0, 0, 0), 0.052, 0.024, steel),
+        tool,
+        (-0.004, 0, 0),
+        (0, math.pi / 2, 0),
+    )
+    attach(
+        box("Parallel gripper body", (0, 0, 0), (0.059, 0.127, 0.094), dark, 0.008),
+        tool,
+        (0.042, 0, 0),
+    )
+    fingers = [
+        attach(
+            box("Gripper finger", (0, 0, 0), (0.077, 0.023, 0.028), steel, 0.006),
+            tool,
+            (0.113, side * 0.072, 0),
+        )
+        for side in (-1, 1)
+    ]
+    attach(cylinder("Flange blank", (0, 0, 0), 0.078, 0.027, steel), payload, (0, 0, 0))
+    attach(
+        cylinder("Machined hub", (0, 0, 0), 0.051, 0.017, steel), payload, (0, 0, 0.016)
+    )
+    for k in range(6):
+        angle = k * math.tau / 6
+        attach(
+            cylinder("Blank bolt position", (0, 0, 0), 0.006, 0.002, fastener),
+            payload,
+            (0.064 * math.cos(angle), 0.064 * math.sin(angle), 0.014),
+        )
+
+    def aim(obj, point):
+        obj.rotation_euler = (
+            (Vector(point) - obj.location).to_track_quat("-Z", "Y").to_euler()
+        )
+
+    for name, where, target, strength, width in (
+        ("Soft skylight", (1.5, -1.7, 3.2), (0.35, 0.1, 0.56), 650, 2.8),
+        ("Front panel fill", (2.9, 0.25, 1.9), (0.30, 0, 0.55), 420, 2.1),
+        ("Top and rim", (-0.65, 1.7, 3.0), (0.48, 0, 0.70), 760, 2.4),
+    ):
+        data = bpy.data.lights.new(name, "AREA")
+        data.energy, data.size = strength, width
+        light = bpy.data.objects.new(name, data)
+        scene.collection.objects.link(light)
+        light.location = where
+        aim(light, target)
+    cam = bpy.data.objects.new("Cell overview", bpy.data.cameras.new("Cell overview"))
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    cam.data.lens = 44
+    for index, frame in enumerate(frames):
+        if preview is not None and index != preview:
+            continue
+        shoulder, elbow, wrist, flange, _ = frame["jointPointsM"]
+        for obj, location, quat in zip(
+            (base, upper, fore, roll, bend, tool),
+            (shoulder, shoulder, elbow, wrist, wrist, flange),
+            frame["linkQuaternionsXyzw"],
+            strict=True,
+        ):
+            obj.location = location
+            obj.rotation_mode = "QUATERNION"
+            obj.rotation_quaternion = Quaternion((quat[3], *quat[:3]))
+        q = frame["partQuaternionXyzw"]
+        payload.location = frame["partCenterM"]
+        payload.rotation_mode = "QUATERNION"
+        payload.rotation_quaternion = Quaternion((q[3], *q[:3]))
+        for side, finger in zip((-1, 1), fingers, strict=True):
+            finger.location.y = side * (0.068 if frame["gripperClosed"] else 0.088)
+        cam.location = (3.04, -2.43 + 0.38 * index / (len(frames) - 1), 1.91)
+        aim(cam, (0.47, 0.13, 0.71))
+        scene.render.filepath = str(output / f"frame-{index:03d}.png")
+        bpy.ops.render.render(write_still=True)
+    print(f"Rendered reference tending cell on {scene.cycles.device}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("trace", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--preview", type=int)
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
+    render(args.trace.resolve(), args.output.resolve(), args.preview)
