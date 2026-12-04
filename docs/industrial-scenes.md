@@ -41,11 +41,28 @@ ffmpeg -framerate 5 -i c12-frames/frame-%03d.png \
 
 求解需要 NumPy 和 SciPy。渲染需要 Blender Cycles 和 FFmpeg，使用原始轨迹的隔帧样本。JSON 保存全部六关节角、各关节空间位置、夹具状态和工件位姿。
 
+## 风机叶片过弯运输
+
+OIA Global 在苏格兰亨特斯顿项目中报告了 **104 m 叶片**和单节 **330 吨塔筒**。本算例只采用叶片长度。车组构型、叶片截面和路线均为离线建模假设。 [项目原文](https://www.oiaglobal.com/zh/case-study/worlds-largest-wind-turbines/)
+
+前支点沿两段直道和半径 76 m 的四分之一圆弧前进，后支点在同一条中心线上按 64 m 刚性跨距求解。道路总宽 28 m，叶片水平布置，根部位于前支点，尾部悬伸 40 m。叶片宽度按给定站点线性插值。每个位姿在纵向和横向采样叶片，计算每个采样点到中心线的最近距离。水平余量等于半路宽减去该位姿的最大距离，负值表示在平面投影上越出铺装边界。
+
+直线段最小余量为 **11.35 m**，全程最小余量为 **−9.72 m**，对应叶尖横截面的外缘。纵向和行进采样步长从 0.50 m 加密到 0.25 m 后，极值在厘米精度下一致。动图的橙线是叶尖中心的轨迹，青绿色区域是叶片扫过的平面范围。本模型用于路线几何比较，不含路侧障碍物高度、轴荷、风载或叶片弹性变形。
+
+```sh
+python physical-ai/wind_blade_transport.py blade-route.json
+blender -b --factory-startup --python-exit-code 1 \
+  --python scripts/gallery/wind_blade_transport.py -- blade-route.json blade-frames
+python scripts/gallery/wind_blade_transport.py blade-route.json blade-frames panai-wind-blade-transport.gif
+```
+
+求解使用 NumPy。Blender Cycles 根据同一轨迹渲染叶片和前后车组，Pillow 与 DejaVu Sans 用于合成动图。
+
 ## 矿用带式输送机驱动站总装
 
 [整机建模入口](../casting/conveyor_drive.py)将 97 个命名零部件装入同一个 STEP 总装，保持各部件几何和材质标识。输送带宽 760 mm，两滚筒中心距 2,600 mm。总装包括床身与脚座、驱动和回程滚筒、轴承座与托辊、电机、联轴器、减速箱、闭合输送带及护栏。PanAI 重开总装 STEP，读回 97 个实体。
 
-首页动图直接读取 STEP 的 97 个实体。总览之后，带体、护栏、减速箱盖和盖板螺栓按组抬升，露出床身上的托辊和传动部件，最后回到原设计位置。分解位移用于说明装配关系，实际拆装路径、间隙和公差需另行校验。五阶段装配图仍可用原装配渲染脚本复现。
+[输送机动图](images/panai-conveyor-drive.gif)直接读取 STEP 的 97 个实体。总览之后，带体、护栏、减速箱盖和盖板螺栓按组抬升，露出床身上的托辊和传动部件，最后回到原设计位置。分解位移用于说明装配关系，实际拆装路径、间隙和公差需另行校验。五阶段装配图仍可用原装配渲染脚本复现。
 
 ```sh
 python casting/conveyor_drive.py conveyor-drive

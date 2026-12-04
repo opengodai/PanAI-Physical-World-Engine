@@ -34,11 +34,11 @@
 
 PanAI 从维基共享资源的 **31 张实拍照片**中注册了 **30 个视角**，用通过几何一致性检查的深度图融合出 **558,532 个彩色点**。动图聚焦宝顶、三重檐和殿身。 [照片来源、授权与复现命令](docs/temple-of-heaven-reconstruction.md)
 
-### 重型机械制造 · 矿用带式输送机驱动站总装
+### 104 米风机叶片过弯运输
 
-[![输送机驱动站从总装展开带体、护栏与减速箱盖，露出托辊、滚筒与驱动链](docs/images/panai-conveyor-drive.gif)](docs/industrial-scenes.md#矿用带式输送机驱动站总装)
+[![前后车组协同运输风机叶片，俯视图同步显示叶片扫掠区、叶尖轨迹和道路边界余量](docs/images/panai-wind-blade-transport.gif)](docs/industrial-scenes.md#风机叶片过弯运输)
 
-PanAI 从整机 STEP 重开核对 **97 个实体部件**。抬起 **760 mm 输送带**、护栏和减速箱盖后，可看清托辊如何跨在床身上，以及电机、联轴器、减速箱和驱动滚筒的相对位置。 [整机总装与零件工序](docs/industrial-scenes.md#矿用带式输送机驱动站总装)
+参考 OIA Global 亨特斯顿项目公开的 **104 m** 叶片长度。PanAI 在假设的 90° 弯道上回放双支点车组，计算叶片相对路边的水平余量。两车都沿中心线行驶时，叶尖仍扫出外侧路边 **9.72 m**。 [OIA 项目资料](https://www.oiaglobal.com/zh/case-study/worlds-largest-wind-turbines/) · [工况与复现](docs/industrial-scenes.md#风机叶片过弯运输)
 
 ### 机柜级 AI 算力仿真 · Vera Rubin NVL72 参考
 
