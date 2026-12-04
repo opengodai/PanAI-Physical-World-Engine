@@ -4,6 +4,8 @@
 
 ## 完整二层楼面梁系
 
+[![二层梁系竖向位移分布](../docs/images/panai-villa-floor-analysis.gif)](../cae/advanced/ifc_floor_grillage.py)
+
 场景来自钢结构别墅 IFC2X3。梁轴放置标高为 3.050 m 和 3.245 m 的整层主梁、次梁及边梁共 99 根。原 IFC 将其中 54 根归在首层容器，45 根归在二层容器。场景范围排除两根室外入口后部挑梁。
 
 PanAI 读取原工字形截面、原生放置链和 IFC 连接。148 条梁间连接和 204 条梁柱连接进入模型。另有一条梁柱关系因平面间距为 1.303 m、超过 0.30 m 匹配容差而保留在拒绝清单。99 根梁均有通向试验支承的载荷路径。结果以原 IFC GlobalId 为键归档，采样点保存项目坐标和竖向位移。只读复查使用 IfcOpenShell 的原生挤出几何，逐件核对 99 根梁的轴向端点。
@@ -49,15 +51,27 @@ python verification/p0_offline_systems.py "$IFC" \
 
 各梁系结果目录包含 `result.json` 和 `member-displacement.json`。联算验收在 `acceptance/p0-acceptance.json` 发布摘要，同时保留基线、失败和续算的本地工作台归档。
 
-可从细网格结果生成首页的整层梁系动图。渲染按每帧实际投影范围居中取景，用颜色显示位移绝对值，竖向形变按帧放大至 35 倍。渲染需要 Pillow、NumPy 和 DejaVu Sans 字体。
+可从细网格结果生成整层梁系动图。渲染按每帧实际投影范围居中取景，用颜色显示位移绝对值，竖向形变按帧放大至 35 倍。渲染需要 Pillow、NumPy 和 DejaVu Sans 字体。
 
 ```sh
 python scripts/gallery/villa_floor_render.py build-p0-offline/floor-025 panai-villa-floor-analysis.gif
 ```
 
-首页对照动画并排显示 Arch-GPT 原完整建筑渲染和二层楼面求解。两个视角分别呈现建筑与计算范围。
+对照动画并排显示 Arch-GPT 原完整建筑渲染和二层楼面求解。两个视角分别呈现建筑与计算范围。
 
 ```sh
 python scripts/gallery/villa_context_render.py docs/images/panai-steel-villa.gif \
   docs/images/panai-villa-floor-analysis.gif panai-villa-context.gif
+```
+
+## 整栋钢骨架展示
+
+首页的骨架取自《钢结构IFC深化1.blend》中已放置的 IFC 构件实例。按类型和构件名称选取钢柱、钢梁、各层主次梁与边梁、梯梁、屋面承托和钢椽。相机按这些构件在每个视角的投影范围取景。该图展示全楼几何；上方的试载结果对应二层楼面。
+
+```sh
+blender --background --factory-startup --disable-autoexec "$VILLA_BLEND" \
+  --python-exit-code 1 --python scripts/gallery/villa_skeleton.py -- villa-frames
+ffmpeg -framerate 7 -i villa-frames/frame-%03d.png \
+  -lavfi 'split [a][b];[a] palettegen [p];[b][p] paletteuse=dither=bayer:bayer_scale=4' \
+  -loop 0 panai-villa-skeleton.gif
 ```

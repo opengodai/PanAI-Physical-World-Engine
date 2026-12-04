@@ -2,15 +2,15 @@
 
 **PanAI 是用于工程仿真、数字孪生和物理 AI 的世界引擎。** 在同一世界版本中登记模型、构件、坐标系和工况，把一个计算节点的结果交给下一节点，再按资产查询位移、温度或传感器观测。工作台、CLI、REST 和 SDK 使用同一套作业与结果记录。
 
-[下载 v0.8.1](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.1) · [钢结构分析](#钢结构别墅与楼面分析) · [机器人刻字](#一台六轴机器人雕刻-panai) · [机床加工](#六轴联动加工) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
+[下载 v0.8.1](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.1) · [钢结构分析](#钢结构别墅全楼骨架) · [机器人刻字](#一台六轴机器人雕刻-panai) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
 
 应用可通过 PanAI API 在同一世界会话中反复执行「提交动作 → 推进仿真 → 读取同步观测」。会话进程中断后，PanAI 用归档的网格和动作重建场景，逐批核对状态摘要。 [会话接口](docs/workflow-guide.md#持续世界会话) · [版本说明](docs/release-v0.8.1.md)
 
-## 钢结构别墅与楼面分析
+## 钢结构别墅全楼骨架
 
-[![完整别墅模型与同一建筑二层 99 根梁的位移场并排展示](docs/images/panai-villa-context.gif)](verification/p0-offline.md#完整二层楼面梁系)
+[![从柱脚到屋顶的别墅钢骨架，展示柱、各层梁、钢梯梁、屋面承托和钢椽](docs/images/panai-villa-skeleton.gif)](verification/p0-offline.md#整栋钢骨架展示)
 
-左侧展示整栋别墅，右侧展示二层楼面的位移场。PanAI 读取原 IFC 截面、定位和连接，将二层楼面的 **99 根主梁、次梁和边梁**作为同一梁系求解。0.25 m 档模型包含 **1,792 个梁单元**及 **114 处理想化支承**。均布试载合计 **404.405 kN**，最大绝对竖向位移 **11.619 mm**。动图按 IFC GlobalId 回放整层静态位移分布，竖向变形为显示而放大。分析范围为二层楼面梁系，柱身、楼板和整栋抗侧体系需独立建模。 [模型假设与复现](verification/p0-offline.md#完整二层楼面梁系)
+PanAI 从原建筑模型读出 **53 根钢柱、253 根梁、69 个屋面构件和 12 根钢梯梯梁**，绕视从柱脚到屋顶的完整骨架。二层楼面的 99 根梁已单独完成联合求解。 [楼面位移结果与验收](verification/p0-offline.md#完整二层楼面梁系)
 
 [北京天坛实景重建](#北京天坛祈年殿实景重建) · [吉普角斗士行驶工况](#车辆驾驶循环与肌骨动力学)
 
@@ -19,18 +19,6 @@
 [![单台 C12 参考机械臂用腕端刀具在固定工件上雕刻 PanAI](docs/images/panai-c12-engraving.gif)](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
 
 以爱普生 C12-C1401 为参考。PanAI 计算刀具位姿并回放逐笔刻出的字样。 [仿真源码与复现](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
-
-## 六轴联动加工
-
-[![PanAI 六轴机床铣去字母周围的材料，最终留下凸起的 PanAI 浮雕](docs/images/panai-six-axis-machine-motion.gif)](cam/six-axis-demo.py)
-
-PanAI 按 **X/Y/Z/A/B/C** 六轴位姿计算刀具相对工件的运动，在 **60 × 44 × 16 mm** 坯料上铣低字母周围的材料，留下名义高度 **3 mm** 的「PanAI」浮雕。成品近景直接使用模拟剩余坯料。0.25 mm 体素算例检查了 **50,803 个刀具姿态**，估算去料 **6,558.0 mm³**，与 0.50 mm 体素结果相差 **0.03%**。
-
-可用 Python 和 NumPy 复现 [浮雕加工算例](cam/six-axis-demo.py)。输出含六轴位姿、逐帧毛坯和累计去料量，采用虚拟机床坐标。
-
-```sh
-python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
-```
 
 ## 仿真与验收画廊
 
@@ -45,12 +33,6 @@ python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
 [![北京天坛祈年殿。左侧为参与重建的实拍照片，右侧为 PanAI 工作流输出的彩色点云和小范围绕视。](docs/images/panai-temple-roof.gif)](docs/temple-of-heaven-reconstruction.md)
 
 PanAI 从维基共享资源的 **31 张实拍照片**中注册了 **30 个视角**，用通过几何一致性检查的深度图融合出 **558,532 个彩色点**。动图聚焦宝顶、三重檐和殿身。 [照片来源、授权与复现命令](docs/temple-of-heaven-reconstruction.md)
-
-### 六轴工业机器人 · C12-C1401 参考上下料
-
-[![工业机械臂在上料台与机床工位之间完成抓取、抬升、转运和放置](docs/images/panai-c12-machine-tending.gif)](docs/industrial-scenes.md#六轴工业机器人-c12-c1401-参考上下料)
-
-以爱普生目录内最大负载 **12 kg**、约 **1.4 m** 臂长的 **C12-C1401／RC800-A** 为参考，PanAI 建立六旋转关节的机床上下料场景。动图回放逐帧逆运动学、正运动学复核和夹具转运。 [选型依据与仿真复现](docs/industrial-scenes.md#六轴工业机器人-c12-c1401-参考上下料)
 
 ### 重型机械制造 · 矿用带式输送机驱动站总装
 
@@ -128,7 +110,7 @@ CARLA 原生车辆运行、Cosmos 3 原生视频生成和实测工况仍待验�
 | 领域 | 代表工况 |
 |---|---|
 | 设计、空间数据与工程 | STEP／BREP 精确几何、原生 IFC、OpenUSD 装配、点云配准、照片重建和 WebXR 预览。[设计与空间数据](docs/engine-guide.md#设计工程和现场数据) · [IFC 直梁自动分析与网格](docs/workflow-guide.md#ifc-直梁自动分析与网格) |
-| 结构、热工与制造 | 非线性结构、接触、疲劳、相场断裂、热弹耦合、铸造充型与凝固、刀路与去料回放。[高级 CAE](cae/advanced/README.md) · [六轴体素加工算例](#六轴联动加工) |
+| 结构、热工与制造 | 非线性结构、接触、疲劳、相场断裂、热弹耦合、铸造充型与凝固、刀路与去料回放。[高级 CAE](cae/advanced/README.md) |
 | 能源、电力与电子 | EnergyPlus 建筑热负荷、热泵与电池、配电与储能、光伏和风电联算，KiCad／ngspice 电路瞬态与板级温升。[供热与电池](docs/workflow-guide.md#热泵耗电与电池供电) · [配电调度](docs/workflow-guide.md#配电网络与储能调度) · [电路瞬态](docs/workflow-guide.md#kicad-与-ngspice-电路瞬态) |
 | 道路、铁路、航运与航空航天 | 车辆能耗和充电负载、电气化铁路及站务、港口潮窗与泊位岸电、固定翼动力学和卫星可见窗口。[车辆电耗](docs/workflow-guide.md#道路驾驶循环与车辆电耗) · [铁路与站务](docs/workflow-guide.md#电气化铁路运行与站务) · [港口潮窗](docs/workflow-guide.md#港口潮窗与吃水) · [卫星轨道](docs/workflow-guide.md#民用卫星轨道与地面可见窗口) |
 | 水环境、农业与食品 | 雨洪和道路通行、管网供水与泵阀控制、地层和地下水、作物灌溉、果园水分及食品冷链。[城市雨洪](docs/workflow-guide.md#城市雨洪与道路通行) · [供水闭环](docs/workflow-guide.md#泵阀蓄水与电耗闭环) · [灌溉优化](docs/workflow-guide.md#作物灌溉约束搜索) · [食品冷链](docs/workflow-guide.md#食品冷链热工) |
