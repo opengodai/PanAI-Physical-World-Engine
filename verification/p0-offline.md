@@ -54,3 +54,10 @@ python verification/p0_offline_systems.py "$IFC" \
 ```sh
 python scripts/gallery/villa_floor_render.py build-p0-offline/floor-025 panai-villa-floor-analysis.gif
 ```
+
+首页对照动画并排显示 Arch-GPT 原完整建筑渲染和二层楼面求解。两个视角分别呈现建筑与计算范围。
+
+```sh
+python scripts/gallery/villa_context_render.py docs/images/panai-steel-villa.gif \
+  docs/images/panai-villa-floor-analysis.gif panai-villa-context.gif
+```

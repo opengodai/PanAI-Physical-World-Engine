@@ -7,12 +7,20 @@ import sys
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Quaternion, Vector
 
 
 def render(source, output, preview):
     trace = json.loads(source.read_text())
-    frames = trace["frames"][::2]
+    engraving = trace.get("operation") == "engraving"
+    trajectory = trace["frames"]
+    if engraving:
+        times = [f["timeS"] for f in trajectory]
+        indices = np.searchsorted(times, np.linspace(0, times[-1], 46))
+        frames = [trajectory[i] for i in indices.tolist()] + [trajectory[-1]] * 4
+    else:
+        frames = trajectory[::2]
     if preview is not None and not 0 <= preview < len(frames):
         raise ValueError("Preview index outside the rendered frame range")
     output.mkdir()
@@ -113,38 +121,131 @@ def render(source, output, preview):
         box("Wall column", (-1.21, y, 1.8), (0.14, 0.09, 3.6), dark)
     for y in (-0.95, 0.95):
         box("Yellow perimeter line", (0.65, y, 0.002), (2.45, 0.038, 0.004), amber, 0)
-    box("CNC base", (0.64, 0.83, 0.19), (0.84, 0.79, 0.38), dark, 0.032)
-    box("CNC rear housing", (0.66, 1.17, 0.85), (0.83, 0.13, 1.10), machine, 0.027)
-    box("CNC roof", (0.65, 0.93, 1.39), (0.84, 0.60, 0.09), machine, 0.022)
-    box("CNC left enclosure", (0.26, 0.91, 0.88), (0.087, 0.54, 1.02), machine, 0.018)
-    box("Machine face upright", (1.03, 0.91, 0.89), (0.09, 0.56, 0.97), machine, 0.018)
-    box("Operator panel", (1.11, 0.78, 1.12), (0.15, 0.13, 0.24), dark, 0.011)
-    box("Control screen", (1.111, 0.711, 1.142), (0.11, 0.009, 0.155), blue, 0.006)
-    cylinder(
-        "Emergency stop", (1.113, 0.701, 1.022), 0.019, 0.019, red
-    ).rotation_euler.x = math.pi / 2
-    box("Infeed pedestal", (0.76, -0.48, 0.21), (0.52, 0.43, 0.40), dark, 0.016)
-    box("Infeed top plate", (0.76, -0.48, 0.401), (0.52, 0.43, 0.016), steel)
-    box("Machine table", (0.79, 0.56, 0.39), (0.51, 0.54, 0.033), steel)
-    box("Spindle head", (0.82, 0.97, 1.19), (0.28, 0.24, 0.19), dark, 0.027)
-    cylinder("Retracted spindle nose", (0.82, 0.89, 1.067), 0.047, 0.098, steel)
-    for x, y in ((0.76, -0.48), (0.82, 0.48)):
-        cylinder("Part receiving nest", (x, y, 0.408), 0.115, 0.013, dark)
-        for dx in (-0.12, 0.12):
-            for dy in (-0.12, 0.12):
-                cylinder(
-                    "Fixture screw", (x + dx, y + dy, 0.413), 0.013, 0.008, fastener, 12
+    if engraving:
+        x_bounds, y_bounds = trace["stockBoundsM"]
+        top = trace["stockTopM"]
+        plate_center = (sum(x_bounds) / 2, sum(y_bounds) / 2)
+        box("Fixed pedestal", (*plate_center, 0.245), (0.47, 0.76, 0.49), dark, 0.027)
+        box("Fixture base", (*plate_center, 0.516), (0.41, 0.70, 0.054), steel, 0.015)
+        box(
+            "Plate side walls",
+            (*plate_center, top - 0.010),
+            (0.26, 0.56, 0.014),
+            blue,
+            0.002,
+        )
+        for y in (-0.29, 0.29):
+            box(
+                "Fixed low-profile clamp",
+                (0.69, y, 0.551),
+                (0.11, 0.042, 0.028),
+                dark,
+                0.004,
+            )
+            cylinder("Clamp fastener", (0.69, y, 0.567), 0.013, 0.007, steel, 12)
+        attach_axis = (0, math.pi / 2, 0)
+        # Rasterize the swept cutter disc onto a height field. Low cells expose the groove.
+        nx, ny = 131, 281
+        xx, yy = np.meshgrid(
+            np.linspace(*x_bounds, nx), np.linspace(*y_bounds, ny), indexing="ij"
+        )
+        coords = np.column_stack(
+            (xx.ravel(), yy.ravel(), np.full(xx.size, top))
+        ).astype(np.float32)
+        faces = [
+            (i * ny + j, (i + 1) * ny + j, (i + 1) * ny + j + 1, i * ny + j + 1)
+            for i in range(nx - 1)
+            for j in range(ny - 1)
+        ]
+        plate = bpy.data.meshes.new("Swept stock height field")
+        plate.from_pydata(coords.tolist(), [], faces)
+        plate.materials.append(blue)
+        plate.materials.append(steel)
+        plate_obj = bpy.data.objects.new("Engraving stock", plate)
+        scene.collection.objects.link(plate_obj)
+        cut_cells = np.zeros(xx.shape, dtype=bool)
+        cursor = 0
+
+        def update_stock(count):
+            nonlocal cursor
+            for start, end in trace["cutsXYm"][cursor:count]:
+                dx, dy = np.subtract(end, start)
+                length2 = dx * dx + dy * dy
+                scale = (
+                    np.clip(
+                        ((xx - start[0]) * dx + (yy - start[1]) * dy) / length2, 0, 1
+                    )
+                    if length2
+                    else 0
                 )
+                cut_cells[:] |= (xx - start[0] - dx * scale) ** 2 + (
+                    yy - start[1] - dy * scale
+                ) ** 2 <= trace["cutterRadiusM"] ** 2
+            cursor = count
+            coords[:, 2] = top - trace["cutDepthM"] * cut_cells.ravel()
+            plate.vertices.foreach_set("co", coords.ravel())
+            cut_faces = (
+                cut_cells[:-1, :-1]
+                & cut_cells[1:, :-1]
+                & cut_cells[1:, 1:]
+                & cut_cells[:-1, 1:]
+            )
+            plate.polygons.foreach_set(
+                "material_index", cut_faces.astype(np.int32).ravel()
+            )
+            plate.update()
+
+    if not engraving:
+        box("CNC base", (0.64, 0.83, 0.19), (0.84, 0.79, 0.38), dark, 0.032)
+        box("CNC rear housing", (0.66, 1.17, 0.85), (0.83, 0.13, 1.10), machine, 0.027)
+        box("CNC roof", (0.65, 0.93, 1.39), (0.84, 0.60, 0.09), machine, 0.022)
+        box(
+            "CNC left enclosure",
+            (0.26, 0.91, 0.88),
+            (0.087, 0.54, 1.02),
+            machine,
+            0.018,
+        )
+        box(
+            "Machine face upright",
+            (1.03, 0.91, 0.89),
+            (0.09, 0.56, 0.97),
+            machine,
+            0.018,
+        )
+        box("Operator panel", (1.11, 0.78, 1.12), (0.15, 0.13, 0.24), dark, 0.011)
+        box("Control screen", (1.111, 0.711, 1.142), (0.11, 0.009, 0.155), blue, 0.006)
+        cylinder(
+            "Emergency stop", (1.113, 0.701, 1.022), 0.019, 0.019, red
+        ).rotation_euler.x = math.pi / 2
+        box("Infeed pedestal", (0.76, -0.48, 0.21), (0.52, 0.43, 0.40), dark, 0.016)
+        box("Infeed top plate", (0.76, -0.48, 0.401), (0.52, 0.43, 0.016), steel)
+        box("Machine table", (0.79, 0.56, 0.39), (0.51, 0.54, 0.033), steel)
+        box("Spindle head", (0.82, 0.97, 1.19), (0.28, 0.24, 0.19), dark, 0.027)
+        cylinder("Retracted spindle nose", (0.82, 0.89, 1.067), 0.047, 0.098, steel)
+        for x, y in ((0.76, -0.48), (0.82, 0.48)):
+            cylinder("Part receiving nest", (x, y, 0.408), 0.115, 0.013, dark)
+            for dx in (-0.12, 0.12):
+                for dy in (-0.12, 0.12):
+                    cylinder(
+                        "Fixture screw",
+                        (x + dx, y + dy, 0.413),
+                        0.013,
+                        0.008,
+                        fastener,
+                        12,
+                    )
     cylinder("Robot mounting plinth", (0, 0, 0.10), 0.182, 0.2, dark)
     cylinder("Robot pedestal", (0, 0, 0.221), 0.142, 0.182, white)
     cylinder("Base rotation collar", (0, 0, 0.31), 0.153, 0.042, blue)
-    text(
-        "PanAI  /  MACHINE TENDING",
-        (0.29, 0.613, 1.409),
-        0.038,
-        white,
-        (math.pi / 2, 0, 0),
-    )
+    if not engraving:
+        text(
+            "PanAI  /  MACHINE TENDING",
+            (0.29, 0.613, 1.409),
+            0.038,
+            white,
+            (math.pi / 2, 0, 0),
+        )
 
     base, upper, fore, roll, bend, tool, payload = [
         pivot(name)
@@ -211,30 +312,56 @@ def render(source, output, preview):
         (-0.004, 0, 0),
         (0, math.pi / 2, 0),
     )
-    attach(
-        box("Parallel gripper body", (0, 0, 0), (0.059, 0.127, 0.094), dark, 0.008),
-        tool,
-        (0.042, 0, 0),
-    )
-    fingers = [
+    if engraving:
         attach(
-            box("Gripper finger", (0, 0, 0), (0.077, 0.023, 0.028), steel, 0.006),
+            cylinder("Wrist-mounted spindle", (0, 0, 0), 0.041, 0.077, dark),
             tool,
-            (0.113, side * 0.072, 0),
+            (0.041, 0, 0),
+            attach_axis,
         )
-        for side in (-1, 1)
-    ]
-    attach(cylinder("Flange blank", (0, 0, 0), 0.078, 0.027, steel), payload, (0, 0, 0))
-    attach(
-        cylinder("Machined hub", (0, 0, 0), 0.051, 0.017, steel), payload, (0, 0, 0.016)
-    )
-    for k in range(6):
-        angle = k * math.tau / 6
         attach(
-            cylinder("Blank bolt position", (0, 0, 0), 0.006, 0.002, fastener),
-            payload,
-            (0.064 * math.cos(angle), 0.064 * math.sin(angle), 0.014),
+            cylinder("Spindle collet", (0, 0, 0), 0.023, 0.016, steel, 12),
+            tool,
+            (0.084, 0, 0),
+            attach_axis,
         )
+        attach(
+            cylinder(
+                "Engraving cutter", (0, 0, 0), trace["cutterRadiusM"], 0.028, steel
+            ),
+            tool,
+            (0.106, 0, 0),
+            attach_axis,
+        )
+    else:
+        attach(
+            box("Parallel gripper body", (0, 0, 0), (0.059, 0.127, 0.094), dark, 0.008),
+            tool,
+            (0.042, 0, 0),
+        )
+        fingers = [
+            attach(
+                box("Gripper finger", (0, 0, 0), (0.077, 0.023, 0.028), steel, 0.006),
+                tool,
+                (0.113, side * 0.072, 0),
+            )
+            for side in (-1, 1)
+        ]
+        attach(
+            cylinder("Flange blank", (0, 0, 0), 0.078, 0.027, steel), payload, (0, 0, 0)
+        )
+        attach(
+            cylinder("Machined hub", (0, 0, 0), 0.051, 0.017, steel),
+            payload,
+            (0, 0, 0.016),
+        )
+        for k in range(6):
+            angle = k * math.tau / 6
+            attach(
+                cylinder("Blank bolt position", (0, 0, 0), 0.006, 0.002, fastener),
+                payload,
+                (0.064 * math.cos(angle), 0.064 * math.sin(angle), 0.014),
+            )
 
     def aim(obj, point):
         obj.rotation_euler = (
@@ -269,14 +396,25 @@ def render(source, output, preview):
             obj.location = location
             obj.rotation_mode = "QUATERNION"
             obj.rotation_quaternion = Quaternion((quat[3], *quat[:3]))
-        q = frame["partQuaternionXyzw"]
-        payload.location = frame["partCenterM"]
-        payload.rotation_mode = "QUATERNION"
-        payload.rotation_quaternion = Quaternion((q[3], *q[:3]))
-        for side, finger in zip((-1, 1), fingers, strict=True):
-            finger.location.y = side * (0.068 if frame["gripperClosed"] else 0.088)
-        cam.location = (3.04, -2.43 + 0.38 * index / (len(frames) - 1), 1.91)
-        aim(cam, (0.47, 0.13, 0.71))
+        if engraving:
+            update_stock(frame["cutsCompleted"])
+            if index >= len(frames) - 4:
+                cam.location = (1.27, -0.13, 1.48)
+                aim(cam, (0.69, 0, 0.56))
+                cam.data.lens = 48
+            else:
+                cam.location = (2.48, -1.78 + 0.55 * index / (len(frames) - 1), 1.78)
+                aim(cam, (0.38, 0, 0.69))
+                cam.data.lens = 42 if index < 12 else 46
+        else:
+            q = frame["partQuaternionXyzw"]
+            payload.location = frame["partCenterM"]
+            payload.rotation_mode = "QUATERNION"
+            payload.rotation_quaternion = Quaternion((q[3], *q[:3]))
+            for side, finger in zip((-1, 1), fingers, strict=True):
+                finger.location.y = side * (0.068 if frame["gripperClosed"] else 0.088)
+            cam.location = (3.04, -2.43 + 0.38 * index / (len(frames) - 1), 1.91)
+            aim(cam, (0.47, 0.13, 0.71))
         scene.render.filepath = str(output / f"frame-{index:03d}.png")
         bpy.ops.render.render(write_still=True)
     print(f"Rendered reference tending cell on {scene.cycles.device}")

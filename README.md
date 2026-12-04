@@ -2,17 +2,23 @@
 
 **PanAI 是用于工程仿真、数字孪生和物理 AI 的世界引擎。** 在同一世界版本中登记模型、构件、坐标系和工况，把一个计算节点的结果交给下一节点，再按资产查询位移、温度或传感器观测。工作台、CLI、REST 和 SDK 使用同一套作业与结果记录。
 
-[下载 v0.8.1](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.1) · [钢结构分析](#钢结构别墅整层楼面分析) · [六轴加工](#六轴联动加工) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
+[下载 v0.8.1](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.1) · [钢结构分析](#钢结构别墅与楼面分析) · [机器人刻字](#一台六轴机器人雕刻-panai) · [机床加工](#六轴联动加工) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
 
 应用可通过 PanAI API 在同一世界会话中反复执行「提交动作 → 推进仿真 → 读取同步观测」。会话进程中断后，PanAI 用归档的网格和动作重建场景，逐批核对状态摘要。 [会话接口](docs/workflow-guide.md#持续世界会话) · [版本说明](docs/release-v0.8.1.md)
 
-## 钢结构别墅整层楼面分析
+## 钢结构别墅与楼面分析
 
-[![PanAI 回放钢结构别墅二层楼面 99 根梁的联合求解结果，整层梁系居中展示](docs/images/panai-villa-floor-analysis.gif)](verification/p0-offline.md#完整二层楼面梁系)
+[![完整别墅模型与同一建筑二层 99 根梁的位移场并排展示](docs/images/panai-villa-context.gif)](verification/p0-offline.md#完整二层楼面梁系)
 
-PanAI 读取原 IFC 截面、定位和连接，将二层楼面的 **99 根主梁、次梁和边梁**作为同一梁系求解。0.25 m 档模型包含 **1,792 个梁单元**及 **114 处理想化支承**。均布试载合计 **404.405 kN**，最大绝对竖向位移 **11.619 mm**。动图按 IFC GlobalId 回放整层静态位移分布，竖向变形为显示而放大。分析范围为二层楼面梁系，柱身、楼板和整栋抗侧体系需独立建模。 [模型假设与复现](verification/p0-offline.md#完整二层楼面梁系)
+左侧展示整栋别墅，右侧展示二层楼面的位移场。PanAI 读取原 IFC 截面、定位和连接，将二层楼面的 **99 根主梁、次梁和边梁**作为同一梁系求解。0.25 m 档模型包含 **1,792 个梁单元**及 **114 处理想化支承**。均布试载合计 **404.405 kN**，最大绝对竖向位移 **11.619 mm**。动图按 IFC GlobalId 回放整层静态位移分布，竖向变形为显示而放大。分析范围为二层楼面梁系，柱身、楼板和整栋抗侧体系需独立建模。 [模型假设与复现](verification/p0-offline.md#完整二层楼面梁系)
 
-[北京天坛实景重建](#北京天坛祈年殿实景重建) · [吉普角斗士行驶工况](#专业场景)
+[北京天坛实景重建](#北京天坛祈年殿实景重建) · [吉普角斗士行驶工况](#车辆驾驶循环与肌骨动力学)
+
+## 一台六轴机器人雕刻 PanAI
+
+[![单台 C12 参考机械臂用腕端刀具在固定工件上雕刻 PanAI](docs/images/panai-c12-engraving.gif)](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
+
+以爱普生 C12-C1401 为参考。PanAI 计算刀具位姿并回放逐笔刻出的字样。 [仿真源码与复现](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
 
 ## 六轴联动加工
 
@@ -36,11 +42,9 @@ python cam/six-axis-demo.py panai-relief.npz --relief --voxel-mm 0.25
 
 ### 北京天坛祈年殿实景重建
 
-[![北京天坛祈年殿。左侧为参与重建的实拍照片，右侧为 PanAI 工作流输出的彩色点云和小范围绕视。](docs/images/panai-temple-of-heaven.gif)](docs/temple-of-heaven-reconstruction.md)
+[![北京天坛祈年殿。左侧为参与重建的实拍照片，右侧为 PanAI 工作流输出的彩色点云和小范围绕视。](docs/images/panai-temple-roof.gif)](docs/temple-of-heaven-reconstruction.md)
 
-PanAI 从维基共享资源的 **31 张实拍照片**中注册了 **30 个视角**，用通过几何一致性检查的深度图融合出 **558,532 个彩色点**。新版可见宝顶、三重檐和彩绘门窗，以及台基上缘的部分栏杆。台基下部、楼梯和背面仍有采集缺口。 [照片来源、授权与复现命令](docs/temple-of-heaven-reconstruction.md)
-
-## 专业场景
+PanAI 从维基共享资源的 **31 张实拍照片**中注册了 **30 个视角**，用通过几何一致性检查的深度图融合出 **558,532 个彩色点**。动图聚焦宝顶、三重檐和殿身。 [照片来源、授权与复现命令](docs/temple-of-heaven-reconstruction.md)
 
 ### 六轴工业机器人 · C12-C1401 参考上下料
 
@@ -59,6 +63,14 @@ PanAI 从维基共享资源的 **31 张实拍照片**中注册了 **30 个视角
 [![PanAI 机柜级推理仿真，显示 CPU 调度、GPU 张量计算、HBM 读取、NVLink 交换及带宽对比](docs/images/panai-vera-rubin-rack.gif)](docs/industrial-scenes.md#vera-rubin-nvl72-机柜级推理仿真)
 
 PanAI 按 Vera Rubin NVL72 的公开规模搭建 **36 CPU、72 GPU** 的逻辑机柜，一次仿真串联主机调度、HBM 读取、张量计算和 NVLink 集合通信。对同一批合成推理任务，将模型中的 HBM 带宽减半后，批次 P95 延迟从 **2.22 ms** 变为 **2.25 ms**。将 NVLink 带宽减半后，P95 变为 **4.49 ms**。这些数字来自 PanAI 的离散事件模型。 [参数、假设与复现命令](docs/industrial-scenes.md#vera-rubin-nvl72-机柜级推理仿真)
+
+### CPU、GPU 与张量阵列设计
+
+[![CPU 指令流、GPU 通道掩码和张量阵列部分和](docs/images/panai-cpu-gpu-tpu.gif)](docs/industrial-scenes.md#cpu--gpu--tpu-算力架构)
+
+PanAI 回放三种计算架构的 RTL 仿真日志，可逐拍核对指令写回、并行通道和矩阵乘加结果。 [设计源码与验证工况](docs/industrial-scenes.md#cpu--gpu--tpu-算力架构)
+
+### 车辆驾驶循环与肌骨动力学
 
 <p align="center">
   <a href="https://www.fueleconomy.gov/feg/noframes/47620.shtml"><img src="docs/images/panai-jeep-gladiator.gif" width="48%" alt="吉普角斗士双排座皮卡外观模型，结合公开城市驾驶循环显示目标车速与折算距离。"></a>

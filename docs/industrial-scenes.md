@@ -1,5 +1,20 @@
 # 重型机械制造与算力芯片设计
 
+## 单台六轴机器人雕刻 PanAI
+
+单台 C12-C1401 参考机械臂以腕端刀具在固定板材上刻字。计算复用 6R 运动学模型，校核 608 个刀尖位姿、关节采样速度和刀具平面边界。动图压缩回放 52.2 秒的仿真轨迹，按刀具扫掠更新板材高度场。切削力、振动、碰撞和真机加工能力仍待验证。
+
+```sh
+python physical-ai/robot_engraving.py cut.json
+blender --background --factory-startup --python-exit-code 1 \
+  --python scripts/gallery/epson_reference_render.py -- cut.json engraving-frames
+ffmpeg -framerate 7 -i engraving-frames/frame-%03d.png \
+  -lavfi 'split [a][b];[a] palettegen=stats_mode=diff [p];[b][p] paletteuse=dither=bayer:bayer_scale=4' \
+  -loop 0 panai-c12-engraving.gif
+```
+
+独立机床的 XYZ+ABC 浮雕算例见[六轴机床仿真](../cam/six-axis-demo.py)。
+
 ## 六轴工业机器人 C12-C1401 参考上下料
 
 按《爱普生工业机器人产品型号及选件》六轴总览，以最大负载优先、同一机型系列选标准循环时间更短的版本，选定 **C12-C1401 标准型，配 RC800-A**。PDF 第 38 页（印刷第 73–74 页）给出了规格、外形尺寸和工作包络。 [爱普生 C 系列官方规格](https://www.epson.jp/products/robots/lineup/6axis/c/)

@@ -4,7 +4,7 @@
 
 PanAI 调用 COLMAP 4.2.1，用 1,680 像素上限完成特征提取与相机注册，共注册 **30 个视角**，稀疏重投影平均误差为 **0.393 像素**。稠密阶段把去畸变图像限制在 1,152 像素，每图自动选择 8 个相邻视角，以几何一致性深度图和至少 2 个像素观测融合 **558,532 个彩色点**。旧版注册 16 个视角，融合 369,816 个点。
 
-动图用 `013.jpg` 作参考，以相同视角比较照片和真实三维点的投影，然后小幅绕视。新版可以看到宝顶、三重檐、部分门窗和台基上缘的栏杆。台基下部、楼梯、背面与高处遮挡区域仍存在缺口，点云采用摄影测量相似坐标系。较宽松的光度融合在天空和平台周边产生较多离群点，发布动画使用经过几何一致性检查的结果。
+首页动图用 `013.jpg` 作参考，用同一个取景框保留宝顶、三重檐与殿身，裁去台基及栏杆。点云仍采用摄影测量相似坐标系，完整融合输出可在发行附件中查看。台基下部、楼梯、背面和高处遮挡区域仍存在缺口。
 
 发行附件包含完整的本次融合输出，可解压后用点云查看器读取。 [下载 PLY 与来源说明](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.8.1/panai-temple-of-heaven-point-cloud.tar.gz)
 
@@ -16,7 +16,7 @@ PanAI 调用 COLMAP 4.2.1，用 1,680 像素上限完成特征提取与相机注
 python scripts/gallery/temple_fetch.py photos
 python scripts/gallery/temple_reconstruct.py "$PANAI_ENGINE" photos tiantan-result
 python scripts/gallery/temple_render.py tiantan-result/dense \
-  tiantan-result/tiantan-geometric.ply panai-temple-of-heaven.gif
+  tiantan-result/tiantan-geometric.ply panai-temple-roof.gif --crop .01 .21 .99 .723
 ```
 
 已有原图时可以向照片准备脚本传入 `--originals DIRECTORY`，用表中的三位数字文件名保存未经缩放的原图。脚本核对预处理后 JPEG 的摘要；重跑时可复用摘要一致的文件。已有同一组照片的 PanAI 稀疏重建结果时，向重建脚本传入 `--sparse DIRECTORY` 可直接运行稠密重建。
