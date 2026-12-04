@@ -38,6 +38,11 @@ def rotation(axis, angle):
 def inverse(tcp, yaw, tilt):
     # Local +X is the tool axis. It points vertically down in the cell.
     goal = rotation("z", yaw) * rotation("y", np.pi / 2) * rotation("z", tilt)
+    return inverse_pose(tcp, goal)
+
+
+def inverse_pose(tcp, goal):
+    """Solve the elbow-up branch for a specified TCP position and orientation."""
     wrist = tcp - goal.apply([FLANGE + TOOL, 0, 0])
     j1 = np.arctan2(wrist[1], wrist[0])
     x = np.hypot(*wrist[:2]) - SHOULDER_OFFSET

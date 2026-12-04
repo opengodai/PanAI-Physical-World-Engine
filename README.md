@@ -16,9 +16,9 @@
 
 ## 一台六轴机器人雕刻 PanAI
 
-[![单台 C12 参考机械臂携五刀头，在同一块板材上同时雕刻 PanAI 五个字母](docs/images/panai-c12-engraving.gif)](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
+[![一台 C12 参考机械臂带动一根电主轴和一把球头刀，沿弧形工件的表面法线连续变姿雕刻 PanAI](docs/images/panai-c12-engraving.gif)](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
 
-一台机械臂搭载五个独立走刀的模拟刀头，P、a、n、A、I 同时起刻。在相同字形和进给速度下，仿真周期由单刀串行的 **52.2 秒**缩短至 **13.6 秒**。 [轨迹模型与复现](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
+一台机械臂、一根电主轴、一把球头刀，在半径 **360 mm** 的球冠工件上刻出 PanAI。六个关节协同改变刀尖位置和刀轴方向，全深刻线时刀轴相对竖直方向的倾角从 **2.9° 到 35.7°**，沿局部法线保持 **2.5 mm** 的名义刻深。 [轨迹模型与复现](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
 
 ## 仿真与验收画廊
 

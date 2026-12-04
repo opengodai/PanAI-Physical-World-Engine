@@ -5,9 +5,12 @@ import json
 from pathlib import Path
 
 import numpy as np
-from epson_reference_tending import MAX_SPEED_DPS, forward, inverse
+from epson_reference_tending import MAX_SPEED_DPS, forward, inverse_pose
+from scipy.spatial.transform import Rotation
 
-TOP = 0.56
+TOP = 0.68
+STOCK_RADIUS = 0.36
+CENTER = np.array([0.69, 0.0, TOP - STOCK_RADIUS])
 DEPTH = 0.0025
 RADIUS = 0.006
 BOUNDS = ((0.56, 0.82), (-0.28, 0.28))
@@ -34,141 +37,106 @@ STROKES = (
 )
 
 
-def tool_path(strokes, initial, park=None):
-    frames = []
-    cuts = []
-    current = np.asarray(initial)
-    clock = 0.0
-
-    def emit(position, time):
-        frames.append((time, position.copy(), len(cuts)))
-
-    def move(destination, cutting=False, plunge=False):
-        nonlocal current, clock
-        delta = destination - current
-        distance = float(np.linalg.norm(delta))
-        count = max(1, int(np.ceil(distance / 0.005)))
-        duration = max(0.05, distance / (0.035 if cutting else 0.14))
-        start = current
-        for index in range(1, count + 1):
-            position = start + delta * (index / count)
-            if cutting:
-                cuts.append([current[:2].tolist(), position[:2].tolist()])
-            if plunge and index == count:
-                cuts.append([position[:2].tolist()] * 2)
-            emit(position, clock + duration * index / count)
-            current = position
-        clock += duration
-
-    emit(current, clock)
-    for stroke in strokes:
-        path = [
-            np.array([0.76 - 0.145 * v, -0.213 + 0.101 * u, TOP - DEPTH])
-            for u, v in stroke
-        ]
-        if any(
-            not lo + RADIUS < value < hi - RADIUS
-            for p in path
-            for value, (lo, hi) in zip(p[:2], BOUNDS, strict=True)
-        ):
-            raise ValueError("Cutter crosses a plate edge")
-        move(path[0] + [0, 0, DEPTH + 0.032])
-        move(path[0], plunge=True)
-        for position in path[1:]:
-            move(position, cutting=True)
-        move(path[-1] + [0, 0, DEPTH + 0.032])
-    if park is not None:
-        move(park)
-    return frames, cuts
+def surface_pose(uv, offset):
+    """Map developed metre coordinates to the spherical patch and its tangent frame."""
+    latitude, longitude = (uv - CENTER[:2]) / STOCK_RADIUS
+    sl, cl = np.sin(latitude), np.cos(latitude)
+    sp, cp = np.sin(longitude), np.cos(longitude)
+    normal = np.array([sl, cl * sp, cl * cp])
+    tangent = np.array([0.0, cp, -sp])
+    goal = Rotation.from_matrix(
+        np.column_stack((-normal, tangent, np.cross(-normal, tangent)))
+    )
+    return CENTER + (STOCK_RADIUS + offset) * normal, normal, goal
 
 
 def simulate():
-    groups = [STROKES[:1], STROKES[1:3], STROKES[3:5], STROKES[5:7], STROKES[7:]]
-    tracks = []
-    for strokes in groups:
-        u, v = strokes[0][0]
-        initial = [0.76 - 0.145 * v, -0.213 + 0.101 * u, TOP + 0.032]
-        track, segments = tool_path(strokes, initial)
-        tracks.append(
-            (
-                np.array([t for t, _, _ in track]),
-                np.stack([p for _, p, _ in track]),
-                np.array([n for _, _, n in track]),
-                segments,
-            )
-        )
-    # Merge all event times, preserving every corner and plunge for each independent head.
-    knots = np.unique(np.round(np.concatenate([t for t, _, _, _ in tracks]), 9))
-    elapsed = knots[-1]
-    cuts, frames = [], []
-    consumed = [0] * len(tracks)
-    # The arm brings the entire fixture down, follows the centroid, then lifts it clear.
-    times = np.r_[
-        np.linspace(-1, 0, 21)[:-1], knots, elapsed + np.linspace(0.05, 1, 20)
-    ]
-    for now in times:
-        phase = float(np.clip(now, 0, elapsed))
-        lift = max(-now, now - elapsed, 0) * 0.12
-        tips = []
-        per_head = []
-        for i, (t, path, n, segments) in enumerate(tracks):
-            tip = np.array([np.interp(phase, t, column) for column in path.T])
-            tip[2] += lift
-            tip[0] -= 0.28 * max(now - elapsed, 0)
-            tips.append(tip)
-            k = min(len(t) - 1, np.searchsorted(t, phase + 1e-8, side="right") - 1)
-            count = int(n[k])
-            cuts.extend(segments[consumed[i] : count])
-            consumed[i] = count
-            per_head.append(count)
-        tips = np.array(tips)
-        if np.min(np.diff(tips[:, 1])) <= 0.025:
-            raise ValueError("Adjacent head clearance violated")
-        center = np.mean(tips, axis=0) + [0, 0, 0.065]
-        angles, target = inverse(center, 0.0, 0.0)
+    frames, contacts = [], []
+    current = np.array([0.72, -0.24, 0.105])
+    elapsed = 0.0
+
+    def sample(param, time):
+        uv, offset = param[:2], param[2]
+        tip, normal, target = surface_pose(uv, offset)
+        angles, _ = inverse_pose(tip, target)
         points, rotations = forward(angles)
-        if (
-            np.linalg.norm(points[-1] - center) > 1e-8
-            or (rotations[-1].inv() * target).magnitude() > 1e-8
-        ):
-            raise ValueError("Carrier tool pose mismatch")
-        local = rotations[-1].inv().apply(tips - points[-2])
-        if not np.allclose(
-            rotations[-1].apply(local) + points[-2], tips, rtol=0, atol=1e-9
-        ):
-            raise ValueError("Mounted head positions do not reproduce the planned tips")
+        actual = rotations[-1].apply([1.0, 0.0, 0.0])
+        position_error = np.linalg.norm(points[-1] - tip)
+        if position_error > 1e-8 or (rotations[-1].inv() * target).magnitude() > 1e-8:
+            raise ValueError("Forward kinematics did not reproduce the tool pose")
+        if offset < 0:
+            for value, (low, high) in zip(uv, BOUNDS, strict=True):
+                if not low + RADIUS * 2 < value < high - RADIUS * 2:
+                    raise ValueError("Contact too close to a stock edge")
+            contacts.append([*uv.tolist(), *(points[-1] - RADIUS * actual).tolist()])
         frames.append(
             {
-                "timeS": float(now + 1),
+                "timeS": time,
                 "jointAnglesDeg": np.rad2deg(angles).tolist(),
                 "jointPointsM": [p.tolist() for p in points],
-                "linkQuaternionsXyzw": [r.as_quat().tolist() for r in rotations],
-                "headTipsFlangeM": local.tolist(),
-                "headCutCounts": per_head,
-                "cutsCompleted": len(cuts),
+                "linkQuaternionsXyzw": [q.as_quat().tolist() for q in rotations],
+                "cutsCompleted": len(contacts),
+                "normal": normal.tolist(),
+                "offsetM": float(offset),
+                "tcpErrorM": float(position_error),
+                "axisErrorDeg": float(
+                    np.degrees(
+                        np.arctan2(
+                            np.linalg.norm(np.cross(actual, -normal)),
+                            actual @ (-normal),
+                        )
+                    )
+                ),
             }
         )
-    if consumed != [len(segments) for _, _, _, segments in tracks]:
-        raise ValueError("Not all five toolpaths were consumed")
-    serial, _ = tool_path(
-        STROKES, [0.72, -0.24, TOP + 0.085], np.array([0.68, 0.26, TOP + 0.16])
-    )
-    angles = np.array([f["jointAnglesDeg"] for f in frames])
+
+    def move(destination, feed):
+        nonlocal current, elapsed
+        delta = destination - current
+        distance = np.linalg.norm(delta)
+        if distance == 0:
+            return
+        # Quintic interpolation stops at stroke corners; peak normalized speed is 1.875.
+        duration = 1.875 * distance / feed
+        count = max(2, int(np.ceil(1.875 * distance / 0.001)))
+        for index in range(1, count + 1):
+            u = index / count
+            blend = u**3 * (10 - 15 * u + 6 * u * u)
+            sample(current + blend * delta, float(elapsed + u * duration))
+        elapsed += duration
+        current = destination
+
+    sample(current, 0.0)
+    for stroke in STROKES:
+        path = [
+            np.array([0.76 - 0.145 * v, -0.213 + 0.101 * u, -DEPTH]) for u, v in stroke
+        ]
+        move(path[0] + [0, 0, 0.035 + DEPTH], 0.14)
+        move(path[0], 0.04)
+        for point in path[1:]:
+            move(point, 0.075)
+        move(path[-1] + [0, 0, 0.035 + DEPTH], 0.04)
+    move(np.array([0.59, 0.245, 0.14]), 0.14)
     times = np.array([f["timeS"] for f in frames])
-    peak = np.max(np.abs(np.diff(angles, axis=0)) / np.diff(times)[:, None], axis=0)
-    if np.any(peak > MAX_SPEED_DPS):
-        raise ValueError(f"Modeled joint rates exceed their reference ceilings: {peak}")
+    qs = np.rad2deg(
+        np.unwrap(np.deg2rad([f["jointAnglesDeg"] for f in frames]), axis=0)
+    )
+    peaks = np.max(np.abs(np.diff(qs, axis=0)) / np.diff(times)[:, None], axis=0)
+    if np.any(peaks > MAX_SPEED_DPS):
+        raise ValueError(f"Reference joint speed exceeded: {peaks}")
+    for frame, q in zip(frames, qs, strict=True):
+        frame["jointAnglesDeg"] = q.tolist()
     return {
         "operation": "engraving",
-        "headLetters": list("PanAI"),
-        "serialReferenceS": serial[-1][0],
-        "parallelCycleS": frames[-1]["timeS"],
+        "surfaceModel": "spherical-cap",
         "stockBoundsM": BOUNDS,
         "stockTopM": TOP,
+        "sphereCenterM": CENTER.tolist(),
+        "sphereRadiusM": STOCK_RADIUS,
         "cutDepthM": DEPTH,
         "cutterRadiusM": RADIUS,
-        "cutsXYm": cuts,
-        "peakJointRateDegS": peak.tolist(),
+        "ballContacts": contacts,
+        "peakJointRateDegS": peaks.tolist(),
         "frames": frames,
     }
 

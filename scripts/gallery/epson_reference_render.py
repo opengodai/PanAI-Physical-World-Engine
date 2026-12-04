@@ -11,10 +11,88 @@ import numpy as np
 from mathutils import Quaternion, Vector
 
 
+def curved_stock(scene, trace, coat, metal):
+    """Intersect each stock radius with sampled ball-end cutter volumes."""
+    center = np.asarray(trace["sphereCenterM"])
+    radius = trace["sphereRadiusM"]
+    ball = trace["cutterRadiusM"]
+    bounds = trace["stockBoundsM"]
+    u, v = [np.linspace(a, b, 1 + round((b - a) / 0.001)) for a, b in bounds]
+    lat, lon = np.meshgrid(
+        (u - center[0]) / radius, (v - center[1]) / radius, indexing="ij"
+    )
+    normals = np.stack(
+        (np.sin(lat), np.cos(lat) * np.sin(lon), np.cos(lat) * np.cos(lon)), axis=-1
+    )
+    remaining = np.full(lat.shape, radius)
+    nx, ny = lat.shape
+    verts = (center + normals * radius).reshape(-1, 3)
+    faces = [
+        (i * ny + j, (i + 1) * ny + j, (i + 1) * ny + j + 1, i * ny + j + 1)
+        for i in range(nx - 1)
+        for j in range(ny - 1)
+    ]
+    top_faces = len(faces)
+    perimeter = np.concatenate(
+        (
+            np.arange(0, nx * ny, ny),
+            np.arange((nx - 1) * ny + 1, nx * ny),
+            np.arange((nx - 1) * ny - 1, 0, -ny),
+            np.arange(ny - 2, 0, -1),
+        )
+    )
+    bottom = verts[perimeter].copy()
+    bottom[:, 2] = 0.543
+    base = len(verts)
+    for k, idx in enumerate(perimeter):
+        nxt = (k + 1) % len(perimeter)
+        faces.append((idx, base + k, base + nxt, perimeter[nxt]))
+    faces.append(tuple(reversed(range(base, base + len(bottom)))))
+    coords = np.vstack((verts, bottom)).astype(np.float32)
+    mesh = bpy.data.meshes.new("Spherical workpiece · ball-end swept stock")
+    mesh.from_pydata(coords.tolist(), [], faces)
+    mesh.materials.append(coat)
+    mesh.materials.append(metal)
+    scene.collection.objects.link(
+        bpy.data.objects.new("Clamped spherical workpiece", mesh)
+    )
+    cursor = 0
+    colors = np.zeros(len(faces), dtype=np.int32)
+
+    def advance(count):
+        nonlocal cursor
+        for a, b, *xyz in trace["ballContacts"][cursor:count]:
+            # Bound the search in the spherical chart, including the latitude scale factor.
+            pad = 2 * ball
+            window = (
+                slice(*u.searchsorted([a - pad, a + pad])),
+                slice(*v.searchsorted([b - pad, b + pad])),
+            )
+            direction = normals[window]
+            vector = np.asarray(xyz) - center
+            projection = direction @ vector
+            disc = ball**2 - (vector @ vector - projection**2)
+            hit = disc >= 0
+            depth = remaining[window]
+            depth[hit] = np.minimum(depth[hit], projection[hit] - np.sqrt(disc[hit]))
+        cursor = count
+        coords[:base] = (center + normals * remaining[:, :, None]).reshape(-1, 3)
+        mesh.vertices.foreach_set("co", coords.ravel())
+        cut = remaining < radius - 1e-6
+        colors[:top_faces] = (
+            cut[:-1, :-1] & cut[1:, :-1] & cut[1:, 1:] & cut[:-1, 1:]
+        ).ravel()
+        mesh.polygons.foreach_set("material_index", colors)
+        mesh.update()
+
+    return advance
+
+
 def render(source, output, preview):
     trace = json.loads(source.read_text())
     engraving = trace.get("operation") == "engraving"
     multihead = engraving and "headLetters" in trace
+    curved = trace.get("surfaceModel") == "spherical-cap"
     trajectory = trace["frames"]
     if engraving:
         times = [f["timeS"] for f in trajectory]
@@ -70,7 +148,7 @@ def render(source, output, preview):
     amber = material("Cell safety marking", (0.85, 0.41, 0.034), 0.19, 0.42)
     red = material("Operator stop button", (0.67, 0.035, 0.02), 0.15, 0.32)
     fastener = material("Black oxide fasteners", (0.04, 0.046, 0.055), 0.70, 0.32)
-    if multihead:
+    if multihead or curved:
         floor = material("Graphite shop floor", (0.046, 0.060, 0.076), 0.15, 0.55)
         machine = material("Powder coated cell wall", (0.075, 0.10, 0.13), 0.18, 0.38)
         plate_coat = material("Dark anodized stock", (0.012, 0.030, 0.043), 0.55, 0.30)
@@ -127,7 +205,15 @@ def render(source, output, preview):
         box("Wall column", (-1.21, y, 1.8), (0.14, 0.09, 3.6), dark)
     for y in (-0.95, 0.95):
         box("Yellow perimeter line", (0.65, y, 0.002), (2.45, 0.038, 0.004), amber, 0)
-    if engraving:
+    if curved:
+        attach_axis = (0, math.pi / 2, 0)
+        box("Fixed pedestal", (0.69, 0, 0.245), (0.47, 0.76, 0.49), dark, 0.027)
+        box("Fixture base", (0.69, 0, 0.516), (0.41, 0.70, 0.054), steel, 0.015)
+        for y in (-0.255, 0.255):
+            box("Mounting lug", (0.69, y, 0.549), (0.12, 0.075, 0.014), dark, 0.004)
+            cylinder("Fixture screw", (0.69, y * 1.08, 0.559), 0.012, 0.009, steel, 12)
+        update_stock = curved_stock(scene, trace, plate_coat, steel)
+    elif engraving:
         x_bounds, y_bounds = trace["stockBoundsM"]
         top = trace["stockTopM"]
         plate_center = (sum(x_bounds) / 2, sum(y_bounds) / 2)
@@ -407,14 +493,20 @@ def render(source, output, preview):
             (0.084, 0, 0),
             attach_axis,
         )
+        radius = trace["cutterRadiusM"]
+        length = 0.028 - radius if curved else 0.028
         attach(
-            cylinder(
-                "Engraving cutter", (0, 0, 0), trace["cutterRadiusM"], 0.028, steel
-            ),
+            cylinder("Tool shank", (0, 0, 0), radius, length, steel),
             tool,
-            (0.106, 0, 0),
+            (0.092 + length / 2, 0, 0),
             attach_axis,
         )
+        if curved:
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=radius)
+            tip = bpy.context.object
+            tip.name = "Ball nose"
+            tip.data.materials.append(steel)
+            attach(tip, tool, (0.12 - radius, 0, 0))
     else:
         attach(
             box("Parallel gripper body", (0, 0, 0), (0.059, 0.127, 0.094), dark, 0.008),
@@ -487,7 +579,15 @@ def render(source, output, preview):
                     rail.location.y = tip[1]
                     slide.location = (0.068, tip[1], tip[2])
                     head.location = tip
-            if index >= len(frames) - 4:
+            if curved and index >= len(frames) - 4:
+                cam.location = (1.16, -0.09, 1.47)
+                aim(cam, (0.69, 0, 0.65))
+                cam.data.lens = 51
+            elif curved and index >= 9:
+                cam.location = (1.35, -0.41 + 0.39 * index / len(frames), 1.18)
+                aim(cam, (0.69, 0, 0.68))
+                cam.data.lens = 48
+            elif index >= len(frames) - 4:
                 cam.location = (1.27, -0.13, 1.48)
                 aim(cam, (0.69, 0, 0.56))
                 cam.data.lens = 48
