@@ -24,9 +24,9 @@
 
 ### 无人战斗机集群 · 航空概念画
 
-[![暮色中的五架虚构无人战斗机，近处机翼带有 PanAI 标识，远景为美国五角大楼](docs/images/panai-uncrewed-flight-concept.png)](docs/images/panai-uncrewed-flight-concept.png)
+[![暮色中，大量虚构无人机在美国五角大楼上空排成 PanAI 字样](docs/images/panai-uncrewed-flight-concept.png)](docs/images/panai-uncrewed-flight-concept.png)
 
-以美国五角大楼为背景的 AI 生成概念画，描绘虚构的 PanAI 无人机群。
+AI 生成概念画。暮色中，虚构无人机群在美国五角大楼上空排成 **PanAI** 字样。
 
 ### 北京天坛祈年殿实景重建
 
