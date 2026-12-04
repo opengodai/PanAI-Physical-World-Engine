@@ -13,6 +13,8 @@ STOCK_RADIUS = 0.36
 CENTER = np.array([0.69, 0.0, TOP - STOCK_RADIUS])
 DEPTH = 0.0025
 RADIUS = 0.006
+RETRACT = 0.012
+CHART_ACCEL = 0.65  # m/s² in the (u, v, normal offset) path coordinates
 BOUNDS = ((0.56, 0.82), (-0.28, 0.28))
 STROKES = (
     ((0, 0), (0, 1), (0.53, 1), (0.71, 0.85), (0.71, 0.62), (0.53, 0.5), (0, 0.5)),
@@ -96,13 +98,26 @@ def simulate():
         distance = np.linalg.norm(delta)
         if distance == 0:
             return
-        # Quintic interpolation stops at stroke corners; peak normalized speed is 1.875.
-        duration = 1.875 * distance / feed
+        # Symmetric acceleration/deceleration with a cruise phase on longer segments.
+        # Parameterize time by distance so coverage of each stroke remains reproducible.
+        speed = min(feed, np.sqrt(CHART_ACCEL * distance))
+        ramp_time = speed / CHART_ACCEL
+        ramp_distance = 0.5 * speed * ramp_time
+        duration = distance / speed + ramp_time
         count = max(2, int(np.ceil(1.875 * distance / 0.001)))
         for index in range(1, count + 1):
             u = index / count
             blend = u**3 * (10 - 15 * u + 6 * u * u)
-            sample(current + blend * delta, float(elapsed + u * duration))
+            traveled = blend * distance
+            if traveled <= ramp_distance:
+                segment_time = np.sqrt(2 * traveled / CHART_ACCEL)
+            elif distance - traveled <= ramp_distance:
+                segment_time = duration - np.sqrt(
+                    2 * max(0.0, distance - traveled) / CHART_ACCEL
+                )
+            else:
+                segment_time = ramp_time + (traveled - ramp_distance) / speed
+            sample(current + blend * delta, float(elapsed + segment_time))
         elapsed += duration
         current = destination
 
@@ -111,12 +126,12 @@ def simulate():
         path = [
             np.array([0.76 - 0.145 * v, -0.213 + 0.101 * u, -DEPTH]) for u, v in stroke
         ]
-        move(path[0] + [0, 0, 0.035 + DEPTH], 0.14)
-        move(path[0], 0.04)
+        move(path[0] + [0, 0, RETRACT + DEPTH], 0.22)
+        move(path[0], 0.065)
         for point in path[1:]:
-            move(point, 0.075)
-        move(path[-1] + [0, 0, 0.035 + DEPTH], 0.04)
-    move(np.array([0.59, 0.245, 0.14]), 0.14)
+            move(point, 0.12)
+        move(path[-1] + [0, 0, RETRACT + DEPTH], 0.065)
+    move(np.array([0.59, 0.245, 0.14]), 0.22)
     times = np.array([f["timeS"] for f in frames])
     qs = np.rad2deg(
         np.unwrap(np.deg2rad([f["jointAnglesDeg"] for f in frames]), axis=0)

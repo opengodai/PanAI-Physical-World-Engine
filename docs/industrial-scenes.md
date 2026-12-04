@@ -4,13 +4,15 @@
 
 工件固定在夹具上，一台 C12-C1401 参考机械臂携一根电主轴和一把直径 12 mm 的球头刀。PanAI 将字形映射到半径 360 mm 的球冠上，以曲面法线确定刀轴方向，以局部切线确定腕部绕刀轴的姿态。每笔沿法线进刀至 2.5 mm 深，换笔时抬刀。动图从球头位置记录计算材料去除后的表面。
 
-离线轨迹包含 5,740 个位姿，覆盖接近、刻线、换笔和撤离。对每个逆解做正运动学回读并检查采样关节速度。全深刻线时刀轴相对竖直方向的倾角为 2.9°–35.7°。这些结果用于验证运动学和几何刀路。切削力、振动、实际加工精度及全机碰撞仍待独立验证。
+算例在曲面参数坐标中采用对称加减速，长笔画中段匀速。模拟刻线进给上限从 75 提高到 120 mm/s，换笔抬刀距离从 35 缩至 12 mm，加速度上限取 650 mm/s²。两版在同一球冠上的 2,760 个全深采样位置一致，接近至撤离的仿真周期从 82.85 s 缩短到 30.66 s。新轨迹的 4,942 个位姿均通过正运动学回读和采样关节速度检查。全深刻线时刀轴相对竖直方向的倾角为 2.9°–35.7°。进给参数用于离线比较，切削载荷、真实节拍及全机碰撞仍待独立验证。
+
+动图加速回放走刀，成品段以侧光绕视球头切出的圆弧槽。刻深按仿真几何原尺度显示。
 
 ```sh
 python physical-ai/robot_engraving.py cut.json
 blender --background --factory-startup --python-exit-code 1 \
   --python scripts/gallery/epson_reference_render.py -- cut.json engraving-frames
-ffmpeg -framerate 7 -i engraving-frames/frame-%03d.png \
+ffmpeg -framerate 12 -i engraving-frames/frame-%03d.png \
   -lavfi 'split [a][b];[a] palettegen=stats_mode=diff [p];[b][p] paletteuse=dither=bayer:bayer_scale=4' \
   -loop 0 panai-c12-engraving.gif
 ```

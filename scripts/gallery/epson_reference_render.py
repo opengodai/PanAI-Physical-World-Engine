@@ -17,7 +17,7 @@ def curved_stock(scene, trace, coat, metal):
     radius = trace["sphereRadiusM"]
     ball = trace["cutterRadiusM"]
     bounds = trace["stockBoundsM"]
-    u, v = [np.linspace(a, b, 1 + round((b - a) / 0.001)) for a, b in bounds]
+    u, v = [np.linspace(a, b, 1 + round((b - a) / 0.0007)) for a, b in bounds]
     lat, lon = np.meshgrid(
         (u - center[0]) / radius, (v - center[1]) / radius, indexing="ij"
     )
@@ -53,6 +53,9 @@ def curved_stock(scene, trace, coat, metal):
     mesh.from_pydata(coords.tolist(), [], faces)
     mesh.materials.append(coat)
     mesh.materials.append(metal)
+    smooth = np.zeros(len(faces), dtype=bool)
+    smooth[:top_faces] = True
+    mesh.polygons.foreach_set("use_smooth", smooth)
     scene.collection.objects.link(
         bpy.data.objects.new("Clamped spherical workpiece", mesh)
     )
@@ -97,7 +100,10 @@ def render(source, output, preview):
     if engraving:
         times = [f["timeS"] for f in trajectory]
         indices = np.searchsorted(times, np.linspace(0, times[-1], 46))
-        frames = [trajectory[i] for i in indices.tolist()] + [trajectory[-1]] * 4
+        finish_frames = 12 if curved else 4
+        frames = [trajectory[i] for i in indices.tolist()] + [
+            trajectory[-1]
+        ] * finish_frames
     else:
         frames = trajectory[::2]
     if preview is not None and not 0 <= preview < len(frames):
@@ -212,7 +218,8 @@ def render(source, output, preview):
         for y in (-0.255, 0.255):
             box("Mounting lug", (0.69, y, 0.549), (0.12, 0.075, 0.014), dark, 0.004)
             cylinder("Fixture screw", (0.69, y * 1.08, 0.559), 0.012, 0.009, steel, 12)
-        update_stock = curved_stock(scene, trace, plate_coat, steel)
+        groove = material("Freshly cut alloy", (0.46, 0.43, 0.36), 0.78, 0.32)
+        update_stock = curved_stock(scene, trace, plate_coat, groove)
     elif engraving:
         x_bounds, y_bounds = trace["stockBoundsM"]
         top = trace["stockTopM"]
@@ -553,6 +560,21 @@ def render(source, output, preview):
         scene.collection.objects.link(light)
         light.location = where
         aim(light, target)
+        if curved:
+            data.energy *= 0.38
+    if curved:
+        # A narrow reflected strip traverses the rounded groove walls as the camera moves.
+        for name, pos, power, color, length in (
+            ("Low warm rake", (0.45, -0.84, 0.90), 88, (1, 0.84, 0.64), 0.95),
+            ("Cool edge strip", (0.18, 0.69, 1.04), 95, (0.68, 0.83, 1), 0.85),
+        ):
+            strip = bpy.data.lights.new(name, "AREA")
+            strip.shape, strip.size, strip.size_y = "RECTANGLE", length, 0.09
+            strip.energy, strip.color = power, color
+            obj = bpy.data.objects.new(name, strip)
+            scene.collection.objects.link(obj)
+            obj.location = pos
+            aim(obj, (0.69, 0, 0.65))
     cam = bpy.data.objects.new("Cell overview", bpy.data.cameras.new("Cell overview"))
     scene.collection.objects.link(cam)
     scene.camera = cam
@@ -579,14 +601,22 @@ def render(source, output, preview):
                     rail.location.y = tip[1]
                     slide.location = (0.068, tip[1], tip[2])
                     head.location = tip
-            if curved and index >= len(frames) - 4:
-                cam.location = (1.16, -0.09, 1.47)
+            if curved and index >= len(frames) - finish_frames:
+                t = (index - (len(frames) - finish_frames)) / (finish_frames - 1)
+                t = t * t * (3 - 2 * t)
+                cam.location = (1.29 - 0.20 * t, -0.30 + 0.43 * t, 1.02 + 0.43 * t)
                 aim(cam, (0.69, 0, 0.65))
-                cam.data.lens = 51
-            elif curved and index >= 9:
-                cam.location = (1.35, -0.41 + 0.39 * index / len(frames), 1.18)
-                aim(cam, (0.69, 0, 0.68))
-                cam.data.lens = 48
+                cam.data.lens = 43 + 5 * t
+            elif curved and index >= 6:
+                tip = np.array(frame["jointPointsM"][-1])
+                focus = 0.45 * tip + 0.55 * np.array([0.69, 0, 0.65])
+                cam.location = (
+                    focus[0] + 0.57,
+                    focus[1] - 0.31 + 0.16 * index / len(frames),
+                    focus[2] + 0.34,
+                )
+                aim(cam, focus)
+                cam.data.lens = 43
             elif index >= len(frames) - 4:
                 cam.location = (1.27, -0.13, 1.48)
                 aim(cam, (0.69, 0, 0.56))
