@@ -12,6 +12,25 @@ CPU 常驻推理的中位数为 **0.41 ms**，计入每次输入检查和预测�
 
 已验收的数值工况适用域为 8×12 网格、10 m×10 m 单元、固定东西边界。模型准入检查导水系数的数值范围，留出工况与训练工况属于同一类数值场。
 
+## 钢框架位移与板级温度的跨工况预测
+
+[代理入口](../physical-ai/case_surrogate.py) 用 PanAI 的框架求解和板级热网络分别生成训练数据。结构模型拟合跨度、左右柱高和截面尺度变化下的位移响应，竖向和水平线荷载按线弹性叠加。板级模型从时序数据拟合热状态推进系数，每一步读取板尺寸、容量、对流及节点导热，并用当前热功率更新下一时刻温度。输入和输出沿用物理单位。预测回执标明数值的位置、分量或采样时钟。
+
+| 数值范围 | 训练 / 留出工况 | 平均单工况最大误差 | 最坏工况最大误差 |
+| --- | ---: | ---: | ---: |
+| 固定柱脚门架，跨度、柱高、截面尺度及荷载变化 | 150 / 24 | 0.000156 mm | 0.000593 mm |
+| 双节点板级瞬态热网络，板尺寸、环境温度、散热边界和脉冲热负载变化 | 64 / 24 | 5.10×10⁻¹¹ °C | 2.08×10⁻¹⁰ °C |
+
+留出工况使用独立随机种子，并逐项核对工况摘要与训练集互斥。最大误差门限分别为 0.10 mm 与 0.05 °C。板级误差衡量已定义被动两节点模型的数值逼近精度。结构模型的结果适用于固定拓扑和固定柱脚门架。两个领域都验证了超范围拒绝、超范围回退及实算误差超限回退。
+
+```sh
+mkdir surrogate-run
+python -B physical-ai/case_surrogate.py train surrogate-run/model.json
+python -B physical-ai/case_surrogate.py verify surrogate-run/model.json surrogate-run/acceptance.json
+```
+
+`acceptance.json` 中的 `frame.cases` 与 `board.cases` 各包含 24 个可单独预测的输入。将其中一项保存为 `case.json` 后，使用 `python -B physical-ai/case_surrogate.py predict surrogate-run/model.json frame case.json surrogate-run/prediction.json --compare --fallback`，或将 `frame` 改为对应的 `board`。输出标明是否实算对比、容差、模型和工况摘要及所选结果。原地训练、核验和预测需要 NumPy、SciPy，生成结构参考结果还需 IfcOpenShell。
+
 ## v0.7.0 发行包回放
 
 校验本地发行目录的 5 项 SHA-256 摘要，从源提交 `779712fe4232f1e1e96926e134a28e43360a2dc8` 的平台归档解压到新目录，以空用户目录及无继承动态库搜索路径启动。命令列表返回 36 项。Newton 使用显式指定的既有 Python 运行时。

@@ -39,9 +39,10 @@ STROKES = (
 )
 
 
-def surface_pose(uv, offset):
+def surface_pose(uv, offset, stock_radius=STOCK_RADIUS):
     """Map developed metre coordinates to the spherical patch and its tangent frame."""
-    latitude, longitude = (uv - CENTER[:2]) / STOCK_RADIUS
+    center = np.array([*CENTER[:2], TOP - stock_radius])
+    latitude, longitude = (uv - center[:2]) / stock_radius
     sl, cl = np.sin(latitude), np.cos(latitude)
     sp, cp = np.sin(longitude), np.cos(longitude)
     normal = np.array([sl, cl * sp, cl * cp])
@@ -49,17 +50,17 @@ def surface_pose(uv, offset):
     goal = Rotation.from_matrix(
         np.column_stack((-normal, tangent, np.cross(-normal, tangent)))
     )
-    return CENTER + (STOCK_RADIUS + offset) * normal, normal, goal
+    return center + (stock_radius + offset) * normal, normal, goal
 
 
-def simulate():
+def simulate(stock_radius=STOCK_RADIUS):
     frames, contacts = [], []
     current = np.array([0.72, -0.24, 0.105])
     elapsed = 0.0
 
     def sample(param, time):
         uv, offset = param[:2], param[2]
-        tip, normal, target = surface_pose(uv, offset)
+        tip, normal, target = surface_pose(uv, offset, stock_radius)
         angles, _ = inverse_pose(tip, target)
         points, rotations = forward(angles)
         actual = rotations[-1].apply([1.0, 0.0, 0.0])
@@ -146,8 +147,8 @@ def simulate():
         "surfaceModel": "spherical-cap",
         "stockBoundsM": BOUNDS,
         "stockTopM": TOP,
-        "sphereCenterM": CENTER.tolist(),
-        "sphereRadiusM": STOCK_RADIUS,
+        "sphereCenterM": [*CENTER[:2], TOP - stock_radius],
+        "sphereRadiusM": stock_radius,
         "cutDepthM": DEPTH,
         "cutterRadiusM": RADIUS,
         "ballContacts": contacts,
@@ -159,8 +160,14 @@ def simulate():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--dynamics", action="store_true", help="Evaluate the offline inverse dynamics cases")
     args = parser.parse_args()
-    result = simulate()
+    if args.dynamics:
+        from engraving_dynamics import compare
+
+        result = compare(simulate)
+    else:
+        result = simulate()
     with args.output.open("x") as file:
         json.dump(result, file, allow_nan=False)
         file.write("\n")

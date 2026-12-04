@@ -8,7 +8,10 @@ import re
 import runpy
 
 
-validation = runpy.run_path(str(Path(__file__).with_name("physical_ai_world.py")))
+world_module = Path(__file__).with_name("physical_ai_world.py")
+if not world_module.is_file():
+    world_module = Path(__file__).with_name("world.py")
+validation = runpy.run_path(str(world_module))
 record, scalar, unique_object = (validation[key] for key in ("record", "scalar", "unique_object"))
 
 
