@@ -22,11 +22,11 @@
 
 ## 仿真与验收画廊
 
-### 第六代AI战斗机
+### 无人战斗机集群 · 航空概念画
 
-[![第六代AI战斗机整机外观示意，绕视展示宽体、无尾布局及近菱形翼面](docs/images/panai-ai-fighter-concept.gif)](docs/images/panai-ai-fighter-concept.gif)
+[![暮色中的五架虚构无人战斗机，近处机翼带有 PanAI 标识，远景为美国五角大楼](docs/images/panai-uncrewed-flight-concept.png)](docs/images/panai-uncrewed-flight-concept.png)
 
-整机外观示意参考公开报道中的歼-36影像。镜头绕行一周，展示宽体、无尾布局和近菱形翼面的可见轮廓。 [公开影像参考](https://www.janes.com/defence-intelligence-insights/defence-news/defence/second-j-36-prototype-breaks-cover)
+以美国五角大楼为背景的 AI 生成概念画，描绘虚构的 PanAI 无人机群。
 
 ### 北京天坛祈年殿实景重建
 
