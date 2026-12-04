@@ -66,11 +66,11 @@ python scripts/gallery/villa_context_render.py docs/images/panai-steel-villa.gif
 
 ## 整栋钢骨架展示
 
-首页的骨架取自《钢结构IFC深化1.blend》中已放置的 IFC 构件实例。按类型和构件名称选取钢柱、钢梁、各层主次梁与边梁、梯梁、屋面承托和钢椽。相机按这些构件在每个视角的投影范围取景。该图展示全楼几何；上方的试载结果对应二层楼面。
+首页动画从《钢结构IFC深化1.blend》读入原位构件。先展示建筑外观，再隐去屋面板、楼板、门窗等围护，露出钢柱、梁、梯梁、屋面承托与钢椽。爆炸视图固定钢柱，依次按标高分离各梁组、上移屋面钢构件并移开梯梁。展开距离仅用于看清装配关系。二层楼面试载结果见上方独立的位移图。
 
 ```sh
 blender --background --factory-startup --disable-autoexec "$VILLA_BLEND" \
-  --python-exit-code 1 --python scripts/gallery/villa_skeleton.py -- villa-frames
+  --python-exit-code 1 --python scripts/gallery/villa_skeleton.py -- villa-frames --frames 36
 ffmpeg -framerate 7 -i villa-frames/frame-%03d.png \
   -lavfi 'split [a][b];[a] palettegen [p];[b][p] paletteuse=dither=bayer:bayer_scale=4' \
   -loop 0 panai-villa-skeleton.gif

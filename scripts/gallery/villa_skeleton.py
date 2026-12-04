@@ -26,6 +26,8 @@ def family(name):
 
 
 def render(output, frame_count):
+    if frame_count < 12:
+        raise ValueError("Use at least 12 frames for the three stages")
     original = bpy.context.scene
     scene = bpy.data.scenes.new("PanAI / villa steel frame")
     scene.render.engine = "CYCLES"
@@ -66,21 +68,51 @@ def render(output, frame_count):
 
     counts = Counter()
     points = []
+    components = []
+    envelope = []
+    exterior_types = {
+        "IfcWall",
+        "IfcWallStandardCase",
+        "IfcRoof",
+        "IfcSlab",
+        "IfcWindow",
+        "IfcDoor",
+        "IfcCovering",
+        "IfcRailing",
+        "IfcPlate",
+        "IfcMember",
+    }
     depsgraph = bpy.context.evaluated_depsgraph_get()
     for source in original.objects:
         group = family(source.name)
-        if not group or source.type != "MESH":
+        kind = source.name.partition("/")[0]
+        if source.type != "MESH" or (not group and kind not in exterior_types):
+            continue
+        if not group and any(
+            term in source.name
+            for term in ("池", "庭院", "围护立柱", "入水", "扶手支柱")
+        ):
+            continue
+        if kind == "IfcSlab" and not source.name.split("/", 1)[1].startswith(
+            ("楼板", "钢楼板", "钢梯平台", "屋面板", "防滑钢踏板")
+        ):
             continue
         evaluated = source.evaluated_get(depsgraph)
         mesh = bpy.data.meshes.new_from_object(evaluated, depsgraph=depsgraph)
-        mesh.materials.clear()
-        mesh.materials.append(materials[group])
-        for poly in mesh.polygons:
-            poly.material_index = 0
+        if group:
+            mesh.materials.clear()
+            mesh.materials.append(materials[group])
+            for poly in mesh.polygons:
+                poly.material_index = 0
         obj = bpy.data.objects.new(source.name, mesh)
         scene.collection.objects.link(obj)
         obj.matrix_world = evaluated.matrix_world.copy()
-        points.extend(obj.matrix_world @ v.co for v in mesh.vertices)
+        corners = [evaluated.matrix_world @ Vector(v) for v in evaluated.bound_box]
+        if not group:
+            envelope.append((obj, corners))
+            continue
+        points.extend(corners)
+        components.append((obj, group, corners, obj.location.copy()))
         counts[group] += 1
     if not all(counts[key] for key in materials):
         raise ValueError(f"Incomplete steel frame selection: {counts}")
@@ -103,12 +135,34 @@ def render(output, frame_count):
     camera.data.type = "ORTHO"
     output.mkdir()
     for i in range(frame_count):
-        angle = math.radians(-57 + 22 * math.sin(math.tau * i / frame_count))
+        progress = i / (frame_count - 1)
+        explosion = min(1.0, max(0.0, (progress - 0.53) / 0.34))
+        explosion = explosion**2 * (3 - 2 * explosion)
+        shown = []
+        for obj, group, corners, initial in components:
+            z = sum(v.z for v in corners) / len(corners)
+            if group == "roof":
+                offset = Vector((0, 0, 6.5))
+            elif group == "secondary":
+                offset = Vector((-2.7, -1.5, 0.3))
+            elif group == "beams":
+                level = 0 if z < 1 else 1 if z < 4.5 else 2
+                offset = Vector((0, 0, 1 + 1.7 * level))
+            else:
+                offset = Vector((0, 0, 0))
+            shift = offset * explosion
+            obj.location = initial + shift
+            shown.extend(v + shift for v in corners)
+        for obj, corners in envelope:
+            obj.hide_render = progress >= 0.27
+            if not obj.hide_render:
+                shown.extend(corners)
+        angle = math.radians(-57 + 10 * math.sin(math.tau * progress))
         direction = Vector((math.cos(angle), math.sin(angle), 0.55)).normalized()
         rotation = (-direction).to_track_quat("-Z", "Y")
         right, up = rotation @ Vector((1, 0, 0)), rotation @ Vector((0, 1, 0))
-        x = [p.dot(right) for p in points]
-        y = [p.dot(up) for p in points]
+        x = [p.dot(right) for p in shown]
+        y = [p.dot(up) for p in shown]
         subject = (
             center
             + right * ((max(x) + min(x)) / 2 - center.dot(right))

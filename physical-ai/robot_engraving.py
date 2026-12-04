@@ -34,29 +34,14 @@ STROKES = (
 )
 
 
-def simulate():
+def tool_path(strokes, initial, park=None):
     frames = []
     cuts = []
-    current = np.array([0.72, -0.24, TOP + 0.085])
+    current = np.asarray(initial)
     clock = 0.0
 
     def emit(position, time):
-        angles, target = inverse(position, 0.0, 0.0)
-        points, orientations = forward(angles)
-        if (
-            np.linalg.norm(points[-1] - position) > 1e-8
-            or (orientations[-1].inv() * target).magnitude() > 1e-8
-        ):
-            raise ValueError("Could not reproduce the cutter pose")
-        frames.append(
-            {
-                "timeS": time,
-                "jointAnglesDeg": np.rad2deg(angles).tolist(),
-                "jointPointsM": [p.tolist() for p in points],
-                "linkQuaternionsXyzw": [q.as_quat().tolist() for q in orientations],
-                "cutsCompleted": len(cuts),
-            }
-        )
+        frames.append((time, position.copy(), len(cuts)))
 
     def move(destination, cutting=False, plunge=False):
         nonlocal current, clock
@@ -76,7 +61,7 @@ def simulate():
         clock += duration
 
     emit(current, clock)
-    for stroke in STROKES:
+    for stroke in strokes:
         path = [
             np.array([0.76 - 0.145 * v, -0.213 + 0.101 * u, TOP - DEPTH])
             for u, v in stroke
@@ -92,7 +77,82 @@ def simulate():
         for position in path[1:]:
             move(position, cutting=True)
         move(path[-1] + [0, 0, DEPTH + 0.032])
-    move(np.array([0.68, 0.26, TOP + 0.16]))
+    if park is not None:
+        move(park)
+    return frames, cuts
+
+
+def simulate():
+    groups = [STROKES[:1], STROKES[1:3], STROKES[3:5], STROKES[5:7], STROKES[7:]]
+    tracks = []
+    for strokes in groups:
+        u, v = strokes[0][0]
+        initial = [0.76 - 0.145 * v, -0.213 + 0.101 * u, TOP + 0.032]
+        track, segments = tool_path(strokes, initial)
+        tracks.append(
+            (
+                np.array([t for t, _, _ in track]),
+                np.stack([p for _, p, _ in track]),
+                np.array([n for _, _, n in track]),
+                segments,
+            )
+        )
+    # Merge all event times, preserving every corner and plunge for each independent head.
+    knots = np.unique(np.round(np.concatenate([t for t, _, _, _ in tracks]), 9))
+    elapsed = knots[-1]
+    cuts, frames = [], []
+    consumed = [0] * len(tracks)
+    # The arm brings the entire fixture down, follows the centroid, then lifts it clear.
+    times = np.r_[
+        np.linspace(-1, 0, 21)[:-1], knots, elapsed + np.linspace(0.05, 1, 20)
+    ]
+    for now in times:
+        phase = float(np.clip(now, 0, elapsed))
+        lift = max(-now, now - elapsed, 0) * 0.12
+        tips = []
+        per_head = []
+        for i, (t, path, n, segments) in enumerate(tracks):
+            tip = np.array([np.interp(phase, t, column) for column in path.T])
+            tip[2] += lift
+            tip[0] -= 0.28 * max(now - elapsed, 0)
+            tips.append(tip)
+            k = min(len(t) - 1, np.searchsorted(t, phase + 1e-8, side="right") - 1)
+            count = int(n[k])
+            cuts.extend(segments[consumed[i] : count])
+            consumed[i] = count
+            per_head.append(count)
+        tips = np.array(tips)
+        if np.min(np.diff(tips[:, 1])) <= 0.025:
+            raise ValueError("Adjacent head clearance violated")
+        center = np.mean(tips, axis=0) + [0, 0, 0.065]
+        angles, target = inverse(center, 0.0, 0.0)
+        points, rotations = forward(angles)
+        if (
+            np.linalg.norm(points[-1] - center) > 1e-8
+            or (rotations[-1].inv() * target).magnitude() > 1e-8
+        ):
+            raise ValueError("Carrier tool pose mismatch")
+        local = rotations[-1].inv().apply(tips - points[-2])
+        if not np.allclose(
+            rotations[-1].apply(local) + points[-2], tips, rtol=0, atol=1e-9
+        ):
+            raise ValueError("Mounted head positions do not reproduce the planned tips")
+        frames.append(
+            {
+                "timeS": float(now + 1),
+                "jointAnglesDeg": np.rad2deg(angles).tolist(),
+                "jointPointsM": [p.tolist() for p in points],
+                "linkQuaternionsXyzw": [r.as_quat().tolist() for r in rotations],
+                "headTipsFlangeM": local.tolist(),
+                "headCutCounts": per_head,
+                "cutsCompleted": len(cuts),
+            }
+        )
+    if consumed != [len(segments) for _, _, _, segments in tracks]:
+        raise ValueError("Not all five toolpaths were consumed")
+    serial, _ = tool_path(
+        STROKES, [0.72, -0.24, TOP + 0.085], np.array([0.68, 0.26, TOP + 0.16])
+    )
     angles = np.array([f["jointAnglesDeg"] for f in frames])
     times = np.array([f["timeS"] for f in frames])
     peak = np.max(np.abs(np.diff(angles, axis=0)) / np.diff(times)[:, None], axis=0)
@@ -100,6 +160,9 @@ def simulate():
         raise ValueError(f"Modeled joint rates exceed their reference ceilings: {peak}")
     return {
         "operation": "engraving",
+        "headLetters": list("PanAI"),
+        "serialReferenceS": serial[-1][0],
+        "parallelCycleS": frames[-1]["timeS"],
         "stockBoundsM": BOUNDS,
         "stockTopM": TOP,
         "cutDepthM": DEPTH,

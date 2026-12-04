@@ -14,6 +14,7 @@ from mathutils import Quaternion, Vector
 def render(source, output, preview):
     trace = json.loads(source.read_text())
     engraving = trace.get("operation") == "engraving"
+    multihead = engraving and "headLetters" in trace
     trajectory = trace["frames"]
     if engraving:
         times = [f["timeS"] for f in trajectory]
@@ -312,7 +313,51 @@ def render(source, output, preview):
         (-0.004, 0, 0),
         (0, math.pi / 2, 0),
     )
-    if engraving:
+    if multihead:
+        attach(
+            box("Common wrist crossbeam", (0, 0, 0), (0.05, 0.52, 0.042), dark, 0.005),
+            tool,
+            (0.03, 0, 0),
+        )
+        heads = []
+        for index, letter in enumerate(trace["headLetters"]):
+            rail = attach(
+                box(
+                    f"{letter} transverse guide",
+                    (0, 0, 0),
+                    (0.022, 0.022, 0.24),
+                    steel,
+                    0.003,
+                ),
+                tool,
+                (0.06, 0, 0),
+            )
+            slide = attach(
+                box(f"{letter} slide", (0, 0, 0), (0.036, 0.025, 0.032), blue, 0.004),
+                tool,
+                (0, 0, 0),
+            )
+            head = attach(pivot(f"Head {index + 1} - {letter}"), tool, (0, 0, 0))
+            attach(
+                cylinder("Quill", (0, 0, 0), 0.011, 0.11, dark),
+                head,
+                (-0.083, 0, 0),
+                attach_axis,
+            )
+            attach(
+                cylinder("Collet", (0, 0, 0), 0.010, 0.016, steel, 12),
+                head,
+                (-0.025, 0, 0),
+                attach_axis,
+            )
+            attach(
+                cylinder("Cutter", (0, 0, 0), trace["cutterRadiusM"], 0.018, steel),
+                head,
+                (-0.009, 0, 0),
+                attach_axis,
+            )
+            heads.append((rail, slide, head))
+    elif engraving:
         attach(
             cylinder("Wrist-mounted spindle", (0, 0, 0), 0.041, 0.077, dark),
             tool,
@@ -398,10 +443,21 @@ def render(source, output, preview):
             obj.rotation_quaternion = Quaternion((quat[3], *quat[:3]))
         if engraving:
             update_stock(frame["cutsCompleted"])
+            if multihead:
+                for (rail, slide, head), tip in zip(
+                    heads, frame["headTipsFlangeM"], strict=True
+                ):
+                    rail.location.y = tip[1]
+                    slide.location = (0.068, tip[1], tip[2])
+                    head.location = tip
             if index >= len(frames) - 4:
                 cam.location = (1.27, -0.13, 1.48)
                 aim(cam, (0.69, 0, 0.56))
                 cam.data.lens = 48
+            elif multihead and index >= 10:
+                cam.location = (1.48, -0.23, 1.09)
+                aim(cam, (0.68, 0, 0.61))
+                cam.data.lens = 39
             else:
                 cam.location = (2.48, -1.78 + 0.55 * index / (len(frames) - 1), 1.78)
                 aim(cam, (0.38, 0, 0.69))

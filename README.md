@@ -8,17 +8,17 @@
 
 ## 钢结构别墅全楼骨架
 
-[![从柱脚到屋顶的别墅钢骨架，展示柱、各层梁、钢梯梁、屋面承托和钢椽](docs/images/panai-villa-skeleton.gif)](verification/p0-offline.md#整栋钢骨架展示)
+[![完整别墅、原位钢骨架、屋面和各层梁组的爆炸展开](docs/images/panai-villa-skeleton.gif)](verification/p0-offline.md#整栋钢骨架展示)
 
-PanAI 从原建筑模型读出 **53 根钢柱、253 根梁、69 个屋面构件和 12 根钢梯梯梁**，绕视从柱脚到屋顶的完整骨架。二层楼面的 99 根梁已单独完成联合求解。 [楼面位移结果与验收](verification/p0-offline.md#完整二层楼面梁系)
+从完整建筑切换到原位钢骨架，再将屋面、各层梁组和钢梯分组展开。三段共用原模型的 **387 个钢构件**。 [二层 99 根梁的位移结果](verification/p0-offline.md#完整二层楼面梁系)
 
 [北京天坛实景重建](#北京天坛祈年殿实景重建) · [吉普角斗士行驶工况](#车辆驾驶循环与肌骨动力学)
 
 ## 一台六轴机器人雕刻 PanAI
 
-[![单台 C12 参考机械臂用腕端刀具在固定工件上雕刻 PanAI](docs/images/panai-c12-engraving.gif)](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
+[![单台 C12 参考机械臂携五刀头，在同一块板材上同时雕刻 PanAI 五个字母](docs/images/panai-c12-engraving.gif)](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
 
-以爱普生 C12-C1401 为参考。PanAI 计算刀具位姿并回放逐笔刻出的字样。 [仿真源码与复现](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
+一台机械臂搭载五个独立走刀的模拟刀头，P、a、n、A、I 同时起刻。在相同字形和进给速度下，仿真周期由单刀串行的 **52.2 秒**缩短至 **13.6 秒**。 [轨迹模型与复现](docs/industrial-scenes.md#单台六轴机器人雕刻-panai)
 
 ## 仿真与验收画廊
 
