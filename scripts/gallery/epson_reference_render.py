@@ -70,6 +70,11 @@ def render(source, output, preview):
     amber = material("Cell safety marking", (0.85, 0.41, 0.034), 0.19, 0.42)
     red = material("Operator stop button", (0.67, 0.035, 0.02), 0.15, 0.32)
     fastener = material("Black oxide fasteners", (0.04, 0.046, 0.055), 0.70, 0.32)
+    if multihead:
+        floor = material("Graphite shop floor", (0.046, 0.060, 0.076), 0.15, 0.55)
+        machine = material("Powder coated cell wall", (0.075, 0.10, 0.13), 0.18, 0.38)
+        plate_coat = material("Dark anodized stock", (0.012, 0.030, 0.043), 0.55, 0.30)
+        scene.view_settings.exposure = -0.85
 
     def finish(obj, name, mat, bevel):
         obj.name = name
@@ -146,7 +151,7 @@ def render(source, output, preview):
             cylinder("Clamp fastener", (0.69, y, 0.567), 0.013, 0.007, steel, 12)
         attach_axis = (0, math.pi / 2, 0)
         # Rasterize the swept cutter disc onto a height field. Low cells expose the groove.
-        nx, ny = 131, 281
+        nx, ny = (261, 561) if multihead else (131, 281)
         xx, yy = np.meshgrid(
             np.linspace(*x_bounds, nx), np.linspace(*y_bounds, ny), indexing="ij"
         )
@@ -160,7 +165,7 @@ def render(source, output, preview):
         ]
         plate = bpy.data.meshes.new("Swept stock height field")
         plate.from_pydata(coords.tolist(), [], faces)
-        plate.materials.append(blue)
+        plate.materials.append(plate_coat if multihead else blue)
         plate.materials.append(steel)
         plate_obj = bpy.data.objects.new("Engraving stock", plate)
         scene.collection.objects.link(plate_obj)
@@ -315,18 +320,25 @@ def render(source, output, preview):
     )
     if multihead:
         attach(
-            box("Common wrist crossbeam", (0, 0, 0), (0.05, 0.52, 0.042), dark, 0.005),
+            box("Common wrist crossbeam", (0, 0, 0), (0.05, 0.54, 0.065), dark, 0.008),
             tool,
             (0.03, 0, 0),
         )
         heads = []
+        for height in (0.018, 0.043):
+            attach(
+                cylinder("Common ground guideway", (0, 0, 0), 0.0055, 0.54, steel),
+                tool,
+                (height, 0, 0.038),
+                (math.pi / 2, 0, 0),
+            )
         for index, letter in enumerate(trace["headLetters"]):
             rail = attach(
                 box(
                     f"{letter} transverse guide",
                     (0, 0, 0),
-                    (0.022, 0.022, 0.24),
-                    steel,
+                    (0.020, 0.025, 0.20),
+                    dark,
                     0.003,
                 ),
                 tool,
@@ -338,6 +350,31 @@ def render(source, output, preview):
                 (0, 0, 0),
             )
             head = attach(pivot(f"Head {index + 1} - {letter}"), tool, (0, 0, 0))
+            attach(
+                box(
+                    "Cross-slide saddle", (0, 0, 0), (0.043, 0.030, 0.042), dark, 0.004
+                ),
+                rail,
+                (-0.019, 0, 0),
+            )
+            for dy in (-0.008, 0.008):
+                attach(
+                    cylinder("Transverse rod", (0, 0, 0), 0.0035, 0.207, steel),
+                    rail,
+                    (0.012, dy, 0),
+                )
+            attach(
+                box("Spindle carriage", (0, 0, 0), (0.032, 0.023, 0.022), dark, 0.004),
+                head,
+                (-0.079, 0, 0),
+            )
+            for j in range(4):
+                attach(
+                    cylinder("Cooling fin", (0, 0, 0), 0.0135, 0.004, steel),
+                    head,
+                    (-0.062 - j * 0.008, 0, 0),
+                    attach_axis,
+                )
             attach(
                 cylinder("Quill", (0, 0, 0), 0.011, 0.11, dark),
                 head,
@@ -455,9 +492,11 @@ def render(source, output, preview):
                 aim(cam, (0.69, 0, 0.56))
                 cam.data.lens = 48
             elif multihead and index >= 10:
-                cam.location = (1.48, -0.23, 1.09)
-                aim(cam, (0.68, 0, 0.61))
-                cam.data.lens = 39
+                # Stay above the common rail so the independently emerging letters remain visible.
+                phase = (index - 10) / (len(frames) - 14)
+                cam.location = (1.30, -0.14 + 0.24 * phase, 1.24)
+                aim(cam, (0.69, 0, 0.595))
+                cam.data.lens = 48
             else:
                 cam.location = (2.48, -1.78 + 0.55 * index / (len(frames) - 1), 1.78)
                 aim(cam, (0.38, 0, 0.69))

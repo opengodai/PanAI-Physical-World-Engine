@@ -3,7 +3,6 @@
 import argparse
 import json
 import math
-import random
 import sys
 from pathlib import Path
 
@@ -41,6 +40,7 @@ def prepare(source, target):
 
 def render(source, output, frame_count, selected):
     import bpy
+    from bpy_extras.object_utils import world_to_camera_view
     from mathutils import Vector
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -139,18 +139,15 @@ def render(source, output, frame_count, selected):
     )
     concrete = material(
         "Trowelled concrete",
-        (0.22, 0.235, 0.24),
-        (0.43, 0.455, 0.46),
+        (0.025, 0.034, 0.046),
+        (0.075, 0.086, 0.10),
         0.67,
         0.06,
         11,
         0.27,
     )
-    wall = material("Cladding", (0.29, 0.33, 0.34), (0.44, 0.49, 0.51), 0.58, 0.1, 33)
-    ore = material(
-        "Crushed ore", (0.057, 0.045, 0.035), (0.30, 0.233, 0.174), 0.89, 0.07, 63, 0.45
-    )
-
+    wall = material("Cladding", (0.05, 0.065, 0.08), (0.085, 0.11, 0.14), 0.58, 0.1, 33)
+    moving_parts = []
     meshes = json.loads(source.read_text())
     for item in meshes:
         name = item["name"]
@@ -160,6 +157,7 @@ def render(source, output, frame_count, selected):
         mesh.update()
         obj = bpy.data.objects.new(name, mesh)
         scene.collection.objects.link(obj)
+        moving_parts.append((obj, name, stage))
         if stage == "guards":
             mat = guard
         elif stage == "belt" or name.startswith(("lagged-drum", "coupling-insert")):
@@ -264,47 +262,47 @@ def render(source, output, frame_count, selected):
     )
     area("Rear wall wash", (0, 2.2, 4.27), (1, 4, 1.6), 500, 6, 1, (1, 0.90, 0.77))
 
-    rng = random.Random(27)
-    gravel = []
-    for row in range(26):
-        for lane in range(3):
-            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1)
-            rock = bpy.context.object
-            rock.name = "Illustrative crushed ore"
-            rock.data.materials.append(ore)
-            size = rng.uniform(0.020, 0.055)
-            rock.scale = (size * 1.3, size, size * rng.uniform(0.53, 0.86))
-            rock.rotation_euler = (rng.random(), rng.random(), rng.random() * math.tau)
-            gravel.append(
-                (
-                    rock,
-                    row * 0.10 + rng.uniform(-0.03, 0.04),
-                    (lane - 1) * 0.125 + rng.uniform(-0.06, 0.06),
-                )
-            )
-
     data = bpy.data.cameras.new("Workshop camera")
     cam = bpy.data.objects.new("Workshop camera", data)
     scene.collection.objects.link(cam)
     scene.camera = cam
-    # Wide master, drive train close-up, and a low tracking view along the belt.
-    shots = [
-        ((-3.6, -5.6, 2.64), (-2.9, -5.75, 2.52), (0.95, -0.63, 0.49), 52),
-        ((-1.39, -3.20, 1.40), (-1.74, -2.90, 1.30), (0.28, -1.18, 0.61), 62),
-        ((3.95, -2.45, 1.69), (4.07, -2.15, 1.57), (1.28, -0.05, 0.64), 50),
-    ]
+    # Lift the belt and lid off their actual CAD seats, then reseat them for the final shot.
     for i in range(frame_count):
         if selected is not None and i != selected:
             continue
-        shot, progress = divmod(i * len(shots), frame_count)
-        start, end, point, lens = shots[shot]
-        cam.location = Vector(start).lerp(Vector(end), progress / frame_count)
-        cam.data.lens = lens
-        aim(cam, point)
-        for rock, offset, lane in gravel:
-            x = (offset + i * 0.041) % 2.6
-            rock.location = (x, lane, 0.926)
-            rock.hide_render = not 0.09 < x < 2.50
+        t = i / max(1, frame_count - 1)
+        opened = 0.5 - 0.5 * math.cos(math.tau * min(1.0, max(0.0, (t - 0.12) / 0.69)))
+        for obj, name, stage in moving_parts:
+            lift = 0.0
+            if stage == "guards":
+                lift = 1.14
+            elif stage == "belt":
+                lift = 0.82
+            elif name == "bolted-reducer-cover" or name.startswith("cover-bolt"):
+                lift = 0.42
+            obj.location.z = opened * lift
+        if 0.69 <= t < 0.86:
+            cam.location = (1.35, -3.12, 1.70)
+            aim(cam, (0.09, -1.12, 0.81))
+            cam.data.lens = 50
+        else:
+            angle = math.radians(-132 + 34 * t)
+            cam.location = (
+                1.18 + 5.65 * math.cos(angle),
+                -0.68 + 5.65 * math.sin(angle),
+                3.25 + 0.7 * opened,
+            )
+            aim(cam, (1.11, -0.61, 0.54 + 0.43 * opened))
+            cam.data.lens = 42
+            bpy.context.view_layer.update()
+            corners = [
+                world_to_camera_view(scene, cam, obj.matrix_world @ Vector(corner))
+                for obj, _, _ in moving_parts
+                for corner in obj.bound_box
+            ]
+            # Fit the assembled and lifted geometry to the same safe picture area.
+            extent = max(abs(value - 0.5) for point in corners for value in point[:2])
+            cam.data.lens *= min(1.0, 0.455 / max(extent, 0.001))
         scene.render.filepath = str(output / f"frame-{i:03d}.png")
         bpy.ops.render.render(write_still=True)
     print(

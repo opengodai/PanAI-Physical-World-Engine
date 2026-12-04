@@ -69,48 +69,63 @@ def render(output, frame_count):
     counts = Counter()
     points = []
     components = []
-    envelope = []
-    exterior_types = {
-        "IfcWall",
-        "IfcWallStandardCase",
-        "IfcRoof",
-        "IfcSlab",
-        "IfcWindow",
-        "IfcDoor",
-        "IfcCovering",
-        "IfcRailing",
-        "IfcPlate",
-        "IfcMember",
-    }
+    shell_bounds = []
     depsgraph = bpy.context.evaluated_depsgraph_get()
+    viewport = next(
+        a.spaces.active for a in bpy.context.screen.areas if a.type == "VIEW_3D"
+    )
+    if viewport.shading.type != "SOLID" or viewport.shading.color_type != "MATERIAL":
+        raise ValueError(
+            "Expected the villa source file in solid material display mode"
+        )
+    visible = {o for o in original.objects if o.type == "MESH" and o.visible_get()}
+    original.render.engine = "BLENDER_WORKBENCH"
+    shading = original.display.shading
+    for prop in (
+        "light",
+        "color_type",
+        "show_shadows",
+        "show_cavity",
+        "cavity_type",
+        "show_specular_highlight",
+        "show_object_outline",
+        "background_type",
+        "studio_light",
+    ):
+        setattr(shading, prop, getattr(viewport.shading, prop))
+    original.render.resolution_x, original.render.resolution_y = 1024, 640
+    original.render.resolution_percentage = 100
+    original.render.image_settings.file_format = "PNG"
+    original.render.film_transparent = False
     for source in original.objects:
+        if source.type != "MESH":
+            continue
+        source.hide_render = source not in visible
+        if source not in visible:
+            continue
+        if source.name.partition("/")[0] in {
+            "IfcRoof",
+            "IfcWall",
+            "IfcWallStandardCase",
+            "IfcWindow",
+            "IfcDoor",
+        }:
+            shell_bounds.extend(
+                source.matrix_world @ Vector(v) for v in source.bound_box
+            )
         group = family(source.name)
-        kind = source.name.partition("/")[0]
-        if source.type != "MESH" or (not group and kind not in exterior_types):
-            continue
-        if not group and any(
-            term in source.name
-            for term in ("池", "庭院", "围护立柱", "入水", "扶手支柱")
-        ):
-            continue
-        if kind == "IfcSlab" and not source.name.split("/", 1)[1].startswith(
-            ("楼板", "钢楼板", "钢梯平台", "屋面板", "防滑钢踏板")
-        ):
+        if not group:
             continue
         evaluated = source.evaluated_get(depsgraph)
         mesh = bpy.data.meshes.new_from_object(evaluated, depsgraph=depsgraph)
-        if group:
-            mesh.materials.clear()
-            mesh.materials.append(materials[group])
-            for poly in mesh.polygons:
-                poly.material_index = 0
+        mesh.materials.clear()
+        mesh.materials.append(materials[group])
+        for poly in mesh.polygons:
+            poly.material_index = 0
         obj = bpy.data.objects.new(source.name, mesh)
         scene.collection.objects.link(obj)
         obj.matrix_world = evaluated.matrix_world.copy()
         corners = [evaluated.matrix_world @ Vector(v) for v in evaluated.bound_box]
-        if not group:
-            envelope.append((obj, corners))
-            continue
         points.extend(corners)
         components.append((obj, group, corners, obj.location.copy()))
         counts[group] += 1
@@ -131,6 +146,8 @@ def render(output, frame_count):
         "Frame overview", bpy.data.cameras.new("Frame overview")
     )
     scene.collection.objects.link(camera)
+    original.collection.objects.link(camera)
+    original.camera = camera
     scene.camera = camera
     camera.data.type = "ORTHO"
     output.mkdir()
@@ -153,10 +170,9 @@ def render(output, frame_count):
             shift = offset * explosion
             obj.location = initial + shift
             shown.extend(v + shift for v in corners)
-        for obj, corners in envelope:
-            obj.hide_render = progress >= 0.27
-            if not obj.hide_render:
-                shown.extend(corners)
+        building_stage = progress < 0.27
+        if building_stage:
+            shown.extend(shell_bounds)
         angle = math.radians(-57 + 10 * math.sin(math.tau * progress))
         direction = Vector((math.cos(angle), math.sin(angle), 0.55)).normalized()
         rotation = (-direction).to_track_quat("-Z", "Y")
@@ -171,11 +187,17 @@ def render(output, frame_count):
         camera.location = subject + direction * span * 1.5
         camera.rotation_euler = rotation.to_euler()
         camera.data.ortho_scale = 1.11 * max(max(x) - min(x), (max(y) - min(y)) * 1.6)
-        scene.render.filepath = str(output / f"frame-{i:03d}.png")
-        bpy.ops.render.render(write_still=True, scene=scene.name)
+        active = original if building_stage else scene
+        active.render.filepath = str(output / f"frame-{i:03d}.png")
+        bpy.ops.render.render(write_still=True, scene=active.name)
     print(
         json.dumps(
-            {"members": dict(counts), "zRangeM": [lo.z, hi.z], "frames": frame_count}
+            {
+                "sourceVisibleMeshes": len(visible),
+                "members": dict(counts),
+                "zRangeM": [lo.z, hi.z],
+                "frames": frame_count,
+            }
         )
     )
 

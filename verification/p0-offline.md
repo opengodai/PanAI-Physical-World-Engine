@@ -66,7 +66,7 @@ python scripts/gallery/villa_context_render.py docs/images/panai-steel-villa.gif
 
 ## 整栋钢骨架展示
 
-首页动画从《钢结构IFC深化1.blend》读入原位构件。先展示建筑外观，再隐去屋面板、楼板、门窗等围护，露出钢柱、梁、梯梁、屋面承托与钢椽。爆炸视图固定钢柱，依次按标高分离各梁组、上移屋面钢构件并移开梯梁。展开距离仅用于看清装配关系。二层楼面试载结果见上方独立的位移图。
+建筑段直接从《钢结构IFC深化1.blend》的原场景取景。该文件以实体视图和材质色保存，动画使用 Blender Workbench 读取相同的材质色与可见集合，包含原位建筑、庭院、泳池、树木和车辆。文件未配置渲染相机，因此另设相机拍摄整栋建筑。骨架段在独立场景中按原位显示 387 个钢构件。爆炸视图固定钢柱，分层移动梁组、屋面构件和梯梁，展开距离仅用于展示装配关系。二层楼面试载结果见上方位移图。
 
 ```sh
 blender --background --factory-startup --disable-autoexec "$VILLA_BLEND" \

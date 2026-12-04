@@ -45,14 +45,14 @@ ffmpeg -framerate 5 -i c12-frames/frame-%03d.png \
 
 [整机建模入口](../casting/conveyor_drive.py)将 97 个命名零部件装入同一个 STEP 总装，保持各部件几何和材质标识。输送带宽 760 mm，两滚筒中心距 2,600 mm。总装包括床身与脚座、驱动和回程滚筒、轴承座与托辊、电机、联轴器、减速箱、闭合输送带及护栏。PanAI 重开总装 STEP，读回 97 个实体。
 
-首页动图直接读取 STEP 的 97 个实体，在车间环境里展示总装、电机和减速箱近景、输送带侧视。车间布景与颗粒移动用于展示尺度和使用场景。载荷、制造公差、干涉和实际产线节拍需要相应的工程输入才能验收。五阶段装配图仍可用原装配渲染脚本复现。
+首页动图直接读取 STEP 的 97 个实体。总览之后，带体、护栏、减速箱盖和盖板螺栓按组抬升，露出床身上的托辊和传动部件，最后回到原设计位置。分解位移用于说明装配关系，实际拆装路径、间隙和公差需另行校验。五阶段装配图仍可用原装配渲染脚本复现。
 
 ```sh
 python casting/conveyor_drive.py conveyor-drive
 panai-physical-world-engine cad inspect conveyor-drive/conveyor-drive.step
 python scripts/gallery/conveyor_factory.py conveyor-drive conveyor-meshes.json
 blender --background --factory-startup --python-exit-code 1 \
-  --python scripts/gallery/conveyor_factory.py -- conveyor-meshes.json conveyor-frames --frames 30
+  --python scripts/gallery/conveyor_factory.py -- conveyor-meshes.json conveyor-frames --frames 40
 ffmpeg -framerate 7 -i conveyor-frames/frame-%03d.png \
   -lavfi 'split [a][b];[a] palettegen=stats_mode=diff [p];[b][p] paletteuse=dither=bayer:bayer_scale=4' \
   -loop 0 panai-conveyor-drive.gif
