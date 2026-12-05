@@ -14,3 +14,9 @@
 | Livox ROS Driver、Livox SDK | 固定版本的许可文件列明 MIT 授权所覆盖的部分。 [ROS Driver](https://github.com/Livox-SDK/livox_ros_driver/blob/3d240d5666129e1a3052e78ee8487a04b08fdda3/LICENSE.txt) · [Livox SDK](https://github.com/Livox-SDK/Livox-SDK/blob/9306596a2bf15c1343bc023b497465ed0a32909d/LICENSE.txt) | 作为独立 LiDAR 构建环境的源码依赖。 |
 
 [LiDAR 构建脚本](scripts/build-lidar-native.sh)记录各个源码提交和容器镜像摘要。v0.6.0 的 Linux 程序包提供 PanAI 启动器，不包含该 ROS 容器、上游 LiDAR 原生程序、CARLA 运行包或 Cosmos 模型权重。MARSIM 和 ImMesh 的上游许可记录在这里按原文分别列出。对这些组件或补丁进行商业使用、再分发前，应核对适用的许可范围和授权文件。
+
+## v0.8.4 开发恢复伴随资产
+
+开发恢复锁位于 `development/`。伴随发行携带原生来源和许可记录、原始工具链发行归档、原始 wheel 及其许可文件。Manifold、NanoVDB、USD-BREP 和 Three.js 保留 Apache-2.0 或 MIT 原始许可。MFEM 和 OpenVDB SDK 分别随 BSD-3-Clause、Apache-2.0 的完整对应上游源码归档，OpenCAMLib SDK 随对应 LGPL 2.1 源码与 COPYING。CGAL 归档为含原许可的上游源码。OpenFOAM 原始 Deb 随已核对的上游源码。TBB 相关的原始 Deb 保留发行方著作权文件。JSBSim 原始 wheel 随同版本 PyPI 源码归档。Python、uv、micromamba 和 TypeScript 使用未修改的上游原始发行文件，并保留所附许可证及 uv 官方双许可文件。Newton/Warp 使用原始 wheel 并保留其中的第三方 CUDA、NVRTC 等 notices。
+
+以前发布过的 v0.2.2 依赖归档从本仓库以固定文件摘要重新取得，恢复脚本只导入需要的依赖文件。其他大型原始 SDK/Conda 归档及 Ubuntu 编译工具链 Deb 在本地迁移目录使用，其适用再分发权利须按各原始发行的许可确认。OVPhysX、OVStage、PhysX USD schemas、CUDA 完整工具链及需运营方授权的模型或软件由使用方合法取得。开发恢复伴随资产不改变 PanAI 项目本身的许可。详细组件及原始文件来源见 [恢复手册](development/RECOVERY.md) 和 [资产锁](development/artifact-lock.json)。

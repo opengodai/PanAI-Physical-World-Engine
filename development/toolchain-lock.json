@@ -1,0 +1,844 @@
+{
+  "schema": 1,
+  "baseImage": {
+    "name": "ubuntu:26.04",
+    "id": "sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b",
+    "repoDigests": [
+      "ubuntu@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b"
+    ]
+  },
+  "portableTools": [
+    {
+      "name": "python-3.12",
+      "file": "cpython-3.12.13+20260623-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "10a452caac7041357805f0c19a60576df53f1ab06d1abfc9200f1f0157cb3bd1",
+      "size": 34159178,
+      "repository": "astral-sh/python-build-standalone",
+      "tag": "20260623",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260623/cpython-3.12.13+20260623-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+    },
+    {
+      "name": "python-3.13",
+      "file": "cpython-3.13.14+20260623-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "459ed79967acc207bef2ff5124dac35d74d5108528e37b15395d14e2922f2c92",
+      "size": 34974241,
+      "repository": "astral-sh/python-build-standalone",
+      "tag": "20260623",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260623/cpython-3.13.14+20260623-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+    },
+    {
+      "name": "python-3.14",
+      "file": "cpython-3.14.6+20260623-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+      "sha256": "c172314f4a8ec137a8f605289010c3d19c8b56867d968f0095074cc68efa1d29",
+      "size": 36049152,
+      "repository": "astral-sh/python-build-standalone",
+      "tag": "20260623",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260623/cpython-3.14.6+20260623-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+    },
+    {
+      "name": "uv",
+      "file": "uv-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "600cf9a742aca00d292673b16b5acffaa7b8c269a364ad0c2e79498dcb1fe101",
+      "size": 21721441,
+      "repository": "astral-sh/uv",
+      "tag": "0.12.3",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.12.3/uv-x86_64-unknown-linux-gnu.tar.gz"
+    },
+    {
+      "name": "micromamba",
+      "file": "micromamba-2.10.0-0.tar.bz2",
+      "sha256": "9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b",
+      "size": 7317886,
+      "repository": "conda-forge/micromamba",
+      "tag": "2.10.0-0",
+      "url": "https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.10.0-0.tar.bz2",
+      "license": "BSD-3-Clause AND MIT AND OpenSSL; original package includes license notices"
+    }
+  ],
+  "nodePreviouslyPublished": {
+    "release": "v0.2.2",
+    "file": "PanAI-Physical-World-Engine-0.2.2-56e5a69-browser-build-deps.tar.zst",
+    "sha256": "8c5ca0210738d39d6f83c728eef28f176c0b6dde2a6ff7bbde3b334dc7146a1b",
+    "subtree": "node",
+    "nodeVersion": "24.19.0",
+    "npmVersion": "12.0.2"
+  },
+  "ubuntuToolchainDebs": {
+    "source": "Ubuntu 26.04 resolute official archive and updates",
+    "redistribution": "local offline acquisition; corresponding-source review required before redistribution",
+    "requested": [
+      "cmake=4.2.3-2ubuntu2",
+      "g++=4:15.2.0-5ubuntu1",
+      "make=4.4.1-3",
+      "git=1:2.53.0-1ubuntu1.2"
+    ],
+    "packages": [
+      {
+        "file": "binutils-common_2.46-3ubuntu2.1_amd64.deb",
+        "sha256": "af6030bd325ee31d7104d093045d2584ea4d43971974b7e31d2566c8fbcc328e",
+        "size": 222316,
+        "Package": "binutils-common",
+        "Version": "2.46-3ubuntu2.1",
+        "Architecture": "amd64",
+        "Source": "binutils"
+      },
+      {
+        "file": "binutils-x86-64-linux-gnu_2.46-3ubuntu2.1_amd64.deb",
+        "sha256": "c835b531631dcd98d9589dfd15c439f1c292621cf4e63a61fd4bd507576c6ac2",
+        "size": 1150738,
+        "Package": "binutils-x86-64-linux-gnu",
+        "Version": "2.46-3ubuntu2.1",
+        "Architecture": "amd64",
+        "Source": "binutils"
+      },
+      {
+        "file": "binutils_2.46-3ubuntu2.1_amd64.deb",
+        "sha256": "60dde2d336448d1902574fd0131851c5713831d343080d79b848b08697c31a39",
+        "size": 224532,
+        "Package": "binutils",
+        "Version": "2.46-3ubuntu2.1",
+        "Architecture": "amd64"
+      },
+      {
+        "file": "cmake-data_4.2.3-2ubuntu2_all.deb",
+        "sha256": "9f4cc6f77e7c09929f80fc5534b638b95d257a90d6bf43c59d2232514759eb9d",
+        "size": 2581178,
+        "Package": "cmake-data",
+        "Version": "4.2.3-2ubuntu2",
+        "Architecture": "all",
+        "Source": "cmake"
+      },
+      {
+        "file": "cmake_4.2.3-2ubuntu2_amd64.deb",
+        "sha256": "87c496f1e37b64bc0b4ad9c5fe0e75c09655f5399ed39695b876afba55becc61",
+        "size": 13742846,
+        "Package": "cmake",
+        "Version": "4.2.3-2ubuntu2",
+        "Architecture": "amd64"
+      },
+      {
+        "file": "cpp-15-x86-64-linux-gnu_15.2.0-16ubuntu1_amd64.deb",
+        "sha256": "1649aa71c45b047feda5b9ca303c94799bdba5befa5c9de9735cbfc59c3ef93f",
+        "size": 12899858,
+        "Package": "cpp-15-x86-64-linux-gnu",
+        "Version": "15.2.0-16ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-15"
+      },
+      {
+        "file": "cpp-15_15.2.0-16ubuntu1_amd64.deb",
+        "sha256": "baacc9086e17c8cadc3603365e660f907bca483de4446e56e6f1bc25da4c02be",
+        "size": 1030,
+        "Package": "cpp-15",
+        "Version": "15.2.0-16ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-15"
+      },
+      {
+        "file": "cpp-x86-64-linux-gnu_4%3a15.2.0-5ubuntu1_amd64.deb",
+        "sha256": "18b35148f64d0bb17b5c34efa6bdeefa4df9ca122ba12130f7245bccd65a950a",
+        "size": 5840,
+        "Package": "cpp-x86-64-linux-gnu",
+        "Version": "4:15.2.0-5ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-defaults (1.230ubuntu1)"
+      },
+      {
+        "file": "cpp_4%3a15.2.0-5ubuntu1_amd64.deb",
+        "sha256": "05a64873a18fb10d52ba2c8ee1fd0a605a974d75264d824ef2771c799f49ea63",
+        "size": 22420,
+        "Package": "cpp",
+        "Version": "4:15.2.0-5ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-defaults (1.230ubuntu1)"
+      },
+      {
+        "file": "g++-15-x86-64-linux-gnu_15.2.0-16ubuntu1_amd64.deb",
+        "sha256": "8673a23519f570b4a5b4a663a9ce3b0e2f0be50c7250ce7fdae19eb064c3d6aa",
+        "size": 14444618,
+        "Package": "g++-15-x86-64-linux-gnu",
+        "Version": "15.2.0-16ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-15"
+      },
+      {
+        "file": "g++-15_15.2.0-16ubuntu1_amd64.deb",
+        "sha256": "cb7771861d821e48d38253f2397217920d5cf8020ed9de8372a625d080dcc6be",
+        "size": 26746,
+        "Package": "g++-15",
+        "Version": "15.2.0-16ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-15"
+      },
+      {
+        "file": "g++-x86-64-linux-gnu_4%3a15.2.0-5ubuntu1_amd64.deb",
+        "sha256": "45d8edc3e6775179bee9ecb0211727e3e8d53ee3caf4ddb2e1310ac28080053d",
+        "size": 968,
+        "Package": "g++-x86-64-linux-gnu",
+        "Version": "4:15.2.0-5ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-defaults (1.230ubuntu1)"
+      },
+      {
+        "file": "g++_4%3a15.2.0-5ubuntu1_amd64.deb",
+        "sha256": "2be84461c2f47fd7ce2cfea2e35d775d0e30582879bf1c0e80a1c22f92a2cdac",
+        "size": 1100,
+        "Package": "g++",
+        "Version": "4:15.2.0-5ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-defaults (1.230ubuntu1)"
+      },
+      {
+        "file": "gcc-15-base_15.2.0-16ubuntu1_amd64.deb",
+        "sha256": "5a302d705d562fb7e150415b00651c00fed58b633faadff0b332eac1b73fadb3",
+        "size": 39040,
+        "Package": "gcc-15-base",
+        "Version": "15.2.0-16ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-15"
+      },
+      {
+        "file": "gcc-15-x86-64-linux-gnu_15.2.0-16ubuntu1_amd64.deb",
+        "sha256": "df0e5375c9e981b18e396c2e9ec1e359f226576a9b94a311bf07603f3ca6023a",
+        "size": 25433044,
+        "Package": "gcc-15-x86-64-linux-gnu",
+        "Version": "15.2.0-16ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-15"
+      },
+      {
+        "file": "gcc-15_15.2.0-16ubuntu1_amd64.deb",
+        "sha256": "28da225c111d3ce9d230209cca24db46ec645f631f593f188bef718d8a1e4711",
+        "size": 539118,
+        "Package": "gcc-15",
+        "Version": "15.2.0-16ubuntu1",
+        "Architecture": "amd64"
+      },
+      {
+        "file": "gcc-x86-64-linux-gnu_4%3a15.2.0-5ubuntu1_amd64.deb",
+        "sha256": "7393f33be5584941bcfbd03a25901058c708046ee5dded01c21d56652a2d0eb7",
+        "size": 1208,
+        "Package": "gcc-x86-64-linux-gnu",
+        "Version": "4:15.2.0-5ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-defaults (1.230ubuntu1)"
+      },
+      {
+        "file": "gcc_4%3a15.2.0-5ubuntu1_amd64.deb",
+        "sha256": "d780844418b745c432a5d6c85f055625f37e27523b026baee0c87d386a0aab0a",
+        "size": 5010,
+        "Package": "gcc",
+        "Version": "4:15.2.0-5ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-defaults (1.230ubuntu1)"
+      },
+      {
+        "file": "git-man_1%3a2.53.0-1ubuntu1.2_all.deb",
+        "sha256": "fbd230a75142e397bfb6582a4fd225372fc5235d286bae70a4d8fc9ce58e8593",
+        "size": 1197928,
+        "Package": "git-man",
+        "Version": "1:2.53.0-1ubuntu1.2",
+        "Architecture": "all",
+        "Source": "git"
+      },
+      {
+        "file": "git_1%3a2.53.0-1ubuntu1.2_amd64.deb",
+        "sha256": "c8f8918f915e7e2c18c78e321dd4dd71b797efbea729bb92c56e5e4404a6cc8d",
+        "size": 4235072,
+        "Package": "git",
+        "Version": "1:2.53.0-1ubuntu1.2",
+        "Architecture": "amd64"
+      },
+      {
+        "file": "libarchive13t64_3.8.5-1ubuntu2.3_amd64.deb",
+        "sha256": "0e4e57918da8bf8ba56460d00d82a5cf27c303f000f10ab4c40c51aa181cc58a",
+        "size": 397154,
+        "Package": "libarchive13t64",
+        "Version": "3.8.5-1ubuntu2.3",
+        "Architecture": "amd64",
+        "Source": "libarchive"
+      },
+      {
+        "file": "libasan8_16-20260322-1ubuntu1_amd64.deb",
+        "sha256": "d59b3a851c0b58759e9f940fa407f68a6ef46401381e5389c74e5ded5419262d",
+        "size": 3184374,
+        "Package": "libasan8",
+        "Version": "16-20260322-1ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-16"
+      },
+      {
+        "file": "libatomic1_16-20260322-1ubuntu1_amd64.deb",
+        "sha256": "82fa61135e7154d7958feaa91ec1808a688eb1e0e06822ab35e99e2480feb148",
+        "size": 11396,
+        "Package": "libatomic1",
+        "Version": "16-20260322-1ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-16"
+      },
+      {
+        "file": "libbinutils_2.46-3ubuntu2.1_amd64.deb",
+        "sha256": "eb5234bbafd976439625847599d48e7d3565827c5789df0b8f2581935acceadd",
+        "size": 599744,
+        "Package": "libbinutils",
+        "Version": "2.46-3ubuntu2.1",
+        "Architecture": "amd64",
+        "Source": "binutils"
+      },
+      {
+        "file": "libbrotli1_1.2.0-3ubuntu0.1_amd64.deb",
+        "sha256": "bedeef1cf3268f90338c411cdb0a45b224d0660fd2240f310f380316c8244606",
+        "size": 343132,
+        "Package": "libbrotli1",
+        "Version": "1.2.0-3ubuntu0.1",
+        "Architecture": "amd64",
+        "Source": "brotli"
+      },
+      {
+        "file": "libc-bin_2.43-2ubuntu2.7_amd64.deb",
+        "sha256": "c0393ea4fa3c45cefe0351db369d3a4a459edc8045856f2e3612ca17e77b2797",
+        "size": 701250,
+        "Package": "libc-bin",
+        "Version": "2.43-2ubuntu2.7",
+        "Architecture": "amd64",
+        "Source": "glibc"
+      },
+      {
+        "file": "libc-dev-bin_2.43-2ubuntu2.7_amd64.deb",
+        "sha256": "1ecbef0e96b486714a5b5ecd638fd7dc4a70178f7b2530d58c9664f773eecef0",
+        "size": 23340,
+        "Package": "libc-dev-bin",
+        "Version": "2.43-2ubuntu2.7",
+        "Architecture": "amd64",
+        "Source": "glibc"
+      },
+      {
+        "file": "libc-gconv-modules-extra_2.43-2ubuntu2.7_amd64.deb",
+        "sha256": "408ba056d39651c2489b59522a614276d7a96020c6a401e73cd0da7d771764b0",
+        "size": 1362930,
+        "Package": "libc-gconv-modules-extra",
+        "Version": "2.43-2ubuntu2.7",
+        "Architecture": "amd64",
+        "Source": "glibc"
+      },
+      {
+        "file": "libc6-dev_2.43-2ubuntu2.7_amd64.deb",
+        "sha256": "338a4f0c8fc38f1002447096c62cb412cfa3a5eab034857aec33e343d429551d",
+        "size": 2295274,
+        "Package": "libc6-dev",
+        "Version": "2.43-2ubuntu2.7",
+        "Architecture": "amd64",
+        "Source": "glibc"
+      },
+      {
+        "file": "libc6_2.43-2ubuntu2.7_amd64.deb",
+        "sha256": "be83aefc14597fba683031a520f303950a7338b95d74decbe625faa51c49933e",
+        "size": 2104256,
+        "Package": "libc6",
+        "Version": "2.43-2ubuntu2.7",
+        "Architecture": "amd64",
+        "Source": "glibc"
+      },
+      {
+        "file": "libcc1-0_16-20260322-1ubuntu1_amd64.deb",
+        "sha256": "484ac5fd30a19bfade8db336fe70f3c046beccd1c9a9ac327fcd89d29dd5a125",
+        "size": 51154,
+        "Package": "libcc1-0",
+        "Version": "16-20260322-1ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-16"
+      },
+      {
+        "file": "libctf-nobfd0_2.46-3ubuntu2.1_amd64.deb",
+        "sha256": "6d1a94d368db3a4115dd5ac73acb20f6eb1a57512e94212af5a5dc38dced96d7",
+        "size": 102726,
+        "Package": "libctf-nobfd0",
+        "Version": "2.46-3ubuntu2.1",
+        "Architecture": "amd64",
+        "Source": "binutils"
+      },
+      {
+        "file": "libctf0_2.46-3ubuntu2.1_amd64.deb",
+        "sha256": "535672ba2974dd032b45de79ba8fc0cfcb4c7e3ab51d94f9844b24af23f3ac3e",
+        "size": 99996,
+        "Package": "libctf0",
+        "Version": "2.46-3ubuntu2.1",
+        "Architecture": "amd64",
+        "Source": "binutils"
+      },
+      {
+        "file": "libcurl3t64-gnutls_8.18.0-1ubuntu2.8_amd64.deb",
+        "sha256": "8db913e1fa5a694ca6ba7b828bd18c5204e6853ac07fe7ed9c6e1f94e3444d8e",
+        "size": 421066,
+        "Package": "libcurl3t64-gnutls",
+        "Version": "8.18.0-1ubuntu2.8",
+        "Architecture": "amd64",
+        "Source": "curl"
+      },
+      {
+        "file": "libcurl4t64_8.18.0-1ubuntu2.8_amd64.deb",
+        "sha256": "7c0b37592f83a629cc22f0c98effa176da9edbd6d77b3f38184a9d0ddc5e0266",
+        "size": 429688,
+        "Package": "libcurl4t64",
+        "Version": "8.18.0-1ubuntu2.8",
+        "Architecture": "amd64",
+        "Source": "curl"
+      },
+      {
+        "file": "liberror-perl_0.17030-1_all.deb",
+        "sha256": "cb85c869fe056e9e466efcfa3403408b0a87db1da1cafa585140a9be59fe58a1",
+        "size": 23518,
+        "Package": "liberror-perl",
+        "Version": "0.17030-1",
+        "Architecture": "all"
+      },
+      {
+        "file": "libexpat1_2.7.4-1ubuntu0.4_amd64.deb",
+        "sha256": "12c04ef93e942f4f2c3925ba7dc386136df0194c5c3108e27500eacc1a443c79",
+        "size": 102756,
+        "Package": "libexpat1",
+        "Version": "2.7.4-1ubuntu0.4",
+        "Architecture": "amd64",
+        "Source": "expat"
+      },
+      {
+        "file": "libffi8_3.5.2-4_amd64.deb",
+        "sha256": "4a7423124bbd459c0aa38b7389ec7802fa6899654767a95fc27de70967fedd48",
+        "size": 26348,
+        "Package": "libffi8",
+        "Version": "3.5.2-4",
+        "Architecture": "amd64",
+        "Source": "libffi"
+      },
+      {
+        "file": "libgcc-15-dev_15.2.0-16ubuntu1_amd64.deb",
+        "sha256": "32fa5bde1891f46fd4f422e466c863fb78e834b634e1aa08211c8eea68870af5",
+        "size": 2866236,
+        "Package": "libgcc-15-dev",
+        "Version": "15.2.0-16ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-15"
+      },
+      {
+        "file": "libgdbm-compat4t64_1.26-1build1_amd64.deb",
+        "sha256": "e9ef750cc8ba426dee52f56aba0150e7e463b2658173bed8c4ca2927eec1c447",
+        "size": 6796,
+        "Package": "libgdbm-compat4t64",
+        "Version": "1.26-1build1",
+        "Architecture": "amd64",
+        "Source": "gdbm"
+      },
+      {
+        "file": "libgdbm6t64_1.26-1build1_amd64.deb",
+        "sha256": "0752eddff4c494d682f433cac2f1d25196f0a405eb8c6b0b10ec46432f6fec71",
+        "size": 36470,
+        "Package": "libgdbm6t64",
+        "Version": "1.26-1build1",
+        "Architecture": "amd64",
+        "Source": "gdbm"
+      },
+      {
+        "file": "libgnutls30t64_3.8.12-2ubuntu1.1_amd64.deb",
+        "sha256": "b08d4e2842cd53dbe1565a46bd11d6f7ecb36bc08b236802ae4da744cae9f691",
+        "size": 1028572,
+        "Package": "libgnutls30t64",
+        "Version": "3.8.12-2ubuntu1.1",
+        "Architecture": "amd64",
+        "Source": "gnutls28"
+      },
+      {
+        "file": "libgomp1_16-20260322-1ubuntu1_amd64.deb",
+        "sha256": "add19738c63794d2aa9ac529d3b8aebe2e88980faecb6c1c59f07aefd6c3c314",
+        "size": 162278,
+        "Package": "libgomp1",
+        "Version": "16-20260322-1ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-16"
+      },
+      {
+        "file": "libgprofng0_2.46-3ubuntu2.1_amd64.deb",
+        "sha256": "ea050a9be3a97dc3687706cb9e64364dcf88a026b18f9b1f9f8f99fa8f9525c1",
+        "size": 897700,
+        "Package": "libgprofng0",
+        "Version": "2.46-3ubuntu2.1",
+        "Architecture": "amd64",
+        "Source": "binutils"
+      },
+      {
+        "file": "libgssapi-krb5-2_1.22.1-2ubuntu4.3_amd64.deb",
+        "sha256": "7642d15f6b5271aad1d5cdb808a7de789ebdebf00d089a661fed5646525926ca",
+        "size": 146898,
+        "Package": "libgssapi-krb5-2",
+        "Version": "1.22.1-2ubuntu4.3",
+        "Architecture": "amd64",
+        "Source": "krb5"
+      },
+      {
+        "file": "libhogweed6t64_3.10.2-1_amd64.deb",
+        "sha256": "1c8c808ab24ff3018ac886e3f311edee0f2d4d97d12d3908be52343e89807046",
+        "size": 200902,
+        "Package": "libhogweed6t64",
+        "Version": "3.10.2-1",
+        "Architecture": "amd64",
+        "Source": "nettle"
+      },
+      {
+        "file": "libhwasan0_16-20260322-1ubuntu1_amd64.deb",
+        "sha256": "6bd25c936289463c6472290d3b4377edf8dd4f5e3a07f356fb0adf2de04a8055",
+        "size": 1731164,
+        "Package": "libhwasan0",
+        "Version": "16-20260322-1ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-16"
+      },
+      {
+        "file": "libidn2-0_2.3.8-4build1_amd64.deb",
+        "sha256": "92bdac0f443a648859d06dee3defb9c96864fd76df6cfe617ca70bb261344767",
+        "size": 67564,
+        "Package": "libidn2-0",
+        "Version": "2.3.8-4build1",
+        "Architecture": "amd64",
+        "Source": "libidn2"
+      },
+      {
+        "file": "libisl23_0.27-1build1_amd64.deb",
+        "sha256": "02ea5de2ab6ddba978606ad58647bf6371ea68c0ed63aa5d6d0d3b8c1fe77ea3",
+        "size": 690670,
+        "Package": "libisl23",
+        "Version": "0.27-1build1",
+        "Architecture": "amd64",
+        "Source": "isl"
+      },
+      {
+        "file": "libitm1_16-20260322-1ubuntu1_amd64.deb",
+        "sha256": "ef841c269b5e9f324e38b1069f712a13c29237051f037847d1de79441dc3a9a2",
+        "size": 30036,
+        "Package": "libitm1",
+        "Version": "16-20260322-1ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-16"
+      },
+      {
+        "file": "libjansson4_2.14-2build4_amd64.deb",
+        "sha256": "1dc986ac3cf112384919d1a339a952e8a86bede9890a4489c016fdc266a036ca",
+        "size": 33250,
+        "Package": "libjansson4",
+        "Version": "2.14-2build4",
+        "Architecture": "amd64",
+        "Source": "jansson"
+      },
+      {
+        "file": "libjsoncpp26_1.9.6-5_amd64.deb",
+        "sha256": "2b42b79a81f9407d0ae9650541dca2e416b76b6ad9f7794737bac8c6d6f56823",
+        "size": 84026,
+        "Package": "libjsoncpp26",
+        "Version": "1.9.6-5",
+        "Architecture": "amd64",
+        "Source": "libjsoncpp"
+      },
+      {
+        "file": "libk5crypto3_1.22.1-2ubuntu4.3_amd64.deb",
+        "sha256": "97e66520676a212fb6a3f0a9c3b1a8af998e056d99147b4c58e64d922653e745",
+        "size": 82044,
+        "Package": "libk5crypto3",
+        "Version": "1.22.1-2ubuntu4.3",
+        "Architecture": "amd64",
+        "Source": "krb5"
+      },
+      {
+        "file": "libkeyutils1_1.6.3-6ubuntu3_amd64.deb",
+        "sha256": "ea7d3cc642ffe2459c35a85c894f80e92499b9eba13bdcb225e0aa751c0970be",
+        "size": 10634,
+        "Package": "libkeyutils1",
+        "Version": "1.6.3-6ubuntu3",
+        "Architecture": "amd64",
+        "Source": "keyutils"
+      },
+      {
+        "file": "libkrb5-3_1.22.1-2ubuntu4.3_amd64.deb",
+        "sha256": "afbdb83f74296168ff6305ca27b00f7fc5c37f9a3c78eea040d2b8aa38ae73cd",
+        "size": 361144,
+        "Package": "libkrb5-3",
+        "Version": "1.22.1-2ubuntu4.3",
+        "Architecture": "amd64",
+        "Source": "krb5"
+      },
+      {
+        "file": "libkrb5support0_1.22.1-2ubuntu4.3_amd64.deb",
+        "sha256": "927163c6408e694844f42e570130bbeef18f428c4ed146fd0f6da4f2abcae7f3",
+        "size": 34792,
+        "Package": "libkrb5support0",
+        "Version": "1.22.1-2ubuntu4.3",
+        "Architecture": "amd64",
+        "Source": "krb5"
+      },
+      {
+        "file": "libldap-common_2.6.10+dfsg-1ubuntu5_all.deb",
+        "sha256": "919b209f5040c1dca1d9c3912521e4bc476028c2e16905ab09347004a599a722",
+        "size": 36036,
+        "Package": "libldap-common",
+        "Version": "2.6.10+dfsg-1ubuntu5",
+        "Architecture": "all",
+        "Source": "openldap"
+      },
+      {
+        "file": "libldap2_2.6.10+dfsg-1ubuntu5_amd64.deb",
+        "sha256": "8d3a361e8655a0ff4a390243059949fa6f22d42d0e266f58b57c124eb21d2993",
+        "size": 204284,
+        "Package": "libldap2",
+        "Version": "2.6.10+dfsg-1ubuntu5",
+        "Architecture": "amd64",
+        "Source": "openldap"
+      },
+      {
+        "file": "liblsan0_16-20260322-1ubuntu1_amd64.deb",
+        "sha256": "c90895d3b6cd164fcb54def68c7dff74419f869c837fa607e3f54c1a0e742263",
+        "size": 1394078,
+        "Package": "liblsan0",
+        "Version": "16-20260322-1ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-16"
+      },
+      {
+        "file": "libmpc3_1.3.1-3_amd64.deb",
+        "sha256": "a95c75b486f26fe8b140a632fd9e2883b7e2efc21f7586e155d27d2d2ff0ddc0",
+        "size": 54628,
+        "Package": "libmpc3",
+        "Version": "1.3.1-3",
+        "Architecture": "amd64",
+        "Source": "mpclib3"
+      },
+      {
+        "file": "libmpfr6_4.2.2-3_amd64.deb",
+        "sha256": "74defa71b7f81d66b103afccfce750ad356976696b40c96c846ddc956fcfe937",
+        "size": 361268,
+        "Package": "libmpfr6",
+        "Version": "4.2.2-3",
+        "Architecture": "amd64",
+        "Source": "mpfr4"
+      },
+      {
+        "file": "libnettle8t64_3.10.2-1_amd64.deb",
+        "sha256": "83a2a924c11759a2ed6e6f98f456d28e1b026974ce9e6e7ef12c9ac43b2d543e",
+        "size": 185378,
+        "Package": "libnettle8t64",
+        "Version": "3.10.2-1",
+        "Architecture": "amd64",
+        "Source": "nettle"
+      },
+      {
+        "file": "libnghttp2-14_1.68.0-2ubuntu0.3_amd64.deb",
+        "sha256": "850c0a3cb7c2b5b5b909acab0e343e60e59a81e985e03a84b3f0bacb45c67b6c",
+        "size": 71162,
+        "Package": "libnghttp2-14",
+        "Version": "1.68.0-2ubuntu0.3",
+        "Architecture": "amd64",
+        "Source": "nghttp2"
+      },
+      {
+        "file": "libp11-kit0_0.26.2-2_amd64.deb",
+        "sha256": "e70d3422e24b267293215134458f340944bf10e92b27147594c69a7dd2823089",
+        "size": 312508,
+        "Package": "libp11-kit0",
+        "Version": "0.26.2-2",
+        "Architecture": "amd64",
+        "Source": "p11-kit"
+      },
+      {
+        "file": "libperl5.40_5.40.1-7ubuntu0.5_amd64.deb",
+        "sha256": "cd127ebd0f6a375b34d7d2c1dcf8f664781787a9a9ab4d46cb24f5497d0a8ffc",
+        "size": 4891170,
+        "Package": "libperl5.40",
+        "Version": "5.40.1-7ubuntu0.5",
+        "Architecture": "amd64",
+        "Source": "perl"
+      },
+      {
+        "file": "libpsl5t64_0.21.2-1.1build2_amd64.deb",
+        "sha256": "1ae62705714f660ecdfd70273fce5b226b6cb7b9fe53776531799093edc99774",
+        "size": 59510,
+        "Package": "libpsl5t64",
+        "Version": "0.21.2-1.1build2",
+        "Architecture": "amd64",
+        "Source": "libpsl"
+      },
+      {
+        "file": "libquadmath0_16-20260322-1ubuntu1_amd64.deb",
+        "sha256": "420e777fef436f397a85ddedde53fbb44f92c7ca8e87d581f9d86573859e1aa4",
+        "size": 155450,
+        "Package": "libquadmath0",
+        "Version": "16-20260322-1ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-16"
+      },
+      {
+        "file": "librhash1_1.4.6-1.1_amd64.deb",
+        "sha256": "cb935821161fdfdbd30afdbcb8ceeab736f9a4df84f02df883a41d911951e398",
+        "size": 132514,
+        "Package": "librhash1",
+        "Version": "1.4.6-1.1",
+        "Architecture": "amd64",
+        "Source": "rhash"
+      },
+      {
+        "file": "librtmp1_2.4+20151223.gitfa8646d.1-3_amd64.deb",
+        "sha256": "77cbd0ddf7e7487079ec300ff7751322de5e7d67f0f46749591b78ff1442cbe8",
+        "size": 58970,
+        "Package": "librtmp1",
+        "Version": "2.4+20151223.gitfa8646d.1-3",
+        "Architecture": "amd64",
+        "Source": "rtmpdump"
+      },
+      {
+        "file": "libsasl2-2_2.1.28+dfsg1-9ubuntu3.1_amd64.deb",
+        "sha256": "b13380220012e9d1a3f7e871dedf8d2d3195d80e7e5977897b5e9187a015f28b",
+        "size": 53992,
+        "Package": "libsasl2-2",
+        "Version": "2.1.28+dfsg1-9ubuntu3.1",
+        "Architecture": "amd64",
+        "Source": "cyrus-sasl2"
+      },
+      {
+        "file": "libsasl2-modules-db_2.1.28+dfsg1-9ubuntu3.1_amd64.deb",
+        "sha256": "372a12773425159e9db31992be06434d88d20be3163a147a41d17168834293af",
+        "size": 18538,
+        "Package": "libsasl2-modules-db",
+        "Version": "2.1.28+dfsg1-9ubuntu3.1",
+        "Architecture": "amd64",
+        "Source": "cyrus-sasl2"
+      },
+      {
+        "file": "libsframe3_2.46-3ubuntu2.1_amd64.deb",
+        "sha256": "7b5db6d895e16eaae240210781c239a74cb0199899e055eb5cefce7d9e0429d0",
+        "size": 21292,
+        "Package": "libsframe3",
+        "Version": "2.46-3ubuntu2.1",
+        "Architecture": "amd64",
+        "Source": "binutils"
+      },
+      {
+        "file": "libssh2-1t64_1.11.1-1ubuntu0.26.04.4_amd64.deb",
+        "sha256": "bb3e334dc885d124d38cd4350f1cb4606c03ce58e9f53dc51a84c2c8d11c84e1",
+        "size": 138284,
+        "Package": "libssh2-1t64",
+        "Version": "1.11.1-1ubuntu0.26.04.4",
+        "Architecture": "amd64",
+        "Source": "libssh2"
+      },
+      {
+        "file": "libstdc++-15-dev_15.2.0-16ubuntu1_amd64.deb",
+        "sha256": "9a400597b1db45cf51238c9eb556e211ec092d363cfb7ebebac627750ba56433",
+        "size": 2920128,
+        "Package": "libstdc++-15-dev",
+        "Version": "15.2.0-16ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-15"
+      },
+      {
+        "file": "libtasn1-6_4.21.0-2_amd64.deb",
+        "sha256": "59c74951324ead0ff77ab945d561feb1b21bc189b793600b8e2b7cf4d39b1ee5",
+        "size": 45272,
+        "Package": "libtasn1-6",
+        "Version": "4.21.0-2",
+        "Architecture": "amd64"
+      },
+      {
+        "file": "libtsan2_16-20260322-1ubuntu1_amd64.deb",
+        "sha256": "95b7a9b63096840cb960562d190a802a541055366eb4bc756c763d7de6e174d8",
+        "size": 2848714,
+        "Package": "libtsan2",
+        "Version": "16-20260322-1ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-16"
+      },
+      {
+        "file": "libubsan1_16-20260322-1ubuntu1_amd64.deb",
+        "sha256": "cde09806b1b60d0ab8ab96033177cb21a0290333a946f25572de8f72b4403695",
+        "size": 1239750,
+        "Package": "libubsan1",
+        "Version": "16-20260322-1ubuntu1",
+        "Architecture": "amd64",
+        "Source": "gcc-16"
+      },
+      {
+        "file": "libunistring5_1.3-2build1_amd64.deb",
+        "sha256": "88c0163f1acb384abde07641b7e13fcaea36e0a3b88fc57a653779fc429fc46a",
+        "size": 610496,
+        "Package": "libunistring5",
+        "Version": "1.3-2build1",
+        "Architecture": "amd64",
+        "Source": "libunistring"
+      },
+      {
+        "file": "libuv1t64_1.51.0-2ubuntu1_amd64.deb",
+        "sha256": "5c9b857d7d6a0c22b30dae45d518b375452cf7c663fc9381e3f0760ba3fb8cce",
+        "size": 103390,
+        "Package": "libuv1t64",
+        "Version": "1.51.0-2ubuntu1",
+        "Architecture": "amd64",
+        "Source": "libuv1"
+      },
+      {
+        "file": "libxml2-16_2.15.2+dfsg-0.1ubuntu0.3_amd64.deb",
+        "sha256": "e82ce35fd61483c1febf83232e76e54a296a6a78391983a24a904ff640b75c09",
+        "size": 606694,
+        "Package": "libxml2-16",
+        "Version": "2.15.2+dfsg-0.1ubuntu0.3",
+        "Architecture": "amd64",
+        "Source": "libxml2"
+      },
+      {
+        "file": "linux-libc-dev_7.0.0-44.44_amd64.deb",
+        "sha256": "b1bd69037483894be260e934503e8c99debebb6d622e3d5010e79fea4108ee43",
+        "size": 1892760,
+        "Package": "linux-libc-dev",
+        "Version": "7.0.0-44.44",
+        "Architecture": "amd64",
+        "Source": "linux"
+      },
+      {
+        "file": "make_4.4.1-3_amd64.deb",
+        "sha256": "a86f39d57a32b7c919c0ad721fc2f17ab533a42fda348c8d81a4eea1577a014f",
+        "size": 196620,
+        "Package": "make",
+        "Version": "4.4.1-3",
+        "Architecture": "amd64",
+        "Source": "make-dfsg"
+      },
+      {
+        "file": "perl-base_5.40.1-7ubuntu0.5_amd64.deb",
+        "sha256": "d369c73b0e959da9c666ed4da00e4f379cc66ce89e63723439ef5b0dfbe06aa8",
+        "size": 1851334,
+        "Package": "perl-base",
+        "Version": "5.40.1-7ubuntu0.5",
+        "Architecture": "amd64",
+        "Source": "perl"
+      },
+      {
+        "file": "perl-modules-5.40_5.40.1-7ubuntu0.5_all.deb",
+        "sha256": "a1aeb33af5a038f4972a650e1bfbf349bc2ec6bfd4a894ae74f6ceb824302183",
+        "size": 3213456,
+        "Package": "perl-modules-5.40",
+        "Version": "5.40.1-7ubuntu0.5",
+        "Architecture": "all",
+        "Source": "perl"
+      },
+      {
+        "file": "perl_5.40.1-7ubuntu0.5_amd64.deb",
+        "sha256": "11a957575e3c414d88c5bd52af383af0579ebe64c90b7f06b546ad0038fa566e",
+        "size": 262154,
+        "Package": "perl",
+        "Version": "5.40.1-7ubuntu0.5",
+        "Architecture": "amd64"
+      },
+      {
+        "file": "rpcsvc-proto_1.4.3-1build1_amd64.deb",
+        "sha256": "d7102b9d3fd35fd7a66d94ba0765a9c8e87b2b80e3633ef4af401dd0c952bafd",
+        "size": 68294,
+        "Package": "rpcsvc-proto",
+        "Version": "1.4.3-1build1",
+        "Architecture": "amd64"
+      }
+    ]
+  }
+}

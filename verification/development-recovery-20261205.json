@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "engineBaselineCommit": "e64cc910d0dbda65f23aeafd108f31c74412cd7a",
+  "physicalSecondDeviceTested": false,
+  "nativeRecovery": {
+    "recoveredComponents": [
+      "boost",
+      "cgal",
+      "colmap",
+      "cuda12",
+      "eigen",
+      "gmsh",
+      "ifcopenshell",
+      "kicad",
+      "manifold",
+      "mfem",
+      "nanovdb",
+      "occt",
+      "open3d",
+      "opencamlib",
+      "openfoam",
+      "openvdb",
+      "tbb",
+      "three",
+      "usd_brep",
+      "usd_config",
+      "usd_runtime"
+    ],
+    "externallyBoundComponents": [
+      "cuda13",
+      "ovphysx",
+      "ovstage",
+      "physx_schemas"
+    ],
+    "programCount": 32,
+    "fullBuildTestCount": 51,
+    "fullBuildTestsPassed": true,
+    "recoveredFromNewTargetDirectory": true
+  },
+  "offlineContainer": {
+    "image": {
+      "name": "ubuntu:26.04",
+      "id": "sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b",
+      "repoDigests": [
+        "ubuntu@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b"
+      ]
+    },
+    "networkMode": "none",
+    "freshCompilerDebCount": 86,
+    "baseEngineBuildTestsPassed": 4,
+    "engineVersion": "0.8.4",
+    "newtonCpuReferencePassed": true,
+    "jsbsimModelLoadPassed": true,
+    "browserSdkTestsPassed": 4
+  },
+  "restoredProfiles": [
+    "alloy-runtime-env",
+    "aster",
+    "base",
+    "battery-runtime-env",
+    "chrono",
+    "exchanger-runtime-env",
+    "field-env",
+    "flight-runtime-env",
+    "fmi-reference-env",
+    "groundwater-runtime-env",
+    "hydraulic-runtime-env",
+    "marine-runtime-env",
+    "newton-env",
+    "orbit-runtime-env",
+    "sumo-env",
+    "vehicle-runtime-env"
+  ],
+  "preparedProfiles": [
+    "alloy-runtime-env",
+    "aster",
+    "base",
+    "battery-runtime-env",
+    "chrono",
+    "exchanger-runtime-env",
+    "field-env",
+    "flight-runtime-env",
+    "fmi-reference-env",
+    "groundwater-runtime-env",
+    "hydraulic-runtime-env",
+    "marine-runtime-env",
+    "newton-env",
+    "orbit-runtime-env",
+    "sumo-env",
+    "vehicle-runtime-env"
+  ],
+  "backendProfilesMapped": 97,
+  "backendInterfaces": 99,
+  "backendInterfacesUsingRestoredProfiles": 79,
+  "nativeJobEvidence": {
+    "chronoVehicleFromRestoredConda": {
+      "massKg": 1683.967,
+      "leftWheelLoadDifferenceN": 3922.531042981003
+    },
+    "chronoCondaPackageCount": 133,
+    "codeAsterExecutableVersion": "18.1.11",
+    "workbenchChronoToNewton": {
+      "reusedBy": "newton",
+      "inputSha256": "6a27bf2bf2bc604ce90e8cfa43300ff39e325445ac0cba0cb72463568d02d083"
+    }
+  },
+  "missingRequiredProfiles": [
+    "backend-env",
+    "cosmos",
+    "crowd-runtime-env",
+    "drake",
+    "gazebo",
+    "grid-runtime-env",
+    "isaac-env",
+    "moose",
+    "native-env",
+    "physicsnemo",
+    "sofa",
+    "system-gdal"
+  ],
+  "unmappedBackends": [
+    "isaac-sim",
+    "carla"
+  ],
+  "limitations": [
+    "No physical second device or complete external vendor runtime acceptance",
+    "Prepared artifact profile count does not imply all its backend jobs have been run",
+    "External model and registry assets are bound separately"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "components": {
+    "ovphysx": "/opt/panai-deps/ovphysx",
+    "ovstage": "/opt/panai-deps/ovstage",
+    "physx_schemas": "/opt/panai-deps/physx_schemas",
+    "cuda13": "/opt/panai-deps/cuda13"
+  },
+  "runtimeEnvironment": {},
+  "runtimeProfiles": {},
+  "pythonVersions": {}
+}

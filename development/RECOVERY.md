@@ -1,0 +1,63 @@
+# 跨设备开发恢复
+
+基线为 PanAI v0.8.4 的完整源码提交 `e64cc910d0dbda65f23aeafd108f31c74412cd7a`。恢复入口与锁定清单随源码演进。目标平台当前限定 Linux x86_64、Ubuntu 26.04 兼容 ABI。完整 CUDA 构建还需要目标设备支持的 GPU、驱动和合法取得的 NVIDIA SDK。默认 CUDA 架构是已验收的 120，可用 `--cuda-arch` 为其他兼容设备显式选择。
+
+## 锁定文件
+
+- `native-lock.json` 记录 25 个原生组件、全量 CMake 选项、实际 SDK 版本/源版本、已取得原始包摘要、需要存在的文件和运行时路径。以前发布过的私有发行附件保留精确 SHA-256 与选取子目录。
+- `runtime-lock.json` 记录全部 99 个后端接口及已观察的 Python、Conda 环境。97 个接口有对应的本机环境或宿主绑定；Isaac Sim 与 CARLA 的运行时没有完整本地记录，需要使用方取得相应环境。模型权重、数据注册表和外部原生程序使用显式环境键。
+- `toolchain-lock.json` 记录经核验的原始 CPython/uv/micromamba 工具、既有 Node/npm 发行归档、Ubuntu 基础镜像及 86 个确切工具链 Deb 包。原始 Deb 包用于本地离线恢复，目标宿主系统不由恢复脚本修改。
+- `artifact-lock.json` 记录本轮已经实际取得的原始包与恢复归档的版本、源地址和摘要，并区分新的发布附件与本地迁移附件。
+
+## 下载与本地迁移
+
+GitHub 开发恢复伴随发行版本为 [v0.8.4-dev-recovery.1](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.4-dev-recovery.1)。它与原 v0.8.4 稳定运行包并存，提供完整 Git 历史包、许可明确的原生源码/SDK 归档、原始工具链与五组原始 wheel 归档。Ubuntu 编译器 Deb、较大型 Conda/其他 wheelhouse、原始 SDK 下载及尚需确认再分发的文件可从本地 transfer 目录迁移，或按锁在已联网设备重新取得。供应方 SDK/驱动需要目标设备自身授权。下载的所有附件均须校验 SHA-256。
+
+若已取得本地完整迁移目录，可在断网设备上从其中的 source Git bundle 克隆：
+
+```sh
+git clone --branch main /path/to/transfer/source/PanAI-Physical-World-Engine-v0.8.4-dev-recovery.1.git.bundle PanAI-Physical-World-Engine
+cd PanAI-Physical-World-Engine
+```
+
+## 准备恢复资产
+
+如果联网设备持有合法访问方式，可以先执行自动准备。原始 PyPI wheel 通过已捕获的 METADATA 摘要和 PyPI 官方 SHA-256 双重核对；Conda 使用原始公开包 URL 和已捕获哈希。
+
+```sh
+python3 scripts/prepare-development-artifacts.py /path/to/assets --toolchain --native --all-runtimes
+```
+
+准备程序输出任何尚缺的原始包、未解析依赖或外部运行时。Ubuntu 编译器依赖可在连接官方 Ubuntu 26.04 包索引的环境中执行 `python3 scripts/fetch-development-toolchain-debs.py /path/to/assets/toolchain-debs`，逐个校验锁定的原始 Deb。该命令仅下载，不安装宿主软件。合法取得的其他原始 SDK 和运行环境按 `bindings.example.json` 指定。源码中不保存账户、私有路径、许可证凭据及项目模型。只有原始包完整时才生成可用于离线安装的 ARTIFACTS 清单。
+
+## 一键恢复
+
+解开恢复附件到一个资产目录。原生归档放在 `native-assets`，原始 Python/uv 工具放在 `toolchain-artifacts`，各 Python/Conda wheelhouse 放在 `wheelhouses/<profile>`。从已发布的旧 SDK 和 runtime 归档仅选取依赖，不复制旧 PanAI 引擎程序。官方原始 SDK 归档按文件名和 SHA 校验。目标设备安装的 CUDA 13.3、OVPhysX、OVStage 与 PhysX USD schemas 通过显式路径绑定。没有许可证的组件仍需由使用方自行取得。
+
+完整命令示例（从仓库根目录执行，路径按新设备修改）：
+
+```sh
+sh scripts/bootstrap-development.sh /path/to/recovered /path/to/assets/toolchain-artifacts \
+  --full --test --jobs 6 \
+  --bindings /path/to/target-bindings.json \
+  --native-assets /path/to/assets/native-assets \
+  --published-sdk /path/to/assets/published/PanAI-Physical-World-Engine-0.2.2-56e5a69-cpp-sdk-linux-x86_64.tar.zst \
+  --published-runtime /path/to/assets/published/PanAI-Physical-World-Engine-0.2.2-56e5a69-runtime-linux-x86_64.tar.zst \
+  --published-node /path/to/assets/published/PanAI-Physical-World-Engine-0.2.2-56e5a69-browser-build-deps.tar.zst \
+  --native-debs /path/to/assets/native-debs \
+  --original-components /path/to/assets/original-components \
+  --browser-tar /path/to/assets/browser-build-deps/typescript-6.0.3.tgz \
+  --wheelhouses /path/to/assets/wheelhouses --all-runtimes
+```
+
+若只需要恢复已准备的指定运行时，可以将 `--all-runtimes` 换成例如 `--profiles base newton-env flight-runtime-env`。构建与安装目录分别位于目标根目录下的 build、runtime 和 cpp-sdk。只构建基础功能时省略 `--full`，无需 GPU 或专业 SDK。
+
+环境恢复过程使用全新的本地缓存。系统工具链需由宿主提供，或在本地 Ubuntu 容器中从 86 个已验证 Deb 文件离线安装。主机系统不由脚本修改；驱动、授权工具和实际 GPU 设备保持宿主要求。
+
+运行 `python scripts/recover-development.py environment ROOT --bindings BINDINGS` 获取已经恢复的解释器映射及外部 registry、模型或 executable 配置键。没有完整恢复回执的环境不会自动绑定。
+
+## 验收范围
+
+已在全新目标目录使用 21 个从归档恢复的原生组件和 4 个明确的 NVIDIA/CUDA 宿主组件完成全量 Release 构建、安装与 51 项 CTest。新工作台的 Chrono 到 Newton 原始工况复用通过。另在未联网的 Ubuntu 26.04 容器安装精确锁定的工具链 Deb，使用原始便携 Python/uv 归档重新编译并安装基础引擎，4 项 CTest 通过。断网容器也通过 Newton CPU 数值算例、JSBSim 模型读取和浏览器 SDK 编译及 4 项测试。
+
+详细记录见 [跨设备恢复验收](../verification/development-recovery-20261205.json)。实际验证设备为当前宿主机及其独立网络隔离容器。尚未连接另一台物理设备；全部专业求解器、商业/授权工具和模型数据的恢复仍需实际取得对应资产并逐项验收。

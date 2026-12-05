@@ -125,6 +125,10 @@ PanAI 用 **EPA Net3** 的原始管网、泵曲线和水箱控制运行 24 小�
 - **航空发动机转子**。北京理工大学期刊的转子示意用于界定部件和装配关系。NASA Rotor 67 提供独立气动基准，含叶片与环道几何，以及转子前、中、后九个展向位置的相对马赫数和流角测量。 [北理工转子结构](https://journal.bit.edu.cn/zr/supplement/462c13ee-7456-4fc3-9e61-c082eb6a6a3a) · [NASA Rotor 67](https://ntrs.nasa.gov/citations/19900001929)
 - **内窥镜照明与成像**。SCHOTT 的器件资料给出导光、传像和中继光学的不同路径。公开的 SCHOTT 153385 光纤束弯曲实验可用于设计形变下的成像验证工况。 [SCHOTT 内窥镜](https://www.schott.com/zh-cn/expertise/applications/endoscopy) · [Badt 与 Katz 的实验](https://doi.org/10.1038/s41467-022-33462-y)
 
+## 跨设备开发恢复
+
+源码、原生依赖锁、运行时锁、离线依赖归档与恢复脚本见 [跨设备开发恢复手册](development/RECOVERY.md) · [开发恢复附件](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.4-dev-recovery.1)。
+
 ## 下载与安装
 
 | 交付 | 版本与入口 |

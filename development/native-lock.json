@@ -1,0 +1,668 @@
+{
+  "schema": 1,
+  "baselineCommit": "e64cc910d0dbda65f23aeafd108f31c74412cd7a",
+  "host": {
+    "os": "Linux x86_64",
+    "buildHost": "Ubuntu 26.04.1",
+    "cmake": "4.2.3",
+    "gcc": "15.2.0",
+    "python": "3.14.4",
+    "node": "24.19.0",
+    "npm": "12.0.2",
+    "cuda": "13.3.73"
+  },
+  "components": {
+    "boost": {
+      "version": "1.92.0",
+      "upstream": "https://github.com/boostorg/boost",
+      "redistribution": "reuse-existing-private-release",
+      "observedAnchorSha256": {
+        "lib/cmake/Boost-1.92.0/BoostConfigVersion.cmake": "f101f8ba86bdd0d4f0643ae4a0e21ed87b03e32bd767697fe7a1a52fe70c16c0",
+        "lib/cmake/Boost-1.92.0/BoostConfig.cmake": "9f19870e37fb4eee258273aa01ff4b9d9944576c9e4640d10ebd179882ad9508"
+      },
+      "originalSourceArchive": {
+        "url": "https://archives.boost.io/release/1.92.0/source/boost_1_92_0.tar.bz2",
+        "sha256": "5c1d40cb8e19adbf740a4ec2da35b3e58f3f5804b1dce44deb53df72193cbc6c"
+      }
+    },
+    "eigen": {
+      "version": "5.0.0",
+      "upstream": "https://gitlab.com/libeigen/eigen",
+      "redistribution": "reuse-existing-private-release",
+      "observedAnchorSha256": {
+        "share/eigen3/cmake/Eigen3ConfigVersion.cmake": "011bf26fe1b82eb348ef7052bba716ce58b5fd165b24a58da333e03178b71650",
+        "share/eigen3/cmake/Eigen3Config.cmake": "736647f6d56e9ba0b4464d633bc55e6d9355c25ac041f3b87232e6cba35aa819"
+      },
+      "sourceCommit": "549bf8c75b6aae071cde2f28aa48f16ee3ae60b0"
+    },
+    "occt": {
+      "version": "8.0.1",
+      "upstream": "https://github.com/Open-Cascade-SAS/OCCT",
+      "redistribution": "reuse-existing-private-release",
+      "observedAnchorSha256": {
+        "lib/cmake/opencascade/OpenCASCADEConfigVersion.cmake": "0614d7c772cf2bd808f67fd564cc46606dfe93a6b0b6f69fe6fa475608bcb4c2",
+        "lib/cmake/opencascade/OpenCASCADEConfig.cmake": "892fd811f78d20eb7058acbf2e49f54264ac32aeed098c1982782d2bd2785b4f"
+      }
+    },
+    "ifcopenshell": {
+      "version": "0.9.0",
+      "upstream": "https://github.com/IfcOpenShell/IfcOpenShell",
+      "redistribution": "reuse-existing-private-release",
+      "observedAnchorSha256": {
+        "lib/cmake/IfcOpenShell/IfcOpenShellConfigVersion.cmake": "bc92bebdb5e7a93cebdb1c7f13920d8dd0a57693cbf443120827709151f02cf7",
+        "lib/cmake/IfcOpenShell/IfcOpenShellConfig.cmake": "99eb759c95aee8fa6f7aedcdbd2cc1f435d6d81697e4535fd980ddf20f611e75"
+      }
+    },
+    "cgal": {
+      "version": "6.2.1",
+      "upstream": "https://github.com/CGAL/cgal",
+      "redistribution": "gpl-lgpl-source",
+      "observedAnchorSha256": {
+        "CGALConfigVersion.cmake": "25940584780ddcf4af7bd262d69972fae286698fdbd29ed21ec33df61a71b876",
+        "CGALConfig.cmake": "8387b5aac040a59574ffd78966266a2d9643d3e6cc216bb4e7a5ada1dc11caaf"
+      },
+      "observedOriginalArtifacts": [
+        {
+          "filename": "cgal.tar.xz",
+          "size": 5381220,
+          "sha256": "8e7ce1e30e8ffcb3e69d153c3a561bb1f38bbb4becd8e6544cbaa0fb2889af62"
+        }
+      ]
+    },
+    "open3d": {
+      "version": "0.20.0",
+      "upstream": "https://github.com/isl-org/Open3D",
+      "redistribution": "external",
+      "observedAnchorSha256": {
+        "lib/cmake/Open3D/Open3DConfigVersion.cmake": "de6031761c35e1f456d12aec398a0a6e77371cfab51a71fcc12c919d999d15d7",
+        "lib/cmake/Open3D/Open3DConfig.cmake": "c7b9fcb8d18116e60eb20662f5af2a2775db87f0e51d51a8c390b9eaa1367ad2"
+      },
+      "observedOriginalArtifacts": [
+        {
+          "filename": "sdk.tar.xz",
+          "size": 221294492,
+          "sha256": "1aa3d05a710373495967a78b1000dc82281cd526e0681cbc9afed489414316ca"
+        }
+      ],
+      "originalArchive": {
+        "file": "open3d-devel-linux-x86_64-cxx11-abi-cuda-0.20.0.tar.xz",
+        "sha256": "1aa3d05a710373495967a78b1000dc82281cd526e0681cbc9afed489414316ca",
+        "url": "https://github.com/isl-org/Open3D/releases/download/v0.20.0/open3d-devel-linux-x86_64-cxx11-abi-cuda-0.20.0.tar.xz",
+        "kind": "tar",
+        "root": "open3d-devel-linux-x86_64-cxx11-abi-cuda-0.20.0"
+      },
+      "requiredFiles": [
+        "include/open3d/Open3D.h"
+      ]
+    },
+    "openvdb": {
+      "version": "14.0.0",
+      "upstream": "https://github.com/AcademySoftwareFoundation/openvdb",
+      "redistribution": "apache-sdk-with-source",
+      "observedAnchorSha256": {
+        "lib/cmake/OpenVDB/OpenVDBConfigVersion.cmake": "7787449f221802b5e385d87e823c2b21bcd98b4d7543796e5a1c3103d7923011",
+        "lib/cmake/OpenVDB/OpenVDBConfig.cmake": "5419247902cba1e7f577da3e9c01c9dbfb11e934beb2cb1336f9dc1d8c67b96d"
+      },
+      "sourceCommit": "f28614d90ce02736865e5db1da10b931f78e67a3"
+    },
+    "tbb": {
+      "version": "2022.3.0",
+      "upstream": "https://github.com/uxlfoundation/oneTBB",
+      "redistribution": "external",
+      "observedAnchorSha256": {
+        "lib/x86_64-linux-gnu/cmake/TBB/TBBConfigVersion.cmake": "7ce97e7aec102f90caa60af4a2f62be2f03b005298b345d55575601c52ce6d4e",
+        "lib/x86_64-linux-gnu/cmake/TBB/TBBConfig.cmake": "f130ac6414d90a3e1e5f0f9db9303b32beeb92530bb0ab7ea95ae8cf7b7d1d39"
+      },
+      "observedOriginalArtifacts": [
+        {
+          "filename": "libtbb-dev_2022.3.0-2_amd64.deb",
+          "size": 202478,
+          "sha256": "39b8a48212348069cc244deaebc125e74893e865a12f7f27e5638743c7057940"
+        },
+        {
+          "filename": "libtbb12_2022.3.0-2_amd64.deb",
+          "size": 98158,
+          "sha256": "9e58d374ec6f5c3a690f5a427819d7d762030d474aa3ea91f52d0c7226ff2741"
+        },
+        {
+          "filename": "libtbbbind-2-5_2022.3.0-2_amd64.deb",
+          "size": 15388,
+          "sha256": "fb527d56921d375024b202a7ca7c0b5b8b4e8afb419552885b7db02c1c14e4b2"
+        },
+        {
+          "filename": "libtbbmalloc2_2022.3.0-2_amd64.deb",
+          "size": 54030,
+          "sha256": "d79793e790d6d3dfd8cd5c4434e09c3bca2098ecf57d6f097bef4df9106a6d8d"
+        },
+        {
+          "filename": "libzstd-dev_1.5.7+dfsg-3_amd64.deb",
+          "size": 376362,
+          "sha256": "6d81369284ba3fd094f635fe6b9f8dfc71baaca36c1f758fe62244839e25ecf0"
+        },
+        {
+          "filename": "libzstd1_1.5.7+dfsg-3_amd64.deb",
+          "size": 308174,
+          "sha256": "34365d611ccf1f717f90a92fbe52ed96ae1829ab9be363c68a83563322797f8f"
+        }
+      ],
+      "requiredFiles": [
+        "include/tbb/concurrent_queue.h"
+      ]
+    },
+    "opencamlib": {
+      "version": "2023.01.11",
+      "upstream": "https://github.com/aewallin/opencamlib",
+      "redistribution": "lgpl-sdk-with-source",
+      "observedAnchorSha256": {
+        "share/cmake/OpenCAMLib/OpenCAMLibConfig.cmake": "0e3277e5ab9afec7336c81e25387aa1e01b638c8dfed87453ba6c6e4f2f58afd"
+      },
+      "sourceCommit": "009171045b1fe8fa328e376e26e4542d2197c0d3"
+    },
+    "mfem": {
+      "version": "4.10.0",
+      "upstream": "https://github.com/mfem/mfem",
+      "redistribution": "bsd-sdk-with-source",
+      "observedAnchorSha256": {
+        "lib/cmake/mfem/MFEMConfigVersion.cmake": "dfef9522e989e7922e8b727b4a3ecd88b96807134f8cfeb8d7128801d10c03a4",
+        "lib/cmake/mfem/MFEMConfig.cmake": "8eb3671c790d7e4c5286a68076023cb7b616851ca8e7115ebd76c5a2c84908cd"
+      },
+      "sourceCommit": "d964264cdb9a13e94a201b6c236c7721e0c8765f"
+    },
+    "gmsh": {
+      "version": "4.15.2",
+      "upstream": "https://gmsh.info/",
+      "redistribution": "external",
+      "observedAnchorSha256": {
+        "lib/libgmsh.so": "9db3090d3b720c57b76bcbfa01d13854823ae2698c91343c20bdd4c2b81f6317"
+      },
+      "observedOriginalArtifacts": [
+        {
+          "filename": "sdk.tgz",
+          "size": 40160535,
+          "sha256": "2dbd68d033f99b05789554bf4db6d47f4108dd36b0b36d4a50935df0ceb9e772"
+        }
+      ],
+      "originalArchive": {
+        "file": "gmsh-4.15.2-Linux64-sdk.tgz",
+        "sha256": "2dbd68d033f99b05789554bf4db6d47f4108dd36b0b36d4a50935df0ceb9e772",
+        "url": "https://gmsh.info/bin/Linux/gmsh-4.15.2-Linux64-sdk.tgz",
+        "kind": "tar",
+        "root": "gmsh-4.15.2-Linux64-sdk"
+      }
+    },
+    "openfoam": {
+      "version": "13 DP Int32",
+      "upstream": "https://github.com/OpenFOAM/OpenFOAM-13",
+      "redistribution": "external",
+      "observedOriginalArtifacts": [
+        {
+          "filename": "openfoam13.deb",
+          "size": 118628390,
+          "sha256": "75cb48bb7aee5907fb449ff4b520cbbef5e095c867d8c7320a6ca976aca62791"
+        }
+      ],
+      "correspondingSourceArchive": {
+        "file": "OpenFOAM-13-18870c24d21c-upstream-source.tar.gz",
+        "sha256": "4b78a0c0979f0558d0327e3071e2101ccd0b1ea614a48d44f15d2ce3deaf02b7",
+        "url": "https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.2.2/OpenFOAM-13-18870c24d21c-upstream-source.tar.gz"
+      },
+      "requiredFiles": [
+        "platforms/linux64GccDPInt32Opt/bin/gmshToFoam"
+      ]
+    },
+    "kicad": {
+      "version": "9.0.8",
+      "upstream": "https://gitlab.com/kicad/code/kicad",
+      "redistribution": "reuse-existing-private-release",
+      "observedAnchorSha256": {
+        "bin/kicad-cli": "edbc1991212e8e1446ad1b7f2162d2d4db37823ca7c38bf649bc380eb82d40bc"
+      },
+      "observedOriginalArtifacts": [
+        {
+          "filename": "kicad_9.0.8+dfsg-1_amd64.deb",
+          "size": 37386982,
+          "sha256": "e07f8c3bb5ae2a7653be3b48343c85db1c206d0f07c64d7f54dfb50acd31f379"
+        },
+        {
+          "filename": "libmbedtls21_3.6.5-0.1ubuntu2_amd64.deb",
+          "size": 130250,
+          "sha256": "5b3ec9e23f8fc475160c15714f268634fabdbad8b3df32cc8dd2e634bdacea5e"
+        },
+        {
+          "filename": "libmbedx509-7_3.6.5-0.1ubuntu2_amd64.deb",
+          "size": 35368,
+          "sha256": "ed69a413d170094d6d6a91bb538c16c91d3f664b7166a1740245bbbbefd4540f"
+        },
+        {
+          "filename": "libngspice0_45.2+ds-1_amd64.deb",
+          "size": 2623070,
+          "sha256": "0421e779da3d67b23f0b90abae663710f8aa7304cf8af4040fa40b96f04100cb"
+        },
+        {
+          "filename": "libnng1_1.11-3_amd64.deb",
+          "size": 172908,
+          "sha256": "1f6b5b47ceb0c53d90b9a251dca53af0a36ecf9f7bac0866615f3a5c81203c7a"
+        },
+        {
+          "filename": "libocct-data-exchange-7.9_7.9.2+dfsg-4_amd64.deb",
+          "size": 4296574,
+          "sha256": "f8749e9f33292ef7704b797bdc956d077f18dd4ba57aa2659a345af5d3c1dba8"
+        },
+        {
+          "filename": "libocct-foundation-7.9_7.9.2+dfsg-4_amd64.deb",
+          "size": 1491064,
+          "sha256": "fc6ee47f1cb130266ae58595aef3efcdd083dbc4d1b1e4b308e6129e4d92a62a"
+        },
+        {
+          "filename": "libocct-modeling-algorithms-7.9_7.9.2+dfsg-4_amd64.deb",
+          "size": 7145528,
+          "sha256": "bc624db0b8db31872ae33be784a4e17c1e1867df46d9a04b925d55ec25b05734"
+        },
+        {
+          "filename": "libocct-modeling-data-7.9_7.9.2+dfsg-4_amd64.deb",
+          "size": 2707152,
+          "sha256": "41e90a4b441b50beb0d112395dfeca86e7a5ece26a9f8551b89305667a98c590"
+        },
+        {
+          "filename": "libocct-ocaf-7.9_7.9.2+dfsg-4_amd64.deb",
+          "size": 1132374,
+          "sha256": "f249118b22b8d0a4e3f1d1e2bd36459a2b2b47abf38c1f3f99a49f80e171c8d8"
+        },
+        {
+          "filename": "libocct-visualization-7.9_7.9.2+dfsg-4_amd64.deb",
+          "size": 2018292,
+          "sha256": "92fdf248c5f5b831d4f84ebae9cb8e471f7318c7f96fa443b01443be5b336f0d"
+        },
+        {
+          "filename": "libwxbase3.2-1t64_3.2.9+dfsg-1_amd64.deb",
+          "size": 931108,
+          "sha256": "6ddf86679ca6d33c80095cad905383a9062a80ed512471ded6ab8451366dce90"
+        },
+        {
+          "filename": "libwxgtk-gl3.2-1t64_3.2.9+dfsg-1_amd64.deb",
+          "size": 53066,
+          "sha256": "162c0575bbbb06ace866b588d624cb92372b59552d5a349f053c2ca15000f63b"
+        },
+        {
+          "filename": "libwxgtk3.2-1t64_3.2.9+dfsg-1_amd64.deb",
+          "size": 4702872,
+          "sha256": "455dd49d83fecbcc76d70f9e38ca330442b7962ac25d04dd52eec87aa1aa013c"
+        },
+        {
+          "filename": "occt-misc_7.9.2+dfsg-4_all.deb",
+          "size": 11512812,
+          "sha256": "b27fd01d7460cb6cc58b6dce287e8dd7855307c50aae59a368cb919c09629f94"
+        }
+      ]
+    },
+    "colmap": {
+      "version": "4.2.1 CUDA12",
+      "upstream": "https://github.com/colmap/colmap",
+      "redistribution": "external",
+      "originalArchive": {
+        "file": "pycolmap_cuda12-4.2.1-cp314-cp314-manylinux_2_28_x86_64.whl",
+        "sha256": "7d84ff940473f8276a92595ce2d8a6cd9fa5c597dc5032f369d69a76a0286176",
+        "url": "https://files.pythonhosted.org/packages/a1/e9/54519f2ed78e0e426c4384395b59412ea8f8fa3237702b89bd2283b4cf6c/pycolmap_cuda12-4.2.1-cp314-cp314-manylinux_2_28_x86_64.whl",
+        "kind": "wheel"
+      },
+      "requiredFiles": [
+        "pycolmap/__init__.py"
+      ]
+    },
+    "usd_runtime": {
+      "version": "26.08 (Usd.GetVersion 0.26.8)",
+      "upstream": "https://github.com/PixarAnimationStudios/OpenUSD",
+      "redistribution": "reuse-existing-private-release",
+      "observedAnchorSha256": {
+        "lib/ifc/IfcConvert": "24b867b317b2d22c1756c23265c1c55f5639e196bf30bec4f2e0423998e8cade"
+      },
+      "sourceCommit": "ee47c679abde5b467a7b6a41f3b2285564a4222e"
+    },
+    "usd_config": {
+      "version": "26.08 (matching USD runtime)",
+      "upstream": "https://github.com/PixarAnimationStudios/OpenUSD",
+      "redistribution": "reuse-existing-private-release",
+      "observedAnchorSha256": {
+        "pxrConfig.cmake": "cd325dc07714425ffc3aff899613d2beebcd53e8a74876dd483ca4870ed96f6f"
+      },
+      "sourceCommit": "ee47c679abde5b467a7b6a41f3b2285564a4222e",
+      "requiredFiles": [
+        "config/pxrConfig.cmake"
+      ]
+    },
+    "usd_brep": {
+      "version": "9701dd0cf4b8f4fe379290b3032e9407deb220df",
+      "upstream": "https://github.com/NVIDIA-Omniverse/usd-brep",
+      "redistribution": "apache-source",
+      "sourceCommit": "9701dd0cf4b8f4fe379290b3032e9407deb220df"
+    },
+    "manifold": {
+      "version": "3.5.5",
+      "upstream": "https://github.com/elalish/manifold",
+      "redistribution": "apache-source",
+      "observedOriginalArtifacts": [
+        {
+          "filename": "manifold.tar.gz",
+          "size": 30981063,
+          "sha256": "5b5bb677e819a73a7b4ac96bbf95d35120b2fc324bb22446a6b717a30bca82c0"
+        }
+      ]
+    },
+    "nanovdb": {
+      "version": "f28614d90ce02736865e5db1da10b931f78e67a3",
+      "upstream": "https://github.com/AcademySoftwareFoundation/openvdb",
+      "redistribution": "apache-source",
+      "sourceCommit": "f28614d90ce02736865e5db1da10b931f78e67a3"
+    },
+    "ovphysx": {
+      "version": "0.8.0",
+      "upstream": "https://developer.nvidia.com/physx-sdk",
+      "redistribution": "vendor-license",
+      "observedAnchorSha256": {
+        "lib/cmake/ovphysx/ovphysxConfigVersion.cmake": "76989137a28e3a7374da83b146407cf19037ef492b1a43d1e2d11f56fd6c36a2",
+        "lib/cmake/ovphysx/ovphysxConfig.cmake": "a43d6526ea3d975d29c1d4c8cdebef900d19828495987ea0372f52443579af99"
+      },
+      "observedOriginalArtifacts": [
+        {
+          "filename": "ovphysx.tar.gz",
+          "size": 161309173,
+          "sha256": "b89c3a6996348f47d26be14606d5f37a16c9ddeb1856ce8c176bad61ff024b26"
+        }
+      ],
+      "requiredFiles": [
+        "lib/libovphysx.so.0"
+      ]
+    },
+    "ovstage": {
+      "version": "0.4.0.1794520352.987892c3",
+      "upstream": "https://developer.nvidia.com/physx-sdk",
+      "redistribution": "vendor-license",
+      "observedAnchorSha256": {
+        "lib/cmake/ovstage/ovstageConfigVersion.cmake": "7f98f19eb0ee4865f56485bbc0724062387d664063f86429908e865e00ee8d88",
+        "lib/cmake/ovstage/ovstageConfig.cmake": "3a779170887fa4f8f584b25548f3761772a9d3d5908653b5ba0f30190869fee9"
+      },
+      "requiredFiles": [
+        "bin/libovstage-dynamic.so"
+      ]
+    },
+    "physx_schemas": {
+      "version": "25.11.2.72696984",
+      "upstream": "https://developer.nvidia.com/physx-sdk",
+      "redistribution": "vendor-license",
+      "observedOriginalArtifacts": [
+        {
+          "filename": "physx-schemas.whl",
+          "size": 79370,
+          "sha256": "44a8671f8d4f0fbdf07c9436b3827f96156e4b094b646d0903937f275eb84f0e"
+        }
+      ],
+      "requiredFiles": [
+        "physx_usd_schemas/PhysxSchema/resources/plugInfo.json"
+      ]
+    },
+    "three": {
+      "version": "0.186.1",
+      "upstream": "https://github.com/mrdoob/three.js",
+      "redistribution": "mit-package"
+    },
+    "cuda12": {
+      "version": "CUDA 12 runtime",
+      "upstream": "https://developer.nvidia.com/cuda-toolkit",
+      "redistribution": "reuse-existing-private-release",
+      "requiredFiles": [
+        "libcudart.so.12"
+      ]
+    },
+    "cuda13": {
+      "version": "13.3.73",
+      "upstream": "https://developer.nvidia.com/cuda-toolkit",
+      "redistribution": "vendor-license",
+      "observedAnchorSha256": {
+        "bin/nvcc": "0d3511aa5fe86ae6565618aeebbdd2a7e4fe8affa1980787071199e1cdae07dc"
+      },
+      "requiredFiles": [
+        "bin/nvcc"
+      ]
+    }
+  },
+  "cmakeFlags": {
+    "ARCHGPT_BUILD_OPEN3D": "ON",
+    "ARCHGPT_BUILD_OPENUSD": "ON",
+    "MANIFOLD_ASSERT": "OFF",
+    "MANIFOLD_CROSS_SECTION": "OFF",
+    "MANIFOLD_DEBUG": "OFF",
+    "MANIFOLD_DOWNLOADS": "OFF",
+    "MANIFOLD_FUZZ": "OFF",
+    "MANIFOLD_NO_IOSTREAM": "OFF",
+    "MANIFOLD_OPTIMIZED": "OFF",
+    "MANIFOLD_PAR": "OFF",
+    "MANIFOLD_PYBIND": "OFF",
+    "MANIFOLD_STRICT": "OFF",
+    "MANIFOLD_TEST": "OFF",
+    "MANIFOLD_TIMING": "OFF",
+    "MANIFOLD_USE_BUILTIN_CLIPPER2": "OFF",
+    "MANIFOLD_USE_BUILTIN_NANOBIND": "OFF",
+    "MANIFOLD_USE_BUILTIN_TBB": "OFF",
+    "PANAI_BUILD_CAM": "ON",
+    "PANAI_BUILD_CASTING_CUDA": "ON",
+    "PANAI_BUILD_CASTING_FILL": "ON",
+    "PANAI_BUILD_CASTING_MESH": "ON",
+    "PANAI_BUILD_CGAL": "ON",
+    "PANAI_BUILD_COLMAP": "ON",
+    "PANAI_BUILD_EDA": "ON",
+    "PANAI_BUILD_GAUSSIAN_OBSERVATION": "ON",
+    "PANAI_BUILD_HDL": "ON",
+    "PANAI_BUILD_IFC_DOCUMENT": "ON",
+    "PANAI_BUILD_MFEM": "ON",
+    "PANAI_BUILD_OCCT": "ON",
+    "PANAI_BUILD_OPENVDB": "ON",
+    "PANAI_BUILD_PHYSICAL_AI": "ON",
+    "PANAI_BUILD_PHYSX": "ON",
+    "PANAI_BUILD_PLATFORM": "ON",
+    "PANAI_BUILD_PROJECT_STORE": "ON",
+    "PANAI_BUILD_VCS": "ON",
+    "PANAI_BUILD_XR": "ON",
+    "BUILD_TESTING": "ON",
+    "BUILD_SHARED_LIBS": "ON",
+    "CMAKE_BUILD_TYPE": "Release",
+    "CMAKE_CUDA_ARCHITECTURES": "120"
+  },
+  "cmakePaths": {
+    "Boost_DIR": {
+      "component": "boost",
+      "relative": "lib/cmake/Boost-1.92.0"
+    },
+    "Eigen3_DIR": {
+      "component": "eigen",
+      "relative": "share/eigen3/cmake"
+    },
+    "IfcOpenShell_DIR": {
+      "component": "ifcopenshell",
+      "relative": "lib/cmake/IfcOpenShell"
+    },
+    "OpenCASCADE_DIR": {
+      "component": "occt",
+      "relative": "lib/cmake/opencascade"
+    },
+    "CGAL_DIR": {
+      "component": "cgal",
+      "relative": "."
+    },
+    "Open3D_DIR": {
+      "component": "open3d",
+      "relative": "lib/cmake/Open3D"
+    },
+    "OpenVDB_DIR": {
+      "component": "openvdb",
+      "relative": "lib/cmake/OpenVDB"
+    },
+    "TBB_DIR": {
+      "component": "tbb",
+      "relative": "lib/x86_64-linux-gnu/cmake/TBB"
+    },
+    "OpenCAMLib_DIR": {
+      "component": "opencamlib",
+      "relative": "share/cmake/OpenCAMLib"
+    },
+    "MFEM_DIR": {
+      "component": "mfem",
+      "relative": "lib/cmake/mfem"
+    },
+    "PANAI_GMSH_INCLUDE": {
+      "component": "gmsh",
+      "relative": "include"
+    },
+    "PANAI_GMSH_LIBRARY": {
+      "component": "gmsh",
+      "relative": "lib/libgmsh.so"
+    },
+    "PANAI_OPENFOAM_ROOT": {
+      "component": "openfoam",
+      "relative": "."
+    },
+    "PANAI_OPENFOAM_BIN": {
+      "component": "openfoam",
+      "relative": "platforms/linux64GccDPInt32Opt/bin"
+    },
+    "PANAI_KICAD_CLI": {
+      "component": "kicad",
+      "relative": "bin/kicad-cli"
+    },
+    "PANAI_IFCCONVERT_EXECUTABLE": {
+      "component": "usd_runtime",
+      "relative": "lib/ifc/IfcConvert"
+    },
+    "pxr_DIR": {
+      "component": "usd_config",
+      "relative": "config"
+    },
+    "ARCHGPT_USD_BREP_SOURCE": {
+      "component": "usd_brep",
+      "relative": "."
+    },
+    "MANIFOLD_SOURCE_DIR": {
+      "component": "manifold",
+      "relative": "."
+    },
+    "NANOVDB_INCLUDE_DIR": {
+      "component": "nanovdb",
+      "relative": "."
+    },
+    "PANAI_NANOVDB_HEADERS": {
+      "component": "nanovdb",
+      "relative": "."
+    },
+    "ovphysx_DIR": {
+      "component": "ovphysx",
+      "relative": "lib/cmake/ovphysx"
+    },
+    "ovstage_DIR": {
+      "component": "ovstage",
+      "relative": "lib/cmake/ovstage"
+    },
+    "CMAKE_PREFIX_PATH": {
+      "component": "ovstage",
+      "relative": "."
+    },
+    "PANAI_PHYSX_SAMPLE_HEADERS": {
+      "component": "ovphysx",
+      "relative": "samples/c_samples/common"
+    },
+    "PANAI_THREE_ROOT": {
+      "component": "three",
+      "relative": "."
+    },
+    "CMAKE_CUDA_COMPILER": {
+      "component": "cuda13",
+      "relative": "bin/nvcc"
+    }
+  },
+  "runtimeEnvironment": {
+    "PYTHONPATH": [
+      {
+        "component": "colmap",
+        "relative": "."
+      }
+    ],
+    "LD_LIBRARY_PATH": [
+      {
+        "component": "usd_runtime",
+        "relative": "lib"
+      },
+      {
+        "component": "kicad",
+        "relative": "lib/x86_64-linux-gnu"
+      },
+      {
+        "component": "openfoam",
+        "relative": "platforms/linux64GccDPInt32Opt/lib/dummy"
+      },
+      {
+        "component": "openfoam",
+        "relative": "platforms/linux64GccDPInt32Opt/lib"
+      },
+      {
+        "component": "cuda12",
+        "relative": "."
+      }
+    ],
+    "PXR_PLUGINPATH_NAME": {
+      "component": "usd_runtime",
+      "relative": "pluginfo"
+    },
+    "OMNISOLID_PLUGIN_PATH": {
+      "component": "usd_runtime",
+      "relative": "omniSolid/resources"
+    },
+    "PHYSX_USD_SCHEMAS_ROOT": {
+      "component": "physx_schemas",
+      "relative": "."
+    },
+    "CSF_STEPDefaults": {
+      "component": "occt",
+      "relative": "share/opencascade/resources/XSTEPResource"
+    },
+    "WM_PROJECT_DIR": {
+      "component": "openfoam",
+      "relative": "."
+    },
+    "FOAM_ETC": {
+      "component": "openfoam",
+      "relative": "etc"
+    },
+    "FOAM_APPBIN": {
+      "component": "openfoam",
+      "relative": "platforms/linux64GccDPInt32Opt/bin"
+    },
+    "FOAM_LIBBIN": {
+      "component": "openfoam",
+      "relative": "platforms/linux64GccDPInt32Opt/lib"
+    },
+    "WM_PROJECT": "OpenFOAM",
+    "WM_PROJECT_VERSION": "13",
+    "WM_OPTIONS": "linux64GccDPInt32Opt",
+    "KICAD_STOCK_DATA_HOME": {
+      "component": "kicad",
+      "relative": "share/kicad"
+    }
+  },
+  "publishedDependencyArchive": {
+    "release": "v0.2.2",
+    "file": "PanAI-Physical-World-Engine-0.2.2-56e5a69-cpp-sdk-linux-x86_64.tar.zst",
+    "sha256": "2e1e479a25d91a235e558955307a3b442505938e77afdb66c1569462629299be",
+    "url": "https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.2.2/PanAI-Physical-World-Engine-0.2.2-56e5a69-cpp-sdk-linux-x86_64.tar.zst",
+    "subtrees": {
+      "boost": "dependencies/boost-sdk",
+      "eigen": "dependencies/eigen-sdk",
+      "occt": "dependencies/occt-sdk",
+      "ifcopenshell": "dependencies/ifcopenshell-sdk",
+      "usd_config": "dependencies/usd"
+    }
+  },
+  "publishedRuntimeArchive": {
+    "release": "v0.2.2",
+    "file": "PanAI-Physical-World-Engine-0.2.2-56e5a69-runtime-linux-x86_64.tar.zst",
+    "sha256": "116d4f77d88a507d6b0c36d502cf5f92b7820f7ee29e7ed7cb133fbca6ed7c60",
+    "url": "https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.2.2/PanAI-Physical-World-Engine-0.2.2-56e5a69-runtime-linux-x86_64.tar.zst"
+  }
+}
