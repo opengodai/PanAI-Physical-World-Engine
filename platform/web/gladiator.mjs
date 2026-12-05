@@ -311,6 +311,35 @@ function initialize() {
     const link=document.createElement("a");link.href=url;link.download="panai-gladiator-road.json";link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
+  const bumpPanel = byId("bump"), bumpMode = byId("bumpMode"), bumpTime = byId("bumpTime");
+  let bumpData;
+  function showBump() {
+    if (!bumpData) return;
+    const sample = bumpData.runs[bumpMode.value][Number(bumpTime.value)];
+    byId("bumpClock").value = sample.timeS.toFixed(2) + " s";
+    byId("bumpBody").textContent = `车速 ${sample.speedMps.toFixed(2)} m/s · 垂向加速度 ${sample.accelerationMps2.toFixed(2)} m/s² · 俯仰 ${(sample.pitchRad*180/Math.PI).toFixed(2)}°`;
+    byId("bumpRows").replaceChildren(...labels.map((label, i) => {
+      const row = document.createElement("tr");
+      for (const value of [label, (sample.wheelLoadsN[i]/1000).toFixed(2), sample.travelMm[i].toFixed(1)]) {
+        row.insertCell().textContent = value;
+      }
+      return row;
+    }));
+  }
+  bumpPanel.addEventListener("toggle", async () => {
+    if (!bumpPanel.open || bumpData) return;
+    try {
+      const response = await fetch("./vehicle-bump.json");
+      if (!response.ok) throw new Error(response.statusText);
+      bumpData = await response.json();
+      const frames = bumpData.runs.left;
+      bumpTime.max = frames.length - 1;
+      bumpTime.value = frames.findIndex(f => f.frontXM >= 0);
+      showBump();
+    } catch { byId("bumpBody").textContent = "轨迹读取失败，请重新展开。"; }
+  });
+  bumpMode.addEventListener("change", showBump);
+  bumpTime.addEventListener("input", showBump);
   new ResizeObserver(draw).observe(canvas);
   run();
 }

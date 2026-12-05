@@ -1,0 +1,354 @@
+{
+  "chrono": [
+    {
+      "backend": "chrono",
+      "stepS": 0.01,
+      "frames": 3,
+      "final": {
+        "traveller": {
+          "positionM": [
+            0.30000000000000004,
+            0.0,
+            0.0
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            20.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "thin": {
+          "positionM": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "maxThinDisplacementM": 0.0,
+      "unresolvedPassThrough": true,
+      "interiorCrossingsOfAxisAlignedBoxes": [
+        {
+          "step": 0,
+          "enterS": 0.00425,
+          "leaveS": 0.00575
+        }
+      ]
+    },
+    {
+      "backend": "chrono",
+      "stepS": 0.001,
+      "frames": 21,
+      "final": {
+        "traveller": {
+          "positionM": [
+            0.3,
+            0.0,
+            0.0
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            20.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "thin": {
+          "positionM": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "maxThinDisplacementM": 0.0,
+      "unresolvedPassThrough": true,
+      "interiorCrossingsOfAxisAlignedBoxes": []
+    },
+    {
+      "backend": "chrono",
+      "stepS": 0.00025,
+      "frames": 81,
+      "final": {
+        "traveller": {
+          "positionM": [
+            -0.012224706859921268,
+            1.8497470602493032e-13,
+            5.199130028529697e-14
+          ],
+          "orientationXyzw": [
+            4.24492861506558e-12,
+            2.4791036149997296e-12,
+            -6.87388965845455e-12,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.17620908825896517,
+            1.1744425779360639e-11,
+            3.3010349387490093e-12
+          ],
+          "angularVelocityRadS": [
+            5.390385542940418e-10,
+            3.1480680825393405e-10,
+            -8.728748772640704e-10
+          ]
+        },
+        "thin": {
+          "positionM": [
+            0.0027753307276437407,
+            -1.6441033485725726e-15,
+            -4.621233389348623e-16
+          ],
+          "orientationXyzw": [
+            -1.6767334885669845e-16,
+            -6.571407639422879e-16,
+            2.1848740016228553e-15,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.17621147477103136,
+            -1.0438751419508398e-13,
+            -2.9341164376816675e-14
+          ],
+          "angularVelocityRadS": [
+            -2.1291853823072794e-14,
+            -8.344644621489358e-14,
+            2.774443176663946e-13
+          ]
+        }
+      },
+      "maxThinDisplacementM": 0.0027753307276437407,
+      "unresolvedPassThrough": false,
+      "interiorCrossingsOfAxisAlignedBoxes": []
+    }
+  ],
+  "drake": [
+    {
+      "backend": "drake",
+      "stepS": 0.01,
+      "frames": 3,
+      "final": {
+        "traveller": {
+          "positionM": [
+            0.30000000000000004,
+            0.0,
+            0.0
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            20.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "thin": {
+          "positionM": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "maxThinDisplacementM": 0.0,
+      "unresolvedPassThrough": true,
+      "interiorCrossingsOfAxisAlignedBoxes": [
+        {
+          "step": 0,
+          "enterS": 0.00425,
+          "leaveS": 0.00575
+        }
+      ]
+    },
+    {
+      "backend": "drake",
+      "stepS": 0.001,
+      "frames": 21,
+      "final": {
+        "traveller": {
+          "positionM": [
+            0.3,
+            0.0,
+            0.0
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            20.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "thin": {
+          "positionM": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "maxThinDisplacementM": 0.0,
+      "unresolvedPassThrough": true,
+      "interiorCrossingsOfAxisAlignedBoxes": []
+    },
+    {
+      "backend": "drake",
+      "stepS": 0.00025,
+      "frames": 81,
+      "final": {
+        "traveller": {
+          "positionM": [
+            -0.0019710111737182515,
+            0.0028290946066900713,
+            0.002829094606687716
+          ],
+          "orientationXyzw": [
+            -7.52095967662661e-14,
+            -7.147963575106013e-06,
+            7.147963602171497e-06,
+            0.9999999999489068
+          ],
+          "linearVelocityMps": [
+            0.028525786482340325,
+            0.12677815353888738,
+            0.12677815353872676
+          ],
+          "angularVelocityRadS": [
+            -1.0041198865002989e-11,
+            -0.0008494794320456512,
+            0.0008494794361621309
+          ]
+        },
+        "thin": {
+          "positionM": [
+            0.0026841867659886135,
+            -2.514750761503509e-05,
+            -2.514750761500145e-05
+          ],
+          "orientationXyzw": [
+            -1.9623725083059184e-18,
+            -3.1937261226827125e-06,
+            3.1937261226842892e-06,
+            0.9999999999898003
+          ],
+          "linearVelocityMps": [
+            0.17752421523126838,
+            -0.001126916920346456,
+            -0.0011269169203442068
+          ],
+          "angularVelocityRadS": [
+            -2.378210122841252e-16,
+            -0.00019958874259737641,
+            0.00019958874259746619
+          ]
+        }
+      },
+      "maxThinDisplacementM": 0.0026841867659886135,
+      "unresolvedPassThrough": false,
+      "interiorCrossingsOfAxisAlignedBoxes": []
+    }
+  ]
+}

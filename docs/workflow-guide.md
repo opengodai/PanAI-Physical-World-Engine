@@ -39,6 +39,19 @@ Cosmos 3 可在同一世界版本中接收 Newton、Genesis、Drake 或 Chrono �
 
 Chrono 使用官方 `pychrono` 10.0 Conda 包。将 `PANAI_CHRONO_PYTHON` 指向该环境的解释器，通过 `--scene-json` 提交现有刚体场景，可使用同一资产查询、续算接口和末态端口。任务从 Conda 包记录读取运行时版本。 [Project Chrono 发行包](https://anaconda.org/projectchrono/pychrono)
 
+### Chrono / Drake 刚体批次参数及 USD 导出
+
+这两个批次后端的 `--scene-json` 支持 0.00025–0.025 s 仿真步长，单作业仍最多 600 步。可选 `frictionCoefficient` 在 0–2 之间，为所有碰撞体及地面指定共同静/动摩擦系数。可选 `joints` 使用现有固定和有限位转动关节布局，包含 `path`、`type`、`parent`、`child`、`anchorM`（初态相对于子体的米制锚点偏置），转动关节另含 `axis`、`lowerRad`、`upperRad`。被动关节树要求唯一父体、无环，允许以世界为父体。此批次的有关节工况暂不支持速度动作或驱动器。默认 Drake 使用 SAP 及显式点接触材料。
+
+对于自包含的箱体 USD 场景，可用已安装 OpenUSD 的解释器直接生成批次输入：
+
+```bash
+cd /home/arch-gpt--notebook001/dev/repos/PanAI-Physical-World-Engine
+/home/arch-gpt--notebook001/.venvs/ai/bin/python -B physical-ai/usd_physics.py source.usda bindings.json scene.json --dt 0.002 --steps 150
+```
+
+`bindings.json` 将每个源 Prim 路径映射到既有世界资产 ID。箱体需在同一个 Prim 上具备刚体、碰撞体、质量或密度和明确的物理材质绑定。Y-up 与 Z-up 按长度及质量单位转换，静/动摩擦必须相等、各体共用一个系数。可导入被动固定及有限位转动关节；旋转箱体、复合碰撞形状和驱动器拒绝转换。输出 `scene.json` 和 `scene.provenance.json`，前者可作为上述任一后端的批次工况，后者保留源摘要和绑定。运行回执中的 `nativeBodies` 和 `nativeJoints` 提供实际原生几何尺寸、质量、惯量、摩擦与关节轴/限位读回。见 [离线验收](../verification/p1-offline.md)。
+
 ### Gazebo 刚体世界
 
 `gazebo --scene-json` 使用 Gazebo Sim 10.7 和 DART 执行 PanAI 的盒体场景。将 `PANAI_GAZEBO_PYTHON` 指向同时安装 `gz-sim-python` 和配套 `gz-math-python` 的 Conda 环境。原生 SDF、位姿、线速度、角速度和末态随作业归档，可用统一世界推进接口施加速度动作并续算。 [Gazebo Sim Python API](https://gazebosim.org/api/sim/10/python_interfaces.html)

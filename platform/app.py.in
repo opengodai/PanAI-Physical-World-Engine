@@ -2188,7 +2188,7 @@ class Store:
         payload = json.loads(archived)
         mesh_case = source["solver"] == "gazebo-mesh"
         scene = payload["scene"] if mesh_case else payload
-        width, start_step, _, _, bodies, _ = parse_scene(scene)
+        width, start_step, _, _, bodies, _ = parse_scene(scene, backend=source["solver"])
         if bodies.keys() - {asset["id"] for asset in world["assets"]}:
             raise ValueError("Every native rigid body must identify an asset in the selected world")
         if start_step + steps > 600 or len(scene.get("actions", ())) + len(commands) > 1024:
@@ -2200,7 +2200,7 @@ class Store:
                 raise ValueError("Action step must be relative to the new world advance interval")
             existing.append({**item, "step": start_step + item["step"]})
         scene["steps"] = start_step + steps
-        parse_scene(scene)
+        parse_scene(scene, backend=source["solver"])
         _, trace = artifact_json(work, source, "world-state.jsonl", WORLD_TRACE_LIMIT)
         if reference.get("sha256", trace["sha256"]) != trace["sha256"]:
             raise ValueError("World advance replay prefix SHA-256 changed")
@@ -2970,7 +2970,7 @@ class Store:
             for source in cosmos_sources:
                 args = source.get("args", [])
                 scene = json.loads(args[job_payload_index(source, args)])
-                if parse_scene(scene["scene"] if source["solver"] == "gazebo-mesh" else scene)[4].keys() - assets:
+                if parse_scene(scene["scene"] if source["solver"] == "gazebo-mesh" else scene, backend=source["solver"])[4].keys() - assets:
                     raise ValueError("Cosmos 3 source bodies must identify assets in the selected world")
         asset_nodes = [node for node in nodes if any(key in node for key in
                        ("assetId", "observationsFrom", "assetBindings", "fieldProbe"))]

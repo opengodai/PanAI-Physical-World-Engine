@@ -24,12 +24,17 @@ PROFILE_TOLERANCE_M = .00020
 GRAVITY_M_S2 = np.array([0., 0., -9.80665])
 
 
-def inverse_dynamics(trajectory, speed_factor, effective_engagement_ratio=1.0):
+def inverse_dynamics(
+    trajectory, speed_factor, effective_engagement_ratio=1.0, sample_period_s=SAMPLE_PERIOD_S
+):
     frames = trajectory["frames"]
     times = np.array([f["timeS"] for f in frames]) / speed_factor
     angles = np.deg2rad([f["jointAnglesDeg"] for f in frames])
     spline = CubicSpline(times, angles, bc_type="clamped", axis=0)
-    time = np.linspace(0., times[-1], int(np.ceil(times[-1] / SAMPLE_PERIOD_S)) + 1)
+    uniform_time = np.linspace(
+        0., times[-1], int(np.ceil(times[-1] / sample_period_s)) + 1
+    )
+    time = np.unique(np.concatenate((uniform_time, times)))
     q, speed, acceleration = (spline(time, order) for order in range(3))
     poses = [forward(row) for row in q]
     points = np.asarray([p for p, _ in poses])
@@ -74,9 +79,9 @@ def inverse_dynamics(trajectory, speed_factor, effective_engagement_ratio=1.0):
     force_n = SPECIFIC_CUTTING_FORCE_PA*effective_engagement_ratio*engagement*chip
     direction = tangent/np.maximum(feed, 1e-12)[:, None]
     force = force_n[:, None]*(AXIAL_FORCE_RATIO*normal-direction)
+    tcp_moment = trajectory["cutterRadiusM"]*force_n[:, None]*normal
     cutting_torque = np.einsum("nji,ni->nj", jacobian, force)
-    spindle_moment = trajectory["cutterRadiusM"]*force_n
-    cutting_torque += spindle_moment[:, None]*np.einsum("nji,ni->nj", axes, normal)
+    cutting_torque += np.einsum("nji,ni->nj", axes, tcp_moment)
     torque -= cutting_torque
     deflection = np.einsum("nji,nj->ni", jacobian, cutting_torque/JOINT_STIFFNESS_NM_RAD)
     normal_error = np.sum(deflection*normal, axis=1)
@@ -89,6 +94,7 @@ def inverse_dynamics(trajectory, speed_factor, effective_engagement_ratio=1.0):
     failed = np.any(torque_limit | speed_limit, axis=1) | profile_limit
     return {
         "stockRadiusM": trajectory["sphereRadiusM"], "speedFactor": speed_factor, "cycleS": float(time[-1]),
+        "samplePeriodS": sample_period_s,
         "effectiveEngagementRatio": effective_engagement_ratio,
         "samples": len(time), "contactSamples": int(np.count_nonzero(engagement)),
         "peakJointTorqueNm": np.max(np.abs(torque), axis=0).tolist(),
@@ -108,10 +114,29 @@ def inverse_dynamics(trajectory, speed_factor, effective_engagement_ratio=1.0):
     }
 
 
+def source_inputs(trajectory):
+    return {
+        "sphereRadiusM": trajectory["sphereRadiusM"],
+        "cutterRadiusM": trajectory["cutterRadiusM"],
+        "cutDepthM": trajectory["cutDepthM"],
+        "frames": [
+            {
+                "timeS": frame["timeS"],
+                "jointAnglesDeg": frame["jointAnglesDeg"],
+                "offsetM": frame["offsetM"],
+            }
+            for frame in trajectory["frames"]
+        ],
+    }
+
+
 def compare(trajectory):
     reference = trajectory()
+    higher = trajectory(stock_radius=.28)
     return {
         "schema": "panai.engraving-inverse-dynamics.v1",
+        "sourceTrajectory": source_inputs(reference),
+        "higherCurvatureTrajectory": source_inputs(higher),
         "assumptions": {
             "linkMassKg": LINK_MASS_KG.tolist(), "linkInertiaKgM2": LINK_INERTIA_KG_M2.tolist(),
             "jointStiffnessNmRad": JOINT_STIFFNESS_NM_RAD.tolist(),
@@ -123,7 +148,7 @@ def compare(trajectory):
         "cases": {
             "reference": inverse_dynamics(reference, 1.0),
             "double feed": inverse_dynamics(reference, 2.0),
-            "higher curvature": inverse_dynamics(trajectory(stock_radius=.28), 1.0),
+            "higher curvature": inverse_dynamics(higher, 1.0),
             "light engagement": inverse_dynamics(reference, 1.0, effective_engagement_ratio=.05),
         },
     }

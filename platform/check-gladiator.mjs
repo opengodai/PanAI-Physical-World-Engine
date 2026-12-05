@@ -23,7 +23,7 @@ assert.throws(() => simulate(401, 12), RangeError);
 assert.throws(() => simulate(0, Number.NaN), RangeError);
 
 const fileTypes = new Map([
-  ["gladiator.html", "text/html"], ["gladiator.mjs", "text/javascript"], ["gladiator.css", "text/css"],
+  ["vehicle-bump.json", "application/json"], ["gladiator.html", "text/html"], ["gladiator.mjs", "text/javascript"], ["gladiator.css", "text/css"],
 ]);
 const server = createServer(async (request, response) => {
   const filename = request.url.slice(1);
@@ -65,6 +65,12 @@ try {
   const chunks=[];
   for await (const chunk of file) chunks.push(chunk);
   assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString()),uphill);
+  await page.locator("#bump summary").click();
+  await page.locator("#bumpRows tr").last().waitFor();
+  assert.equal(await page.locator("#bumpRows tr").count(), 4);
+  const singleWheel = await page.locator("#bumpRows").innerText();
+  await page.locator("#bumpMode").selectOption("flat");
+  assert.notEqual(await page.locator("#bumpRows").innerText(), singleWheel);
   if(screenshot) await page.screenshot({path:screenshot});
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth===390));

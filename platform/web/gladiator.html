@@ -44,6 +44,15 @@
       <label for="timeline">时间 <output id="timeValue">0.0 s</output></label>
       <div class="timeline"><button id="play" type="button">播放</button><input id="timeline" type="range" min="0" max="36" step=".1" value="0"></div>
       <button id="download" type="button">下载工况与结果</button>
+      <details id="bump"><summary>Chrono 四轮过坎实验</summary>
+        <p>Chrono Sedan 参考车，初速 4 m/s，自由滑行。台阶高 35 mm、长 0.6 m。左右按驾驶方向区分，悬架行程取轮心相对静态车身的垂向位移。</p>
+        <label>道路工况 <select id="bumpMode"><option value="left">左侧车轮过坎</option><option value="both">双侧车轮过坎</option><option value="flat">平地</option></select></label>
+        <label for="bumpTime">回放时刻 <output id="bumpClock"></output></label>
+        <input type="range" id="bumpTime" min="0" max="250" value="0" step="1">
+        <output id="bumpBody" aria-live="polite"></output>
+        <table><thead><tr><th>轮位</th><th>轮载 kN</th><th>行程 mm</th></tr></thead><tbody id="bumpRows"></tbody></table>
+        <a href="./vehicle-bump.json" download>下载三组原生计算轨迹</a>
+      </details>
       <details><summary>车型参数与计算方法</summary>
         <p>轴距与整备质量采用 Sport 自动挡公开参数。车身和座舱为示意几何。坡度固定，回放预设目标车速，输出轮端机械功和纵向准静态载荷。重心、阻力和轴弹簧刚度采用算例设定。</p>
         <a href="https://s3.amazonaws.com/chryslermedia.iconicweb.com/mediasite/specs/2024_JP_Gladiator_SPqsblublp94vcjnfthqnmb0dt0q.pdf">车型规格表</a>

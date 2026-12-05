@@ -1,0 +1,477 @@
+{
+  "schema": "panai.engraving-independent-dynamics-check.v1",
+  "sourceSha256": "02ba65f5cba332ad6cc4c4378b37020f511570bed78a7b8353496885c304943a",
+  "referenceMethod": "independent FK plus finite-difference Lagrangian mass matrix",
+  "referenceLimits": {
+    "maxRmseNm": 0.05,
+    "maxAbsoluteErrorNm": 0.2,
+    "finiteDifferenceStepRad": 2e-05
+  },
+  "comparedSampleCount": 25,
+  "samples": [
+    {
+      "index": 0,
+      "timeS": 0.0
+    },
+    {
+      "index": 461,
+      "timeS": 1.1463449726253534
+    },
+    {
+      "index": 922,
+      "timeS": 2.3832339597584014
+    },
+    {
+      "index": 1384,
+      "timeS": 3.623772155949544
+    },
+    {
+      "index": 1845,
+      "timeS": 4.9923479749639545
+    },
+    {
+      "index": 2306,
+      "timeS": 6.114125766288494
+    },
+    {
+      "index": 2768,
+      "timeS": 7.413805362084309
+    },
+    {
+      "index": 3229,
+      "timeS": 8.800035326003869
+    },
+    {
+      "index": 3690,
+      "timeS": 10.212789105182981
+    },
+    {
+      "index": 4152,
+      "timeS": 11.499410659614567
+    },
+    {
+      "index": 4613,
+      "timeS": 12.878158605036107
+    },
+    {
+      "index": 5074,
+      "timeS": 14.167974179608823
+    },
+    {
+      "index": 5536,
+      "timeS": 15.599689866841995
+    },
+    {
+      "index": 5997,
+      "timeS": 16.965664414908446
+    },
+    {
+      "index": 6458,
+      "timeS": 18.307382302656144
+    },
+    {
+      "index": 6920,
+      "timeS": 19.557203595846758
+    },
+    {
+      "index": 7381,
+      "timeS": 20.762031322482514
+    },
+    {
+      "index": 7842,
+      "timeS": 21.925917814968994
+    },
+    {
+      "index": 8304,
+      "timeS": 23.306667475418607
+    },
+    {
+      "index": 8765,
+      "timeS": 24.471582675687923
+    },
+    {
+      "index": 9226,
+      "timeS": 25.933012953443406
+    },
+    {
+      "index": 9688,
+      "timeS": 27.191112054655044
+    },
+    {
+      "index": 10149,
+      "timeS": 28.54591833647367
+    },
+    {
+      "index": 10610,
+      "timeS": 29.70542737351935
+    },
+    {
+      "index": 11072,
+      "timeS": 30.65561667937943
+    }
+  ],
+  "perJoint": {
+    "J1": {
+      "rmseNm": 1.6715700582772855e-07,
+      "maxAbsoluteErrorNm": 4.783175873157575e-07,
+      "worstTimeS": 21.925917814968994,
+      "worstReferenceNm": 4.307976591133536,
+      "worstCandidateNm": 4.307977069451123,
+      "passed": true
+    },
+    "J2": {
+      "rmseNm": 1.4242267804084116e-06,
+      "maxAbsoluteErrorNm": 6.383410465105044e-06,
+      "worstTimeS": 25.933012953443406,
+      "worstReferenceNm": -44.076576481387896,
+      "worstCandidateNm": -44.07658286479836,
+      "passed": true
+    },
+    "J3": {
+      "rmseNm": 5.344741396816898e-07,
+      "maxAbsoluteErrorNm": 2.3410787477473605e-06,
+      "worstTimeS": 25.933012953443406,
+      "worstReferenceNm": -63.381701490470064,
+      "worstCandidateNm": -63.381699149391316,
+      "passed": true
+    },
+    "J4": {
+      "rmseNm": 4.123352922552153e-08,
+      "maxAbsoluteErrorNm": 1.9943869311589424e-07,
+      "worstTimeS": 25.933012953443406,
+      "worstReferenceNm": -1.6115556370844433,
+      "worstCandidateNm": -1.6115554376457502,
+      "passed": true
+    },
+    "J5": {
+      "rmseNm": 9.85081767133712e-08,
+      "maxAbsoluteErrorNm": 4.7186306201263406e-07,
+      "worstTimeS": 25.933012953443406,
+      "worstReferenceNm": 0.43298077606982804,
+      "worstCandidateNm": 0.43298124793289006,
+      "passed": true
+    },
+    "J6": {
+      "rmseNm": 4.430856303708889e-09,
+      "maxAbsoluteErrorNm": 1.3878582610948355e-08,
+      "worstTimeS": 6.114125766288494,
+      "worstReferenceNm": 0.000322272508910938,
+      "worstCandidateNm": 0.00032225863032832704,
+      "passed": true
+    }
+  },
+  "legacyFourCaseRegression": {
+    "reference": {
+      "cycleS": 30.65561667937943,
+      "sampleCount": 11073,
+      "peakCuttingForceN": 337.86218039282403,
+      "peakDepthErrorMm": 3.5725174404428905,
+      "profileLimitSamples": 4939,
+      "torqueLimitSamplesByJoint": [
+        240,
+        0,
+        999,
+        809,
+        3474,
+        0
+      ],
+      "speedLimitSamplesByJoint": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "physicalLimitStatus": false,
+      "checks": {
+        "cycleS": true,
+        "peakCuttingForceN": true,
+        "peakDepthErrorMm": true,
+        "profileLimitSamples": true,
+        "physicalLimitStatus": true
+      },
+      "passed": true
+    },
+    "double feed": {
+      "cycleS": 15.327808339689716,
+      "sampleCount": 8007,
+      "peakCuttingForceN": 675.26885609559,
+      "peakDepthErrorMm": 7.145034880885781,
+      "profileLimitSamples": 3873,
+      "torqueLimitSamplesByJoint": [
+        982,
+        886,
+        2268,
+        2048,
+        3277,
+        0
+      ],
+      "speedLimitSamplesByJoint": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "physicalLimitStatus": false,
+      "checks": {
+        "cycleS": true,
+        "peakCuttingForceN": true,
+        "peakDepthErrorMm": true,
+        "profileLimitSamples": true,
+        "physicalLimitStatus": true
+      },
+      "passed": true
+    },
+    "higher curvature": {
+      "cycleS": 30.65561667937943,
+      "sampleCount": 11073,
+      "peakCuttingForceN": 337.1613747944221,
+      "peakDepthErrorMm": 3.6584804518242624,
+      "profileLimitSamples": 5059,
+      "torqueLimitSamplesByJoint": [
+        220,
+        0,
+        1075,
+        933,
+        3525,
+        0
+      ],
+      "speedLimitSamplesByJoint": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "physicalLimitStatus": false,
+      "checks": {
+        "cycleS": true,
+        "peakCuttingForceN": true,
+        "peakDepthErrorMm": true,
+        "profileLimitSamples": true,
+        "physicalLimitStatus": true
+      },
+      "passed": true
+    },
+    "light engagement": {
+      "cycleS": 30.65561667937943,
+      "sampleCount": 11073,
+      "peakCuttingForceN": 16.893109019641205,
+      "peakDepthErrorMm": 0.17862587202214456,
+      "profileLimitSamples": 0,
+      "torqueLimitSamplesByJoint": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "speedLimitSamplesByJoint": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "physicalLimitStatus": true,
+      "checks": {
+        "cycleS": true,
+        "peakCuttingForceN": true,
+        "peakDepthErrorMm": true,
+        "profileLimitSamples": true,
+        "physicalLimitStatus": true
+      },
+      "passed": true
+    }
+  },
+  "staticGravityChecks": [
+    {
+      "timeS": 0.0,
+      "maxAbsoluteErrorNm": 7.282764613592008e-09,
+      "passed": true
+    },
+    {
+      "timeS": 15.599689866841995,
+      "maxAbsoluteErrorNm": 4.1767194147723785e-09,
+      "passed": true
+    },
+    {
+      "timeS": 30.65561667937943,
+      "maxAbsoluteErrorNm": 3.268745274453977e-09,
+      "passed": true
+    }
+  ],
+  "staticKnownWrenchChecks": [
+    {
+      "timeS": 0.0,
+      "maxAbsoluteErrorNm": 2.037559454493021e-09,
+      "passed": true
+    },
+    {
+      "timeS": 15.599689866841995,
+      "maxAbsoluteErrorNm": 2.1814585693391564e-09,
+      "passed": true
+    },
+    {
+      "timeS": 30.65561667937943,
+      "maxAbsoluteErrorNm": 1.245023639739884e-09,
+      "passed": true
+    }
+  ],
+  "forceSignInjection": {
+    "maxTorqueChangeNm": 61.31897321706735,
+    "detected": true
+  },
+  "resamplingConvergence": {
+    "runs": {
+      "5ms_step": {
+        "requestedPeriodS": 0.005,
+        "actualPeriodS": 0.000646894468495877,
+        "sampleCount": 11073,
+        "cycleS": 30.65561667937943,
+        "peakDepthErrorM": 0.0035725174404428904,
+        "profileLimitSamples": 4939,
+        "startTorqueNm": [
+          6.209217451151159,
+          -75.72413292407036,
+          -59.0375089037748,
+          1.654501970005851,
+          1.2722501929939682,
+          0.0006971096651303584
+        ],
+        "endTorqueNm": [
+          -4.950253025431027,
+          -36.02735329301805,
+          -62.96605181474284,
+          -2.150032965429587,
+          0.7526286400496546,
+          0.0013980262366185586
+        ]
+      },
+      "2.5ms_step": {
+        "requestedPeriodS": 0.0025,
+        "actualPeriodS": 0.000646894468495877,
+        "sampleCount": 17204,
+        "cycleS": 30.65561667937943,
+        "peakDepthErrorM": 0.003572656170769456,
+        "profileLimitSamples": 7727,
+        "startTorqueNm": [
+          6.209217451151159,
+          -75.72413292407036,
+          -59.0375089037748,
+          1.654501970005851,
+          1.2722501929939682,
+          0.0006971096651303584
+        ],
+        "endTorqueNm": [
+          -4.950253025431027,
+          -36.02735329301805,
+          -62.96605181474284,
+          -2.150032965429587,
+          0.7526286400496546,
+          0.0013980262366185586
+        ]
+      },
+      "1.25ms_step": {
+        "requestedPeriodS": 0.00125,
+        "actualPeriodS": 0.000646894468495877,
+        "sampleCount": 29466,
+        "cycleS": 30.65561667937943,
+        "peakDepthErrorM": 0.003572619572333306,
+        "profileLimitSamples": 13304,
+        "startTorqueNm": [
+          6.209217451151159,
+          -75.72413292407036,
+          -59.0375089037748,
+          1.654501970005851,
+          1.2722501929939682,
+          0.0006971096651303584
+        ],
+        "endTorqueNm": [
+          -4.950253025431027,
+          -36.02735329301805,
+          -62.96605181474284,
+          -2.150032965429587,
+          0.7526286400496546,
+          0.0013980262366185586
+        ]
+      }
+    },
+    "comparisons": [
+      {
+        "coarsePeriodS": 0.005,
+        "finePeriodS": 0.0025,
+        "commonSampleCount": 11073,
+        "maxTorqueDifferenceByJointNm": [
+          0.21499853752272652,
+          0.15138535499333727,
+          0.15512526603370702,
+          0.0682508957426552,
+          0.06221135349282747,
+          0.002496155698412562
+        ],
+        "maxTorqueDifferenceNm": 0.21499853752272652,
+        "maxPredictedDepthDifferenceM": 3.167791513888168e-05,
+        "worstJoint": "J1",
+        "maxDifferenceTimeS": 7.148977797050324,
+        "coarseTorqueAtWorstNm": -0.2441583574426554,
+        "fineTorqueAtWorstNm": -0.4591568949653819,
+        "independentTorqueAtWorstNm": -0.24415869550793667,
+        "nearestFineTimeS": 7.1494916634987895,
+        "fineTorqueAtNearestSampleNm": -1.514847167251595,
+        "independentTorqueAtNearestFineSampleNm": -1.5148471943711268,
+        "coarseReferenceErrorAtWorstNm": 3.380652812690066e-07,
+        "fineReferenceErrorAtWorstNm": -0.21499819945744525,
+        "endpointPositionErrorRad": 4.440892098500626e-16,
+        "endpointVelocityRadS": 5.421010862427522e-20,
+        "endpointAccelerationDifferenceRadS2": 0.0
+      },
+      {
+        "coarsePeriodS": 0.0025,
+        "finePeriodS": 0.00125,
+        "commonSampleCount": 17204,
+        "maxTorqueDifferenceByJointNm": [
+          0.10188949869523123,
+          0.09092666030282714,
+          0.049467698882494915,
+          0.024349849716040484,
+          0.03537038908462398,
+          0.0011526650040602918
+        ],
+        "maxTorqueDifferenceNm": 0.10188949869523123,
+        "maxPredictedDepthDifferenceM": 1.3238118311943133e-05,
+        "worstJoint": "J1",
+        "maxDifferenceTimeS": 9.224433299103817,
+        "coarseTorqueAtWorstNm": 0.538978949937881,
+        "fineTorqueAtWorstNm": 0.6408684486331122,
+        "independentTorqueAtWorstNm": 0.5389799099520336,
+        "nearestFineTimeS": 9.224809422785738,
+        "fineTorqueAtNearestSampleNm": 1.9085394895487486,
+        "independentTorqueAtNearestFineSampleNm": 1.9085407602416526,
+        "coarseReferenceErrorAtWorstNm": -9.600141526178163e-07,
+        "fineReferenceErrorAtWorstNm": 0.10188853868107861,
+        "endpointPositionErrorRad": 4.440892098500626e-16,
+        "endpointVelocityRadS": 5.421010862427522e-20,
+        "endpointAccelerationDifferenceRadS2": 0.0
+      }
+    ]
+  },
+  "overallPassed": true,
+  "fieldValidation": {
+    "realMachineDataAvailable": false,
+    "status": "not_run",
+    "required": [
+      "joint-side torque or calibrated motor current",
+      "sensor location and calibration",
+      "timestamped joint position and velocity",
+      "tool, workpiece and contact-force metadata",
+      "a held-out trajectory not used for parameter fitting"
+    ]
+  }
+}

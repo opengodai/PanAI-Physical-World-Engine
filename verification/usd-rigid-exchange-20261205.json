@@ -1,0 +1,632 @@
+{
+  "source": {
+    "schema": "panai.usd-rigid-box-import.v1",
+    "sourceSha256": "1a5ff3b4d7c8db9f1b0d61e061db4ee833b2829e1fe4b99d6fab9643eaf16750",
+    "metersPerUnit": 0.01,
+    "kilogramsPerUnit": 1.0,
+    "upAxis": "Y",
+    "assetBindings": {
+      "/Lower": "asset-lower",
+      "/Upper": "asset-upper"
+    }
+  },
+  "sceneSha256": "fb7d6f6bf16e421ab9d939d2657612670cd6726e42538ea8fbbb9699f0d786ca",
+  "native": {
+    "chrono": {
+      "initial": {
+        "asset-lower": {
+          "positionM": [
+            0.0,
+            0.0,
+            0.1
+          ],
+          "orientationXyzw": [
+            -0.0,
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "asset-upper": {
+          "positionM": [
+            0.0,
+            0.0,
+            0.3
+          ],
+          "orientationXyzw": [
+            -0.0,
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "model": {
+        "asset-lower": {
+          "massKg": 16.0,
+          "sizeM": [
+            0.4,
+            0.4,
+            0.2
+          ],
+          "inertiaKgM2": [
+            0.2666666666666667,
+            0.2666666666666667,
+            0.42666666666666675
+          ],
+          "staticFriction": 0.5,
+          "dynamicFriction": 0.5
+        },
+        "asset-upper": {
+          "massKg": 16.0,
+          "sizeM": [
+            0.4,
+            0.4,
+            0.2
+          ],
+          "inertiaKgM2": [
+            0.2666666666666667,
+            0.2666666666666667,
+            0.42666666666666675
+          ],
+          "staticFriction": 0.5,
+          "dynamicFriction": 0.5
+        }
+      },
+      "traceSha256": "eb788349366e3688163810db0f8c170d616b768a63ef3f05623a8da8b7a56a5a"
+    },
+    "drake": {
+      "initial": {
+        "asset-lower": {
+          "positionM": [
+            0.0,
+            0.0,
+            0.1
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "asset-upper": {
+          "positionM": [
+            0.0,
+            0.0,
+            0.3
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "model": {
+        "asset-lower": {
+          "massKg": 16.0,
+          "sizeM": [
+            0.4,
+            0.4,
+            0.2
+          ],
+          "inertiaKgM2": [
+            0.2666666666666667,
+            0.2666666666666667,
+            0.42666666666666675
+          ],
+          "staticFriction": 0.5,
+          "dynamicFriction": 0.5
+        },
+        "asset-upper": {
+          "massKg": 16.0,
+          "sizeM": [
+            0.4,
+            0.4,
+            0.2
+          ],
+          "inertiaKgM2": [
+            0.2666666666666667,
+            0.2666666666666667,
+            0.42666666666666675
+          ],
+          "staticFriction": 0.5,
+          "dynamicFriction": 0.5
+        }
+      },
+      "traceSha256": "d88b7fece4869c76ee540617422815d4f825200f799b9ba9c17b80a9f93bb1f8"
+    }
+  },
+  "mixedFrictionRejected": true,
+  "articulatedSource": {
+    "schema": "panai.usd-rigid-box-import.v1",
+    "sourceSha256": "2726809d1f941f6deb6d96a9fdfad25fa6e2ddae9a7908c334ba351019aa0990",
+    "metersPerUnit": 0.01,
+    "kilogramsPerUnit": 1.0,
+    "upAxis": "Y",
+    "assetBindings": {
+      "/Lower": "asset-lower",
+      "/Upper": "asset-upper"
+    }
+  },
+  "articulated": {
+    "chrono": {
+      "nativeJoints": {
+        "/Fixed": {
+          "type": "fixed"
+        },
+        "/Hinge": {
+          "type": "revolute",
+          "axis": [
+            0.0,
+            -1.0,
+            2.220446049250313e-16
+          ],
+          "lowerRad": -0.5235987755982988,
+          "upperRad": 0.5235987755982988
+        }
+      },
+      "initial": {
+        "asset-lower": {
+          "positionM": [
+            0.0,
+            0.0,
+            0.1
+          ],
+          "orientationXyzw": [
+            -0.0,
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "asset-upper": {
+          "positionM": [
+            0.5,
+            0.0,
+            0.8
+          ],
+          "orientationXyzw": [
+            -0.0,
+            -0.0,
+            -0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "final": {
+        "asset-lower": {
+          "positionM": [
+            -3.1401628502775904e-09,
+            -3.09564408924708e-07,
+            0.10000049063707324
+          ],
+          "orientationXyzw": [
+            8.279560153935735e-07,
+            -1.4195219566191425e-06,
+            -2.3248885059285176e-06,
+            0.9999999999959477
+          ],
+          "linearVelocityMps": [
+            -3.815868712178469e-06,
+            6.898934441932535e-05,
+            3.734056581080307e-05
+          ],
+          "angularVelocityRadS": [
+            4.670925375169556e-05,
+            -0.000331077193741424,
+            0.0005185556875149006
+          ]
+        },
+        "asset-upper": {
+          "positionM": [
+            0.4330087500215036,
+            -2.8775455876064437e-11,
+            0.5499942744914817
+          ],
+          "orientationXyzw": [
+            -8.123973709885173e-12,
+            0.25882128970028945,
+            3.1313732902742544e-12,
+            0.9659252248481142
+          ],
+          "linearVelocityMps": [
+            -2.4017180199282878e-05,
+            2.03784839932936e-09,
+            2.587542725745676e-06
+          ],
+          "angularVelocityRadS": [
+            -2.574004730751213e-09,
+            -2.1209464377940462e-05,
+            1.3864063159586796e-09
+          ]
+        }
+      },
+      "signedHingeAngleRad": -0.5236034231569545
+    },
+    "drake": {
+      "nativeJoints": {
+        "/Fixed": {
+          "type": "fixed"
+        },
+        "/Hinge": {
+          "type": "revolute",
+          "axis": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "lowerRad": -0.5235987755982988,
+          "upperRad": 0.5235987755982988
+        }
+      },
+      "initial": {
+        "asset-lower": {
+          "positionM": [
+            0.0,
+            0.0,
+            0.1
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "asset-upper": {
+          "positionM": [
+            0.5,
+            0.0,
+            0.8
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "final": {
+        "asset-lower": {
+          "positionM": [
+            0.0,
+            0.0,
+            0.1
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "linearVelocityMps": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "asset-upper": {
+          "positionM": [
+            0.4330126938229309,
+            0.0,
+            0.549999986023583
+          ],
+          "orientationXyzw": [
+            0.0,
+            0.25881906069118854,
+            0.0,
+            0.9659258221120972
+          ],
+          "linearVelocityMps": [
+            -3.340012324757779e-10,
+            0.0,
+            -5.785070613162385e-10
+          ],
+          "angularVelocityRadS": [
+            0.0,
+            1.3360048552128674e-09,
+            0.0
+          ]
+        }
+      },
+      "signedHingeAngleRad": -0.5235988078754518
+    }
+  },
+  "unimplementedDriveRejected": true,
+  "workbenchEndToEnd": {
+    "build": "platform+physical-ai minimal Release build",
+    "inputReusedBy": "drake",
+    "native": {
+      "drake": {
+        "inputSha256": "3bb73fc797f48cdece8f20b79ac2f38c8283f36f17194c5888f1e422b6fe91d6",
+        "traceSha256": "0307d9c199eae9902f6de2b9b491907e6055b9c2750a5ae271804e8b54ab520b",
+        "frames": 151,
+        "nativeBodies": {
+          "asset-lower": {
+            "massKg": 16.0,
+            "sizeM": [
+              0.4,
+              0.4,
+              0.2
+            ],
+            "inertiaKgM2": [
+              0.2666666666666667,
+              0.2666666666666667,
+              0.42666666666666675
+            ],
+            "staticFriction": 0.5,
+            "dynamicFriction": 0.5
+          },
+          "asset-upper": {
+            "massKg": 16.0,
+            "sizeM": [
+              0.4,
+              0.4,
+              0.2
+            ],
+            "inertiaKgM2": [
+              0.2666666666666667,
+              0.2666666666666667,
+              0.42666666666666675
+            ],
+            "staticFriction": 0.5,
+            "dynamicFriction": 0.5
+          }
+        },
+        "nativeJoints": {
+          "/Fixed": {
+            "type": "fixed"
+          },
+          "/Hinge": {
+            "type": "revolute",
+            "axis": [
+              0.0,
+              -1.0,
+              0.0
+            ],
+            "lowerRad": -0.5235987755982988,
+            "upperRad": 0.5235987755982988
+          }
+        },
+        "finalBodies": {
+          "asset-lower": {
+            "positionM": [
+              0.0,
+              0.0,
+              0.1
+            ],
+            "orientationXyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "linearVelocityMps": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "angularVelocityRadS": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "asset-upper": {
+            "positionM": [
+              0.4330126938229309,
+              0.0,
+              0.549999986023583
+            ],
+            "orientationXyzw": [
+              0.0,
+              0.25881906069118854,
+              0.0,
+              0.9659258221120972
+            ],
+            "linearVelocityMps": [
+              -3.340012324757779e-10,
+              0.0,
+              -5.785070613162385e-10
+            ],
+            "angularVelocityRadS": [
+              0.0,
+              1.3360048552128674e-09,
+              0.0
+            ]
+          }
+        }
+      },
+      "chrono": {
+        "inputSha256": "3bb73fc797f48cdece8f20b79ac2f38c8283f36f17194c5888f1e422b6fe91d6",
+        "traceSha256": "6fab401b998bf59fa373f593270b891eea353ec45491a5acfcc84c53e251adb5",
+        "frames": 151,
+        "nativeBodies": {
+          "asset-lower": {
+            "massKg": 16.0,
+            "sizeM": [
+              0.4,
+              0.4,
+              0.2
+            ],
+            "inertiaKgM2": [
+              0.2666666666666667,
+              0.2666666666666667,
+              0.42666666666666675
+            ],
+            "staticFriction": 0.5,
+            "dynamicFriction": 0.5
+          },
+          "asset-upper": {
+            "massKg": 16.0,
+            "sizeM": [
+              0.4,
+              0.4,
+              0.2
+            ],
+            "inertiaKgM2": [
+              0.2666666666666667,
+              0.2666666666666667,
+              0.42666666666666675
+            ],
+            "staticFriction": 0.5,
+            "dynamicFriction": 0.5
+          }
+        },
+        "nativeJoints": {
+          "/Fixed": {
+            "type": "fixed"
+          },
+          "/Hinge": {
+            "type": "revolute",
+            "axis": [
+              0.0,
+              -1.0,
+              2.220446049250313e-16
+            ],
+            "lowerRad": -0.5235987755982988,
+            "upperRad": 0.5235987755982988
+          }
+        },
+        "finalBodies": {
+          "asset-lower": {
+            "positionM": [
+              -3.1401628502775904e-09,
+              -3.09564408924708e-07,
+              0.10000049063707324
+            ],
+            "orientationXyzw": [
+              8.279560153935735e-07,
+              -1.4195219566191425e-06,
+              -2.3248885059285176e-06,
+              0.9999999999959477
+            ],
+            "linearVelocityMps": [
+              -3.815868712178469e-06,
+              6.898934441932535e-05,
+              3.734056581080307e-05
+            ],
+            "angularVelocityRadS": [
+              4.670925375169556e-05,
+              -0.000331077193741424,
+              0.0005185556875149006
+            ]
+          },
+          "asset-upper": {
+            "positionM": [
+              0.4330087500215036,
+              -2.8775455876064437e-11,
+              0.5499942744914817
+            ],
+            "orientationXyzw": [
+              -8.123973709885173e-12,
+              0.25882128970028945,
+              3.1313732902742544e-12,
+              0.9659252248481142
+            ],
+            "linearVelocityMps": [
+              -2.4017180199282878e-05,
+              2.03784839932936e-09,
+              2.587542725745676e-06
+            ],
+            "angularVelocityRadS": [
+              -2.574004730751213e-09,
+              -2.1209464377940462e-05,
+              1.3864063159586796e-09
+            ]
+          }
+        }
+      }
+    },
+    "passed": true
+  }
+}

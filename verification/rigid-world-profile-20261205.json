@@ -1,0 +1,346 @@
+{
+  "chrono": {
+    "backend": "chrono",
+    "coldOneBody": {
+      "setupS": 0.32686660799663514,
+      "elapsedS": 0.3415711190318689,
+      "bytes": 244350,
+      "nativeAdvanceAndReadbackS": 0.010095908888615668,
+      "serializationS": 0.00420668552396819,
+      "archiveWriteS": 0.0002129595959559083
+    },
+    "warm": {
+      "1": {
+        "median": {
+          "setupS": 5.122902803122997e-05,
+          "elapsedS": 0.010607689968310297,
+          "bytes": 244350,
+          "nativeAdvanceAndReadbackS": 0.006440991361159831,
+          "serializationS": 0.0038028095150366426,
+          "archiveWriteS": 0.00014586374163627625,
+          "maxElapsedS": 0.010800414951518178
+        },
+        "runs": [
+          {
+            "setupS": 8.35079699754715e-05,
+            "elapsedS": 0.010800414951518178,
+            "bytes": 244350,
+            "nativeAdvanceAndReadbackS": 0.006595630315132439,
+            "serializationS": 0.0038028095150366426,
+            "archiveWriteS": 0.00016060040798038244
+          },
+          {
+            "setupS": 5.122902803122997e-05,
+            "elapsedS": 0.010454072034917772,
+            "bytes": 244350,
+            "nativeAdvanceAndReadbackS": 0.006326996430289,
+            "serializationS": 0.0037899796734564006,
+            "archiveWriteS": 0.00014586374163627625
+          },
+          {
+            "setupS": 5.1570998039096594e-05,
+            "elapsedS": 0.010622168018016964,
+            "bytes": 244350,
+            "nativeAdvanceAndReadbackS": 0.0064946855418384075,
+            "serializationS": 0.0037891005049459636,
+            "archiveWriteS": 0.00014631339581683278
+          },
+          {
+            "setupS": 4.680204438045621e-05,
+            "elapsedS": 0.010543245007283986,
+            "bytes": 244350,
+            "nativeAdvanceAndReadbackS": 0.006377805722877383,
+            "serializationS": 0.003832075628452003,
+            "archiveWriteS": 0.00014494138304144144
+          },
+          {
+            "setupS": 4.669599002227187e-05,
+            "elapsedS": 0.010607689968310297,
+            "bytes": 244350,
+            "nativeAdvanceAndReadbackS": 0.006440991361159831,
+            "serializationS": 0.003832771209999919,
+            "archiveWriteS": 0.00014497328083962202
+          }
+        ]
+      },
+      "4": {
+        "median": {
+          "setupS": 8.190097287297249e-05,
+          "elapsedS": 0.03318628401029855,
+          "bytes": 860518,
+          "nativeAdvanceAndReadbackS": 0.021595737140160054,
+          "serializationS": 0.010895342100411654,
+          "archiveWriteS": 0.0003947382792830467,
+          "maxElapsedS": 0.03352220403030515
+        },
+        "runs": [
+          {
+            "setupS": 6.742600817233324e-05,
+            "elapsedS": 0.03352220403030515,
+            "bytes": 860518,
+            "nativeAdvanceAndReadbackS": 0.021773401007521898,
+            "serializationS": 0.011041570222005248,
+            "archiveWriteS": 0.0004437319585122168
+          },
+          {
+            "setupS": 8.996197720989585e-05,
+            "elapsedS": 0.03313068300485611,
+            "bytes": 860518,
+            "nativeAdvanceAndReadbackS": 0.0215457504382357,
+            "serializationS": 0.010879672365263104,
+            "archiveWriteS": 0.0004256205284036696
+          },
+          {
+            "setupS": 8.190097287297249e-05,
+            "elapsedS": 0.03309027501381934,
+            "bytes": 860518,
+            "nativeAdvanceAndReadbackS": 0.02154753456125036,
+            "serializationS": 0.010895342100411654,
+            "archiveWriteS": 0.00038276327541098
+          },
+          {
+            "setupS": 7.029500557109714e-05,
+            "elapsedS": 0.033382914029061794,
+            "bytes": 860518,
+            "nativeAdvanceAndReadbackS": 0.021595737140160054,
+            "serializationS": 0.011133732332382351,
+            "archiveWriteS": 0.0003947382792830467
+          },
+          {
+            "setupS": 8.366804104298353e-05,
+            "elapsedS": 0.03318628401029855,
+            "bytes": 860518,
+            "nativeAdvanceAndReadbackS": 0.021658656478393823,
+            "serializationS": 0.010871034872252494,
+            "archiveWriteS": 0.00038663140730932355
+          }
+        ]
+      },
+      "16": {
+        "median": {
+          "setupS": 0.00017517199739813805,
+          "elapsedS": 0.12761913804570213,
+          "bytes": 3231441,
+          "nativeAdvanceAndReadbackS": 0.0894982511526905,
+          "serializationS": 0.03612497553694993,
+          "archiveWriteS": 0.0011319437180645764,
+          "maxElapsedS": 0.12850824499037117
+        },
+        "runs": [
+          {
+            "setupS": 0.00013398798182606697,
+            "elapsedS": 0.1251049319980666,
+            "bytes": 3231441,
+            "nativeAdvanceAndReadbackS": 0.0874321426381357,
+            "serializationS": 0.03609913133550435,
+            "archiveWriteS": 0.0011169654899276793
+          },
+          {
+            "setupS": 0.00017792999278753996,
+            "elapsedS": 0.12725253798998892,
+            "bytes": 3231441,
+            "nativeAdvanceAndReadbackS": 0.08888115175068378,
+            "serializationS": 0.036731621774379164,
+            "archiveWriteS": 0.0011319437180645764
+          },
+          {
+            "setupS": 0.00017517199739813805,
+            "elapsedS": 0.12830991199007258,
+            "bytes": 3231441,
+            "nativeAdvanceAndReadbackS": 0.09048529405845329,
+            "serializationS": 0.03612497553694993,
+            "archiveWriteS": 0.0011124539887532592
+          },
+          {
+            "setupS": 0.00018086202908307314,
+            "elapsedS": 0.12761913804570213,
+            "bytes": 3231441,
+            "nativeAdvanceAndReadbackS": 0.0894982511526905,
+            "serializationS": 0.03647598740644753,
+            "archiveWriteS": 0.001139023865107447
+          },
+          {
+            "setupS": 0.00017378403572365642,
+            "elapsedS": 0.12850824499037117,
+            "bytes": 3231441,
+            "nativeAdvanceAndReadbackS": 0.09088774933479726,
+            "serializationS": 0.035977484949398786,
+            "archiveWriteS": 0.0011380365467630327
+          }
+        ]
+      }
+    }
+  },
+  "drake": {
+    "backend": "drake",
+    "coldOneBody": {
+      "setupS": 0.16329212998971343,
+      "elapsedS": 0.18715923296986148,
+      "bytes": 133146,
+      "nativeAdvanceAndReadbackS": 0.02132808679016307,
+      "serializationS": 0.002168992883525789,
+      "archiveWriteS": 0.00017698464216664433
+    },
+    "warm": {
+      "1": {
+        "median": {
+          "setupS": 0.00042601500172168016,
+          "elapsedS": 0.023950323986355215,
+          "bytes": 133146,
+          "nativeAdvanceAndReadbackS": 0.02102755126543343,
+          "serializationS": 0.002167954749893397,
+          "archiveWriteS": 0.00017171184299513698,
+          "maxElapsedS": 0.02419240097515285
+        },
+        "runs": [
+          {
+            "setupS": 0.00046484702033922076,
+            "elapsedS": 0.02419240097515285,
+            "bytes": 133146,
+            "nativeAdvanceAndReadbackS": 0.02120123745407909,
+            "serializationS": 0.0021777813672088087,
+            "archiveWriteS": 0.00017187511548399925
+          },
+          {
+            "setupS": 0.00043045001802966,
+            "elapsedS": 0.023890899028629065,
+            "bytes": 133146,
+            "nativeAdvanceAndReadbackS": 0.02097037748899311,
+            "serializationS": 0.0021469659986905754,
+            "archiveWriteS": 0.00017253687838092446
+          },
+          {
+            "setupS": 0.00042601500172168016,
+            "elapsedS": 0.024151424993760884,
+            "bytes": 133146,
+            "nativeAdvanceAndReadbackS": 0.02121552173048258,
+            "serializationS": 0.0021705093677155674,
+            "archiveWriteS": 0.00017171184299513698
+          },
+          {
+            "setupS": 0.0004232909996062517,
+            "elapsedS": 0.023950323986355215,
+            "bytes": 133146,
+            "nativeAdvanceAndReadbackS": 0.02102755126543343,
+            "serializationS": 0.002161973447073251,
+            "archiveWriteS": 0.0001696503022685647
+          },
+          {
+            "setupS": 0.0004161489778198302,
+            "elapsedS": 0.023900048981886357,
+            "bytes": 133146,
+            "nativeAdvanceAndReadbackS": 0.020981732988730073,
+            "serializationS": 0.002167954749893397,
+            "archiveWriteS": 0.00016521167708560824
+          }
+        ]
+      },
+      "4": {
+        "median": {
+          "setupS": 0.0007049309788271785,
+          "elapsedS": 0.04541528195841238,
+          "bytes": 450468,
+          "nativeAdvanceAndReadbackS": 0.03891716001089662,
+          "serializationS": 0.005180979846045375,
+          "archiveWriteS": 0.00040013849502429366,
+          "maxElapsedS": 0.04561419296078384
+        },
+        "runs": [
+          {
+            "setupS": 0.0006329710013233125,
+            "elapsedS": 0.04533843498211354,
+            "bytes": 450468,
+            "nativeAdvanceAndReadbackS": 0.03891716001089662,
+            "serializationS": 0.00517353555187583,
+            "archiveWriteS": 0.00040013849502429366
+          },
+          {
+            "setupS": 0.0006555180298164487,
+            "elapsedS": 0.0453054360114038,
+            "bytes": 450468,
+            "nativeAdvanceAndReadbackS": 0.03880684432806447,
+            "serializationS": 0.005217380356043577,
+            "archiveWriteS": 0.00040988484397530556
+          },
+          {
+            "setupS": 0.0007125989650376141,
+            "elapsedS": 0.04541528195841238,
+            "bytes": 450468,
+            "nativeAdvanceAndReadbackS": 0.03889555635396391,
+            "serializationS": 0.005180979846045375,
+            "archiveWriteS": 0.0004045316600240767
+          },
+          {
+            "setupS": 0.0007177210063673556,
+            "elapsedS": 0.0454654410132207,
+            "bytes": 450468,
+            "nativeAdvanceAndReadbackS": 0.038936623255722225,
+            "serializationS": 0.005183828354347497,
+            "archiveWriteS": 0.0003997872699983418
+          },
+          {
+            "setupS": 0.0007049309788271785,
+            "elapsedS": 0.04561419296078384,
+            "bytes": 450468,
+            "nativeAdvanceAndReadbackS": 0.03910753957461566,
+            "serializationS": 0.00517883594147861,
+            "archiveWriteS": 0.00039942702278494835
+          }
+        ]
+      },
+      "16": {
+        "median": {
+          "setupS": 0.0013482029899023473,
+          "elapsedS": 0.12336934299673885,
+          "bytes": 1723362,
+          "nativeAdvanceAndReadbackS": 0.10520392237231135,
+          "serializationS": 0.015324607316870242,
+          "archiveWriteS": 0.001196187804453075,
+          "maxElapsedS": 0.12592646898701787
+        },
+        "runs": [
+          {
+            "setupS": 0.0019911110284738243,
+            "elapsedS": 0.12592646898701787,
+            "bytes": 1723362,
+            "nativeAdvanceAndReadbackS": 0.10686872410587966,
+            "serializationS": 0.015525879454798996,
+            "archiveWriteS": 0.0012094145640730858
+          },
+          {
+            "setupS": 0.0013437799643725157,
+            "elapsedS": 0.12336934299673885,
+            "bytes": 1723362,
+            "nativeAdvanceAndReadbackS": 0.10520392237231135,
+            "serializationS": 0.015324607316870242,
+            "archiveWriteS": 0.001171931391581893
+          },
+          {
+            "setupS": 0.0013449910329654813,
+            "elapsedS": 0.12318102899007499,
+            "bytes": 1723362,
+            "nativeAdvanceAndReadbackS": 0.10513660492142662,
+            "serializationS": 0.015236541861668229,
+            "archiveWriteS": 0.0011387956910766661
+          },
+          {
+            "setupS": 0.0013482029899023473,
+            "elapsedS": 0.12263157503912225,
+            "bytes": 1723362,
+            "nativeAdvanceAndReadbackS": 0.10446885513374582,
+            "serializationS": 0.01530353759881109,
+            "archiveWriteS": 0.001196187804453075
+          },
+          {
+            "setupS": 0.0013924500090070069,
+            "elapsedS": 0.12464406702201813,
+            "bytes": 1723362,
+            "nativeAdvanceAndReadbackS": 0.10622972005512565,
+            "serializationS": 0.015453646949026734,
+            "archiveWriteS": 0.001236235024407506
+          }
+        ]
+      }
+    }
+  }
+}

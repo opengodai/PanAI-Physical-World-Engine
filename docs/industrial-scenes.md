@@ -25,12 +25,34 @@ ffmpeg -framerate 12 -i engraving-frames/frame-%03d.png \
 
 | 离线工况 | 轨迹用时 | 峰值切削力 | 全深刻线最大法向偏移 | 超限采样 |
 | --- | ---: | ---: | ---: | ---: |
-| 360 mm 球冠、基准轨迹 | 30.66 s | 337.86 N | 3.573 mm | 2,986 |
-| 360 mm 球冠、轨迹倍速 | 15.33 s | 675.09 N | 7.145 mm | 1,591 |
-| 280 mm 球冠、基准进给 | 30.66 s | 337.16 N | 3.658 mm | 2,995 |
+| 360 mm 球冠、基准轨迹 | 30.66 s | 337.86 N | 3.573 mm | 4,939 |
+| 360 mm 球冠、轨迹倍速 | 15.33 s | 675.27 N | 7.145 mm | 3,873 |
+| 280 mm 球冠、基准进给 | 30.66 s | 337.16 N | 3.658 mm | 5,059 |
 | 360 mm 球冠、有效切削参与系数 0.05 | 30.66 s | 16.89 N | 0.179 mm | 0 |
 
 连杆质量、惯量、刚度、扭矩限值和切削参数均是数值工况设定。轻切削工况可以单独检查低载下的轮廓误差。高载工况超出线性柔度可用于解释刻槽形状的范围，表中偏移用于判定超限。静止姿态的关节重力矩与独立势能差分对照，最大绝对误差低于 **2×10⁻⁸ N·m**。
+
+#### Pinocchio 独立逆动力学复算
+
+复用现有 Isaac 专用环境中的 Pinocchio 4.1.0 RNEA，按六个关节的 Z–Y–Y–X–Y–X 轴序、连杆质心、惯量及 TCP 偏置独立建立刚体链。以归档的两条来源轨迹、各工况速度倍率及切削参与系数重建相同关节状态与切削外载。将世界坐标 TCP 力和力偶变换到末关节坐标并补偿力臂，比较全部 41,226 个时间样本。
+
+| 工况 | 样本数 | 全六轴最大力矩差 |
+| --- | ---: | ---: |
+| 基准 | 11,073 | 0.001017 N·m |
+| 倍速 | 8,007 | 0.011681 N·m |
+| 高曲率 | 11,073 | 0.001210 N·m |
+| 轻切削 | 11,073 | 0.001017 N·m |
+
+四工况逐轴 RMSE ≤ 0.05 N·m、最大绝对误差 ≤ 0.20 N·m 的门限均通过。静止重力矩、已知 TCP 力与力偶、空载动态段和反转外力的反例也通过。报告包含每一轴最差时刻的关节角、速度、加速度和 TCP 外载，见 `verification/engraving-pinocchio-20261205.json`。本轮为同参数数值模型验证，实际设备载荷与位移盲测仍待数据。
+
+运行时依赖为已存在的 `pin` 和 `libpinocchio` 4.1.0，两者安装包元数据标为 BSD-3-Clause，附带 LICENSE 文本为 BSD 2-Clause。本次仅在现有独立环境中调用，没有引入新的发行依赖。 [Pinocchio 上游](https://github.com/stack-of-tasks/pinocchio)
+
+```bash
+cd /home/arch-gpt--notebook001/dev/repos/PanAI-Physical-World-Engine
+out=$(mktemp -d /dev/shm/panai-arm-rnea.XXXXXXXX)
+/home/arch-gpt--notebook001/.venvs/ai/bin/python -B physical-ai/robot_engraving.py --dynamics "$out/dynamics.json"
+build-physical-ai/isaac-env/bin/python -B verification/check_engraving_pinocchio.py "$out/dynamics.json" "$out/pinocchio.json"
+```
 
 ## 六轴工业机器人 C12-C1401 参考上下料
 
@@ -189,3 +211,22 @@ ffmpeg -framerate 4 -i int8-frames/chip-%02d.png \
   -lavfi 'split [a][b];[a] palettegen [p];[b][p] paletteuse=dither=bayer' \
   -loop 0 panai-int8-systolic.gif
 ```
+
+## 车辆实验室的四轮过坎回放
+
+在车辆实验室展开「Chrono 四轮过坎实验」，选择道路和时刻即可查看轮载、车身坐标系中的轮心垂向行程、俯仰与垂向加速度。该面板回放 PyChrono 10.0.0 随包 Sedan 和 TMeasy 轮胎的原生轨迹，质量为 1,683.967 kg。页面上方的 Gladiator 坡道工况使用自己的车型参数与载重设置。
+
+三组滑行均从 4 m/s 开始，前进为 +X，左侧为 +Y，向上为 +Z。台阶长度 0.6 m、高度 35 mm。左侧道路上前后轮依次通过，验收取前轮轮心 X 介于 −0.25 和 0.8 m、后轮 X 小于 −0.65 m 的时窗。四轮载荷为轮胎作用力在世界 Z 方向的分量。悬架行程以独立静止工况末态为基准，单位为 mm，代表轮心相对车身的垂向位移。体感加速度采用车身质心的世界垂向运动加速度。轮次序为左前、右前、左后、右后。
+
+在仓库根目录使用已登记的 Chrono 专用解释器运行下列命令。输出路径须为新文件。
+
+```bash
+cd /home/arch-gpt--notebook001/dev/repos/PanAI-Physical-World-Engine
+out=$(mktemp -d)
+"${PANAI_CHRONO_PYTHON:-/tmp/panai-v040-chrono/env/bin/python}" -B physical-ai/vehicle_bump.py "$out/ride.json"
+/home/arch-gpt--notebook001/.venvs/ai/bin/python -B verification/check_vehicle_bump.py "$out/ride.json"
+```
+
+1 ms 原生步长、20 ms 采样下，静态轮载之和与车重相差 0.34%。平地、双侧台阶和左侧台阶的前轴峰值左右载荷差分别为 15、64、3,923 N。改用 0.5 ms 原生步长后分别为 9、42、4,024 N。不同步长的滑行速度略有差异，以上峰值按轴的位置选窗。
+
+独立对照采用车身垂向、俯仰、侧倾及四个簧下质量共七个自由度，用同一总质量、静态轴荷分配、路面高度、时钟和原生轮轴纵向轨迹驱动。轮距 1.6 m、各簧下质量 40 kg、悬架弹簧和阻尼、轮胎刚度及转动惯量为对照算例设定。左侧过坎时独立模型前轴峰值左右差为 3,685 N。与 Chrono 对齐后，左前轮载 RMSE 为 288 N，左前行程 RMSE 为 10.0 mm，垂向加速度 RMSE 为 0.416 m/s²。该对照验证左右响应，车辆实测标定仍待完成。

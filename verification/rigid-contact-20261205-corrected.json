@@ -1,0 +1,490 @@
+{
+  "contact": {
+    "chrono": {
+      "backend": "chrono",
+      "friction": 0.5,
+      "cases": {
+        "slide": {
+          "sceneSha256": "c8d5d6f27c41546c6c14de5fee4adf6b9e311fff04b60e636f149372d0250b5d",
+          "initial": {
+            "lower": {
+              "positionM": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "orientationXyzw": [
+                -0.0,
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "linearVelocityMps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "angularVelocityRadS": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "final": {
+            "lower": {
+              "positionM": [
+                0.10093957608695234,
+                1.2753781007646544e-05,
+                0.10000005321965154
+              ],
+              "orientationXyzw": [
+                1.653280151122368e-08,
+                1.4100466499920723e-08,
+                8.08607014120054e-06,
+                0.9999999999673074
+              ],
+              "linearVelocityMps": [
+                3.118103620926636e-19,
+                -3.4549179606044945e-19,
+                1.6952981241045225e-06
+              ],
+              "angularVelocityRadS": [
+                3.584012326150325e-18,
+                3.1162660377446098e-18,
+                7.813866457760494e-20
+              ]
+            }
+          },
+          "nativeModel": {
+            "lower": {
+              "massKg": 16.000000000000004,
+              "sizeM": [
+                0.4,
+                0.4,
+                0.2
+              ],
+              "inertiaKgM2": [
+                0.2666666666666668,
+                0.2666666666666668,
+                0.4266666666666668
+              ],
+              "staticFriction": 0.5,
+              "dynamicFriction": 0.5
+            }
+          },
+          "runtimeS": 0.4908252420136705,
+          "massKg": [
+            16.000000000000004
+          ],
+          "travelM": 0.10093957608695259,
+          "analyticStopM": 0.1019367991845056,
+          "groundPenetrationM": 0.0005151010395681027,
+          "horizontalDriftM": 0.10093957689267659,
+          "stackGapM": null,
+          "passed": true
+        },
+        "stack": {
+          "sceneSha256": "7d3636c0561a6d6e715994cb9b5d8f73fc0d58b5b2071b32b74c1fa7b01b01d5",
+          "initial": {
+            "lower": {
+              "positionM": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "orientationXyzw": [
+                -0.0,
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "linearVelocityMps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "angularVelocityRadS": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "upper": {
+              "positionM": [
+                0.0,
+                0.0,
+                0.3
+              ],
+              "orientationXyzw": [
+                -0.0,
+                -0.0,
+                -0.0,
+                1.0
+              ],
+              "linearVelocityMps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "angularVelocityRadS": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "final": {
+            "lower": {
+              "positionM": [
+                -2.0147880000621028e-08,
+                1.6770751407656406e-08,
+                0.10000000539055891
+              ],
+              "orientationXyzw": [
+                8.078943609868674e-09,
+                -9.932501658856607e-09,
+                2.7853139421615185e-08,
+                1.0
+              ],
+              "linearVelocityMps": [
+                -2.9245679641767022e-08,
+                -1.0863713161340277e-08,
+                1.6932873523699033e-06
+              ],
+              "angularVelocityRadS": [
+                2.6209103204261113e-07,
+                -1.408820992031964e-07,
+                4.6492397094693e-08
+              ]
+            },
+            "upper": {
+              "positionM": [
+                -3.11651245622872e-08,
+                1.730546303559973e-08,
+                0.30000002505612366
+              ],
+              "orientationXyzw": [
+                3.840951056274411e-09,
+                4.913665803285519e-09,
+                1.2056841111432571e-08,
+                1.0
+              ],
+              "linearVelocityMps": [
+                -6.019369354357785e-08,
+                -6.464207503039518e-08,
+                3.390010703990237e-06
+              ],
+              "angularVelocityRadS": [
+                3.000515933068739e-07,
+                -8.502523436026025e-08,
+                2.012519842809914e-08
+              ]
+            }
+          },
+          "nativeModel": {
+            "lower": {
+              "massKg": 16.000000000000004,
+              "sizeM": [
+                0.4,
+                0.4,
+                0.2
+              ],
+              "inertiaKgM2": [
+                0.2666666666666668,
+                0.2666666666666668,
+                0.4266666666666668
+              ],
+              "staticFriction": 0.5,
+              "dynamicFriction": 0.5
+            },
+            "upper": {
+              "massKg": 16.000000000000004,
+              "sizeM": [
+                0.4,
+                0.4,
+                0.2
+              ],
+              "inertiaKgM2": [
+                0.2666666666666668,
+                0.2666666666666668,
+                0.4266666666666668
+              ],
+              "staticFriction": 0.5,
+              "dynamicFriction": 0.5
+            }
+          },
+          "runtimeS": 0.019312383024953306,
+          "massKg": [
+            16.000000000000004,
+            16.000000000000004
+          ],
+          "travelM": -1.43081415740139e-08,
+          "analyticStopM": null,
+          "groundPenetrationM": 2.0065750672149107e-08,
+          "horizontalDriftM": 3.564749696485555e-08,
+          "stackGapM": 0.20000001966556474,
+          "passed": true
+        }
+      }
+    },
+    "drake": {
+      "backend": "drake",
+      "friction": 0.5,
+      "cases": {
+        "slide": {
+          "sceneSha256": "c8d5d6f27c41546c6c14de5fee4adf6b9e311fff04b60e636f149372d0250b5d",
+          "initial": {
+            "lower": {
+              "positionM": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "orientationXyzw": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "linearVelocityMps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "angularVelocityRadS": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "final": {
+            "lower": {
+              "positionM": [
+                0.10259269796346104,
+                0.0014658204301546054,
+                0.09928752877569993
+              ],
+              "orientationXyzw": [
+                -0.00022061835857056406,
+                -8.531817715785227e-05,
+                0.008974307166020767,
+                0.9999597021176595
+              ],
+              "linearVelocityMps": [
+                -9.002565071435566e-05,
+                0.005169395701967351,
+                0.00249033254426347
+              ],
+              "angularVelocityRadS": [
+                -0.05190642329149204,
+                -0.0009039706782163786,
+                -1.1378851007100162e-05
+              ]
+            }
+          },
+          "nativeModel": {
+            "lower": {
+              "massKg": 16.000000000000004,
+              "sizeM": [
+                0.4,
+                0.4,
+                0.2
+              ],
+              "inertiaKgM2": [
+                0.2666666666666668,
+                0.2666666666666668,
+                0.42666666666666686
+              ],
+              "staticFriction": 0.5,
+              "dynamicFriction": 0.5
+            }
+          },
+          "runtimeS": 0.2935488959774375,
+          "massKg": [
+            16.000000000000004
+          ],
+          "travelM": 0.10259269796346104,
+          "analyticStopM": 0.1019367991845056,
+          "groundPenetrationM": 0.0016492240703933764,
+          "horizontalDriftM": 0.1026031690785202,
+          "stackGapM": null,
+          "passed": true
+        },
+        "stack": {
+          "sceneSha256": "7d3636c0561a6d6e715994cb9b5d8f73fc0d58b5b2071b32b74c1fa7b01b01d5",
+          "initial": {
+            "lower": {
+              "positionM": [
+                0.0,
+                0.0,
+                0.1
+              ],
+              "orientationXyzw": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "linearVelocityMps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "angularVelocityRadS": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "upper": {
+              "positionM": [
+                0.0,
+                0.0,
+                0.3
+              ],
+              "orientationXyzw": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "linearVelocityMps": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "angularVelocityRadS": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "final": {
+            "lower": {
+              "positionM": [
+                -5.007909262505417e-05,
+                -5.0079089913895136e-05,
+                0.09948210692735533
+              ],
+              "orientationXyzw": [
+                9.41779007406135e-05,
+                -9.41779144241231e-05,
+                -1.3289269995255823e-13,
+                0.9999999911305216
+              ],
+              "linearVelocityMps": [
+                -0.005539908067899892,
+                -0.005539908043537678,
+                0.000523427679967492
+              ],
+              "angularVelocityRadS": [
+                0.06956620913868722,
+                -0.06956620938610183,
+                -1.6484243019486812e-11
+              ]
+            },
+            "upper": {
+              "positionM": [
+                -7.005654757581087e-05,
+                -7.0056546048315e-05,
+                0.2832972828031011
+              ],
+              "orientationXyzw": [
+                -2.6727620924178522e-05,
+                2.6727640640341093e-05,
+                2.302822851758965e-13,
+                0.9999999992856339
+              ],
+              "linearVelocityMps": [
+                -0.0003448448140138255,
+                -0.0003448448000453628,
+                0.0001933405618766617
+              ],
+              "angularVelocityRadS": [
+                -0.12604111269847923,
+                0.12604111305461121,
+                -9.861495474459562e-12
+              ]
+            }
+          },
+          "nativeModel": {
+            "lower": {
+              "massKg": 16.000000000000004,
+              "sizeM": [
+                0.4,
+                0.4,
+                0.2
+              ],
+              "inertiaKgM2": [
+                0.2666666666666668,
+                0.2666666666666668,
+                0.42666666666666686
+              ],
+              "staticFriction": 0.5,
+              "dynamicFriction": 0.5
+            },
+            "upper": {
+              "massKg": 16.000000000000004,
+              "sizeM": [
+                0.4,
+                0.4,
+                0.2
+              ],
+              "inertiaKgM2": [
+                0.2666666666666668,
+                0.2666666666666668,
+                0.42666666666666686
+              ],
+              "staticFriction": 0.5,
+              "dynamicFriction": 0.5
+            }
+          },
+          "runtimeS": 0.043147610034793615,
+          "massKg": [
+            16.000000000000004,
+            16.000000000000004
+          ],
+          "travelM": -2.4462957382900683e-05,
+          "analyticStopM": null,
+          "groundPenetrationM": 0.0006354430237058839,
+          "horizontalDriftM": 9.907491863464503e-05,
+          "stackGapM": 0.1838151758757458,
+          "passed": true
+        }
+      }
+    }
+  },
+  "slope": {
+    "chrono": {
+      "15": {
+        "expectedAccelerationMps2": 0.0,
+        "observedAccelerationMps2": -2.825294765488662e-06,
+        "downhillTravelM": -4.315205217458873e-09,
+        "passed": true
+      },
+      "35": {
+        "expectedAccelerationMps2": 1.608844063366257,
+        "observedAccelerationMps2": 1.9464726285803744,
+        "downhillTravelM": 1.195165878990874,
+        "passed": true
+      }
+    },
+    "drake": {
+      "15": {
+        "expectedAccelerationMps2": 0.0,
+        "observedAccelerationMps2": -0.025935391338183,
+        "downhillTravelM": 0.0047718147086450655,
+        "passed": true
+      },
+      "35": {
+        "expectedAccelerationMps2": 1.608844063366257,
+        "observedAccelerationMps2": 1.7286762460298744,
+        "downhillTravelM": 1.1872048635639145,
+        "passed": true
+      }
+    }
+  }
+}

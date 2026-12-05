@@ -71,3 +71,80 @@ OPENBLAS_NUM_THREADS=1 \
 单独运行预测时，用模型环境执行 `python physical-ai/groundwater_fno.py INPUT OUTPUT`，以 `PANAI_PHYSICSNEMO_GROUNDWATER_REGISTRY` 指定注册表。验收脚本生成的 `prediction-input.json` 可作为输入样例。
 
 两个验收脚本分别在各自的输出目录生成 `acceptance.json`。
+
+
+## v0.8.3 之后：刚体接触与 CPU 分段计时（2026-12-05）
+
+两套原生后端使用同一组箱体尺寸、密度、初值、步长 2 ms、摩擦系数 0.5 和重力 9.81 m/s²。箱体质量为 16 kg，原生质量和三个主惯量逐个与长方体解析值核对，场景初态按物体 ID 比较。独立参考使用库仑摩擦停止距离与斜面切向加速度。斜面在验证适配器中显式旋转地面及初始箱体，不改变原 JSON 场景的默认水平地面。
+
+| 指标 | 解析值 | Chrono 10.0.0 | Drake 1.59.0 |
+| --- | ---: | ---: | ---: |
+| 水平滑动距离 | 101.94 mm | 100.94 mm | 102.59 mm |
+| 双层箱体最终中心距 | 200 mm | 200.00 mm | 183.82 mm |
+| 15° 斜面终态下坡位移 | 0 mm | <0.001 mm | 4.77 mm |
+| 35° 斜面下坡加速度 | 1.609 m/s² | 1.946 m/s² | 1.729 m/s² |
+
+Drake 默认点接触配置的原始失败回执保存在 `rigid-contact-20261205.json`，修订使用 SAP 和显式点接触刚度 1e6 N/m、耗散参数 1.0。复验采用原定滑动距离误差小于 40 mm、堆叠中心距误差小于 20 mm、斜面位移小于 25 mm 或加速度误差小于 0.5 m/s² 的界限，全部通过。修订后 Drake 堆叠仍有约 16.2 mm 的中心距偏差，不能据此认定任意刚体接触精度已经满足工业要求。详细数据见 `rigid-contact-20261205-corrected.json`。
+
+连续碰撞参考限定固定朝向的长方体在一个窗口内作线性平移。解析区间为 4.25–5.75 ms，两端状态均无相交。原生实算在 10 ms 和 1 ms 时均存在未处理的穿越。250 μs 时，Chrono 与 Drake 的薄件位移分别为 2.78 和 2.68 mm，且移动体发生速度变化。正式 Chrono/Drake 批次入口已接受 250 μs，另用两次原生归档作业核对 80 步、81 帧与末态。其他后端和持续会话仍使用既有 1 ms 下限。这是有限工况的步长验证，尚未引入通用曲面网格 CCD、旋转物体连续碰撞或者 IPC Toolkit。完整记录见 `rigid-ccd-20261205.json`。
+
+CPU 分段性能使用 Intel Core Ultra 9 290HX Plus 单机，600 步、2 ms，每组五次常驻运行。固定每步输出完整位姿、速度和角速度，以相同 JSONL 序列化方式写入内存文件。表中各阶段分别取五次测量中位数，单位 ms。
+
+| 后端 | 箱体数 | 总耗时 | 原生推进与读回 | JSON 序列化 | 归档写入 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chrono | 16 | 127.62 | 89.50 | 36.13 | 1.13 |
+| Drake | 16 | 123.37 | 105.20 | 15.33 | 1.20 |
+
+原生推进与读回目前一起计量，不能区分这两项各自成本。归档写入使用 tmpfs，无持久化同步开销。全量 1、4、16 箱体五次样本及首次调用计时见 `rigid-world-profile-20261205.json`。
+
+复现脚本位于仓库根目录的 `verification/`，各自按原生解释器运行。
+
+```bash
+cd /home/arch-gpt--notebook001/dev/repos/PanAI-Physical-World-Engine
+out=$(mktemp -d /dev/shm/panai-contact-replay.XXXXXXXX)
+chrono_python=/tmp/panai-v040-chrono/env/bin/python
+drake_python=/tmp/panai-drake-world-run/env/bin/python
+"$chrono_python" -B verification/check_rigid_contact.py chrono "$out/chrono.json"
+"$drake_python" -B verification/check_rigid_contact.py drake "$out/drake.json"
+"$chrono_python" -B verification/check_rigid_slope.py chrono
+"$drake_python" -B verification/check_rigid_slope.py drake
+"$chrono_python" -B verification/check_swept_box_contact.py --backend chrono
+"$drake_python" -B verification/check_swept_box_contact.py --backend drake
+"$chrono_python" -B verification/profile_rigid_world.py chrono "$out/chrono-profile.json"
+"$drake_python" -B verification/profile_rigid_world.py drake "$out/drake-profile.json"
+```
+
+### OpenUSD 资产交换
+
+`physical-ai/usd_physics.py` 新增显式 Prim 路径与资产 ID 的刚体箱体批次导出，保存原始文件 SHA-256、坐标轴及长度和质量单位。Chrono/Drake 批次接受 `frictionCoefficient`，原生回执新增碰撞尺寸、质量、主惯量和注册材质的静/动摩擦读回。
+
+`verification/check_usd_rigid_exchange.py` 生成真实厘米制、Y-up USD 文件并走同一个导出入口。两个显式 16 kg 的箱体被转换为 Z-up 的 0.4 × 0.4 × 0.2 m 刚体，位置 Z 分别为 0.1 和 0.3 m。两端均从实际碰撞几何读取尺寸与摩擦系数，再从原生刚体读取质量及三个主惯量 0.266667、0.266667、0.426667 kg·m²，保持资产 ID。不同静/动摩擦的反例被拒绝。第二组 USD 文件中，基座固定，臂杆以源 Z 轴为转轴，映射为世界 −Y；两端原生关节读回 ±30° 限位。重力下末态转角 Chrono −30.00027°、Drake −30.000002°，臂端绕 0.5 m 半径保持约束，驱动关节反例被拒绝。该导出范围为同 Prim 轴对齐箱体、共同静/动摩擦系数及被动固定/有限位转动关节树。关节转换与原 USD→Gazebo 会话共享。带驱动关节、非单位局部关节旋转、不同静/动摩擦和复合碰撞体的批次导入会被拒绝。 带 USD 关节的工况还在独立 CMake Release 构建上经工作台 HTTP 作业接口执行。Chrono 作业的原始工况作为 Drake 后续节点输入，两端 scene.json 摘要一致，各归档 151 帧并完成回执摘要核验。构建范围为 platform 和 physical-ai，现有发布包及开发服务未被替换。
+
+```bash
+cd /home/arch-gpt--notebook001/dev/repos/PanAI-Physical-World-Engine
+out=$(mktemp -d /dev/shm/panai-usd-exchange.XXXXXXXX)
+/home/arch-gpt--notebook001/.venvs/ai/bin/python -B verification/check_usd_rigid_exchange.py "$out/result" /tmp/panai-v040-chrono/env/bin/python /tmp/panai-drake-world-run/env/bin/python
+```
+
+### 当前 Newton 采样率复测
+
+Newton 1.6.1 / Warp 1.19.0 使用 64 个并行双箱体世界、80 步、步长 10 ms，包含运动世界及静止对照世界。每个设备与采样频率五次暖运行；同一设备十次终态摘要一致。以下比较使用同一独立临时目录与内核缓存配置。峰值为五次测量的最大值（五样本最近秩 P95），单位 ms。
+
+| 设备与采样间隔 | 作业中位数 | 暖运行最大值 | 轨迹字节数 |
+| --- | ---: | ---: | ---: |
+| CPU 每步 | 206.63 | 209.54 | 1,875,372 |
+| CPU 每 10 步 | 170.91 | 172.77 | 206,321 |
+| CUDA 每步 | 216.79 | 218.49 | 1,875,246 |
+| CUDA 每 10 步 | 172.89 | 176.77 | 206,321 |
+
+该次首次作业 CPU 14.10 s、CUDA 17.68 s，包含内核加载或编译。CUDA 进程通过 nvidia-smi 每 100 ms 左右采样，观察到 318 MiB 峰值进程显存（186 个有效样本）。最终源码上的已暖缓存 CPU/CUDA 对照保存完整终态，64 个世界的末态位置分量最大差为 4.66e-10 m，速度和姿态分量一致。最终源码五次暖运行中位数分别为 CPU 198.15/162.67 ms、CUDA 210.97/170.34 ms（每步/每十步采样）。首次作业在已有内核缓存下为 CPU 0.556 s、CUDA 0.681 s。轨迹字节减少约 89%，CPU 与 CUDA 暖运行中位耗时分别缩短约 17.3% 与 20.2%。采样降低会减少中间轨迹，不能直接作为完整输出工况的求解器提速。现有入口已经提供采样率控制，继续优先测冷启动和常驻运行。
+
+原 CUDA 默认运行收到 SIGBUS；仅改变内核缓存目录后仍在编译阶段失败。用已存在的 Warp 1.17.0 专用环境复现失败后发现 /tmp inode 使用率 97%，将 CUDA 编译临时路径 TMPDIR 与 WARP_CACHE_PATH 同时指向独立 /dev/shm 目录，最小内核及完整 Newton CUDA 作业通过。后续 CMake 的 C++ 编译器探测也明确返回 /tmp 配额耗尽，在同类独立 TMPDIR 中完成构建。未改变依赖或宿主配置。原始记录与故障过程见 `newton-sampling-profile-20261205.json`。
+
+```bash
+cd /home/arch-gpt--notebook001/dev/repos/PanAI-Physical-World-Engine
+out=$(mktemp -d /dev/shm/panai-newton-profile.XXXXXXXX)
+mkdir "$out/tmp" "$out/cache"
+TMPDIR="$out/tmp" WARP_CACHE_PATH="$out/cache" build-physical-ai/newton-env/bin/python -B verification/profile_newton_sampling.py cpu "$out/cpu.json"
+TMPDIR="$out/tmp" WARP_CACHE_PATH="$out/cache" build-physical-ai/newton-env/bin/python -B verification/profile_newton_sampling.py cuda:0 "$out/cuda.json"
+```

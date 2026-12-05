@@ -14,7 +14,7 @@ configure_file(../physical-ai/world.py panai_rigid_scene.py COPYONLY)
 configure_file(../physical-ai/backends.json physical_ai_backends.json COPYONLY)
 configure_file(../physical-ai/species.json physical_ai_species.json COPYONLY)
 configure_file(../physical-ai/species_catalog.py physical_ai_species_catalog.py COPYONLY)
-foreach(asset index.html app.js app.css gladiator.html gladiator.css gladiator.mjs)
+foreach(asset index.html app.js app.css gladiator.html gladiator.css gladiator.mjs vehicle-bump.json)
   configure_file("web/${asset}" "web/${asset}" COPYONLY)
 endforeach()
 file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-platform"
