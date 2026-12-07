@@ -26,11 +26,11 @@ v0.8.5 新增原生 CPU/CUDA 辅助供热批处理、隐式建筑热网络，以
 
 ## 仿真与验收画廊
 
-### 民用无人机灯光秀 · 动态概念展示
+### 民用无人机灯光秀 · 真实影像
 
-[![虚构夜空中的 PanAI 灯光字样动态变色](docs/images/panai-light-show.gif)](docs/images/panai-light-show.mp4)
+[![实拍民用无人机灯光秀，夜空中的音乐图案逐渐变化](docs/images/panai-civilian-drone-show.gif)](docs/images/panai-civilian-drone-show.mp4)
 
-原创循环灯光动画。在虚构开阔场景中，**PanAI** 字样呈现渐变与闪烁。仅为视觉概念展示，不代表真实飞行轨迹或物理仿真结果。[MP4 观看](docs/images/panai-light-show.mp4) · [动画生成脚本](scripts/render-light-show-animation.py)
+真实民用无人机灯光秀的实拍片段，经过裁剪、缩放和静音处理，展示实际影像中的动态变化。此处为现实观察资料，并非 PanAI 生成的飞行轨迹或求解验收。影像：Michael Rivera，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。[MP4 观看](docs/images/panai-civilian-drone-show.mp4) · [原始影像来源](docs/civilian-drone-show.md)。
 
 ### 北京天坛祈年殿实景重建
 
