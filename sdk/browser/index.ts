@@ -569,6 +569,7 @@ export interface ThermalNetworkInput {
   readonly edges: readonly { readonly sourceId: string; readonly targetId: string;
     readonly conductanceWPerK: number }[]
   readonly forcingW: readonly Readonly<Record<string, number>>[]
+  readonly ambientKByWindow?: readonly Readonly<Record<string, number>>[]
   readonly heatInput?: { readonly schema: 'panai.thermal-network-heat-input.v1';
     readonly heaterId: string; readonly nodeId: string; readonly startAt: string;
     readonly stepSeconds: number; readonly energyJ: readonly number[] }

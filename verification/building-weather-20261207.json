@@ -1,0 +1,13 @@
+{
+  "scope": "synthetic civil building weather and heat loads; independent dense reference",
+  "rooms": 12,
+  "simulatedDays": 7,
+  "windows": 672,
+  "continuations": 6,
+  "comparedTemperatureSamples": 8064,
+  "maximumTemperatureErrorK": 2.404476617812179e-11,
+  "maximumEnergyResidualJ": 2.2836029529571533e-06,
+  "invalidWeatherRejected": 4,
+  "syntheticObservationComparisonRMSEK": 0.5,
+  "observationClockMismatchRejected": true
+}

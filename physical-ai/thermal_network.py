@@ -38,7 +38,7 @@ def native_step(nodes, edges, seconds):
     return list(output),residual.value
 
 def prepare(job):
-    record(job,("schemaVersion","networkId","physicalState","stepSeconds","nodes","edges","forcingW"),("heatInput","resumeCheckpoint"))
+    record(job,("schemaVersion","networkId","physicalState","stepSeconds","nodes","edges","forcingW"),("heatInput","resumeCheckpoint","ambientKByWindow"))
     if type(job["schemaVersion"]) is not int or job["schemaVersion"]!=1:
         raise ValueError("Expected thermal network schema version 1")
     network_id=identifier(job["networkId"])
@@ -100,6 +100,15 @@ def prepare(job):
         if not isinstance(window,dict) or set(window)!=set(ids):
             raise ValueError("Each forcing window requires every thermal node")
         powers.append([scalar(window[name],-1e9,1e9) for name in ids])
+    ambient_windows=job.get("ambientKByWindow")
+    if "ambientKByWindow" in job:
+        if not isinstance(ambient_windows,list) or len(ambient_windows)!=len(powers):
+            raise ValueError("Building weather requires one ambient window per forcing window")
+        for window in ambient_windows:
+            if not isinstance(window,dict) or set(window)!=set(ids):
+                raise ValueError("Building weather requires every thermal node in each window")
+            for value in window.values():
+                scalar(value,200.,600.)
     start=datetime.fromisoformat(snapshot["clock"]["originUtc"])+timedelta(seconds=snapshot["clock"]["elapsedSeconds"])
     supplied=[0.]*len(powers)
     if "heatInput" in job:
@@ -143,6 +152,9 @@ def run_job(_backend,device,request):
     # The solver returns a candidate only after its residual passes. The
     # Python exchange ledger independently verifies conservation before commit.
     for index,power in enumerate(powers):
+        if "ambientKByWindow" in job:
+            nodes=[(n[0],n[1],float(job["ambientKByWindow"][index][name]),n[3])
+                   for name,n in zip(ids,nodes,strict=True)]
         result,residual=native_step([(*node,p) for node,p in zip(nodes,power,strict=True)],edges,seconds)
         if any(not 200.<=v<=600. for v in result):
             raise RuntimeError("Thermal network exceeded its declared temperature range")
