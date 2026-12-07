@@ -26,6 +26,12 @@ v0.8.5 新增原生 CPU/CUDA 辅助供热批处理、隐式建筑热网络，以
 
 ## 仿真与验收画廊
 
+### 民用航空 · PanAI 动态视觉展示
+
+[![民用飞机图形组成的 PanAI 字样在实景天空背景中动态掠过](docs/images/panai-civil-airshow.gif)](docs/images/panai-civil-airshow.mp4)
+
+真实民用开阔场地照片与原创民用飞机字形图案的合成动画；整个图形在画面中移动，并非实拍飞机编队或物理求解结果。[MP4 观看](docs/images/panai-civil-airshow.mp4) · [素材及授权](docs/civilian-airshow-visual.md)。
+
 ### 航空概念画 · 暮色环境动效
 
 [![原始航空概念画的循环暮色明暗效果](docs/images/panai-uncrewed-flight-concept-ambient.gif)](docs/images/panai-uncrewed-flight-concept-ambient.mp4)
