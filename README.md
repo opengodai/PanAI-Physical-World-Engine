@@ -26,11 +26,11 @@ v0.8.5 新增原生 CPU/CUDA 辅助供热批处理、隐式建筑热网络，以
 
 ## 仿真与验收画廊
 
-### 航空概念画 · 暮色环境动效
+### 航空概念画 · PanAI 编队视差动画
 
-[![原始航空概念画的循环暮色明暗效果](docs/images/panai-uncrewed-flight-concept-ambient.gif)](docs/images/panai-uncrewed-flight-concept-ambient.mp4)
+[![原图中的前景飞机与 PanAI 字样编队相对地景移动](docs/images/panai-aviation-parallax.gif)](docs/images/panai-aviation-parallax.mp4)
 
-保留原始静态概念图的构图，仅对整幅画面进行循环明暗与色彩变化，未改变任何飞行器位置或生成飞行轨迹。此动效不是物理仿真验收。[原图](docs/images/panai-uncrewed-flight-concept.png) · [MP4 观看](docs/images/panai-uncrewed-flight-concept-ambient.mp4)。
+以原画制作的六秒循环视差动画。[观看 MP4](docs/images/panai-aviation-parallax.mp4) · [查看原画](docs/images/panai-uncrewed-flight-concept.png)
 
 ### 北京天坛祈年殿实景重建
 
