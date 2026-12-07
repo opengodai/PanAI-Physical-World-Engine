@@ -69,6 +69,7 @@ configure_file(heat_exchanger.py physical_ai_heat_exchanger.py COPYONLY)
 configure_file(hydraulic_heat.py physical_ai_hydraulic_heat.py COPYONLY)
 configure_file(thermal_buffer.py physical_ai_thermal_buffer.py COPYONLY)
 configure_file(auxiliary_heat.py physical_ai_auxiliary_heat.py COPYONLY)
+configure_file(thermal_exchange_native.py physical_ai_thermal_exchange_native.py COPYONLY)
 configure_file(fluid_manifold.py physical_ai_fluid_manifold.py COPYONLY)
 configure_file(textile_drying.py physical_ai_textile_drying.py COPYONLY)
 configure_file(cloth.py physical_ai_cloth.py COPYONLY)
@@ -121,6 +122,39 @@ configure_file(backends.json physical_ai_backends.json COPYONLY)
 file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-physical-ai"
   PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 add_custom_target(panai-physical-ai-files)
+find_package(Threads REQUIRED)
+add_library(panai-thermal-exchange SHARED thermal_exchange.cpp)
+add_library(PanAI::ThermalExchange ALIAS panai-thermal-exchange)
+set_target_properties(panai-thermal-exchange PROPERTIES
+  EXPORT_NAME ThermalExchange BUILD_WITH_INSTALL_RPATH TRUE)
+target_include_directories(panai-thermal-exchange PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../include>" "$<INSTALL_INTERFACE:include>")
+target_link_libraries(panai-thermal-exchange PRIVATE Threads::Threads)
+target_compile_features(panai-thermal-exchange PRIVATE cxx_std_17)
+if(PANAI_BUILD_THERMAL_CUDA)
+  target_sources(panai-thermal-exchange PRIVATE thermal_exchange_cuda.cu)
+  set_target_properties(panai-thermal-exchange PROPERTIES CUDA_STANDARD 17 CUDA_STANDARD_REQUIRED ON)
+endif()
+add_dependencies(panai-physical-ai-files panai-thermal-exchange)
+install(TARGETS panai-thermal-exchange LIBRARY DESTINATION bin COMPONENT EngineRuntime)
+install(TARGETS panai-thermal-exchange EXPORT PanAIThermalExchangeTargets
+  LIBRARY DESTINATION lib COMPONENT EngineSDK)
+install(EXPORT PanAIThermalExchangeTargets DESTINATION "${panai_cmake_package}" NAMESPACE PanAI:: COMPONENT EngineSDK)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../include/panai/thermal_exchange.h"
+  DESTINATION include/panai COMPONENT EngineSDK)
+if(BUILD_TESTING)
+  set(thermal_reference_options)
+  if(PANAI_BUILD_THERMAL_CUDA)
+    list(APPEND thermal_reference_options --cuda)
+  endif()
+  if(PANAI_BUILD_PLATFORM)
+    list(APPEND thermal_reference_options --platform-dir "${CMAKE_BINARY_DIR}/platform")
+  endif()
+  add_test(NAME panai-thermal-exchange-reference COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_thermal_exchange.py"
+    "${CMAKE_CURRENT_BINARY_DIR}" ${thermal_reference_options})
+  set_tests_properties(panai-thermal-exchange-reference PROPERTIES TIMEOUT 60)
+endif()
 set(PANAI_FSVOLLIB_INCLUDE_DIR "" CACHE PATH "Directory containing the pinned FSvolLib public headers")
 set(PANAI_FSVOLLIB_LIBRARY "" CACHE FILEPATH "Pinned FSvolLib static library")
 if(PANAI_FSVOLLIB_INCLUDE_DIR OR PANAI_FSVOLLIB_LIBRARY)
@@ -185,6 +219,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_hydraulic_heat.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_thermal_buffer.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_auxiliary_heat.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_thermal_exchange_native.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_fluid_manifold.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_textile_drying.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_cloth.py"

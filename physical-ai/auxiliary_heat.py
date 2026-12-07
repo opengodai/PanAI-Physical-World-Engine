@@ -3,6 +3,7 @@
 from datetime import datetime
 import json
 import math
+import os
 from pathlib import Path
 import re
 import runpy
@@ -135,15 +136,32 @@ def run_job(_backend, _device, request):
     offers = job["availableAuxiliaryW"] if replay else requested
     if not isinstance(offers, list) or len(offers) != len(windows):
         raise ValueError("Electrical offer must cover every original auxiliary heat window")
-    rows = []
-    for index, (window, usable, reserve, offer) in enumerate(zip(windows, eligible, requested, offers, strict=True)):
+    powers, caps = [], []
+    for reserve, offer in zip(requested, offers, strict=True):
         power = scalar(offer, 0, 1e8 * (1 + 1e-9))
         if power > reserve and not math.isclose(power, reserve, rel_tol=1e-9, abs_tol=1e-7):
             raise ValueError("Grid offer exceeds the original auxiliary heat reservation")
-        heat_cap = min(power, reserve) * efficiency if power > 1e-9 else 0.
+        powers.append(power)
+        caps.append(min(power, reserve) * efficiency if power > 1e-9 else 0.)
+    bridge = Path(__file__).with_name("physical_ai_thermal_exchange_native.py")
+    mode = os.environ.get("PANAI_THERMAL_EXCHANGE_MODE", "auto")
+    if mode not in ("auto", "python", "cpu"):
+        raise ValueError("Auxiliary heat supports auto, python or cpu execution")
+    if mode == "python":
+        delivered = None
+    elif bridge.is_file():
+        native = runpy.run_path(str(bridge))["native_integrals"]
+        delivered = native(eligible, caps, mode=mode)
+    elif mode == "cpu":
+        raise RuntimeError("Native thermal exchange bridge unavailable")
+    else:
+        delivered = None
+    rows = []
+    for index, (window, usable, reserve, power, heat_cap) in enumerate(zip(windows, eligible, requested, powers, caps, strict=True)):
         before = max(0., math.fsum(piece.joules(piece.duration) for piece in window))
         eligible_j = max(0., math.fsum(piece.joules(piece.duration) for piece in usable))
-        supplied = math.fsum(piece.delivered(heat_cap) for piece in usable) if heat_cap else 0.
+        supplied = (delivered[index] if delivered is not None else
+                    math.fsum(piece.delivered(heat_cap) for piece in usable) if heat_cap else 0.)
         electric = supplied / efficiency
         tolerance = max(1e-6, 1e-9 * before)
         if (supplied < -tolerance or supplied > min(before, eligible_j) + tolerance or

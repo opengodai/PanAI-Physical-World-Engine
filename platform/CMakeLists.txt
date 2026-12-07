@@ -1,6 +1,12 @@
 find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
 configure_file(app.py.in panai-platform @ONLY)
 configure_file(world_store.py panai_world_store.py COPYONLY)
+if(BUILD_TESTING)
+  find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
+  add_test(NAME panai-world-physical-state COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_world_physical_state.py"
+    "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
 configure_file(world_sessions.py panai_world_sessions.py COPYONLY)
 configure_file(result_transfer.py panai_result_transfer.py COPYONLY)
 configure_file(depth_policy.py panai_depth_policy.py COPYONLY)

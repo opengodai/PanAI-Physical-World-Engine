@@ -1,0 +1,138 @@
+{
+  "independentCases": 128,
+  "invalidInputsRejected": 3,
+  "invalidCouplingInputsRejected": 3,
+  "windows": 256,
+  "segments": 4096,
+  "errors": {
+    "cpuMaxAbsJ": 6.912159733474255e-09,
+    "cpuWorstSample": {
+      "index": 107,
+      "segmentSI": [
+        102.74209372796041,
+        280.012592197254,
+        4.020557804962288,
+        1e-05,
+        831.4571854774659
+      ],
+      "referenceJ": 49982.19354093109,
+      "actualJ": 49982.19354092418,
+      "absoluteErrorJ": 6.912159733474255e-09
+    },
+    "cudaMaxAbsJ": 6.912159733474255e-09,
+    "cudaWorstSample": {
+      "index": 107,
+      "segmentSI": [
+        102.74209372796041,
+        280.012592197254,
+        4.020557804962288,
+        1e-05,
+        831.4571854774659
+      ],
+      "referenceJ": 49982.19354093109,
+      "actualJ": 49982.19354092418,
+      "absoluteErrorJ": 6.912159733474255e-09
+    }
+  },
+  "maxEndToEndFieldDelta": 0.0,
+  "timings": {
+    "python": {
+      "runsS": [
+        0.027831823972519487,
+        0.026479544991161674,
+        0.026443850016221404,
+        0.02654158102814108,
+        0.026648333005141467,
+        0.026827081048395485,
+        0.026832039991859347
+      ],
+      "medianS": 0.026648333005141467
+    },
+    "cpu": {
+      "runsS": [
+        0.01045988203259185,
+        0.00993516796734184,
+        0.011500899970997125,
+        0.009780358988791704,
+        0.00997222401201725,
+        0.009843725012615323,
+        0.009969790989998728
+      ],
+      "medianS": 0.009969790989998728
+    },
+    "cpuSerial": {
+      "runsS": [
+        0.0032206689938902855,
+        0.0032329019741155207,
+        0.0036532420199364424,
+        0.003359005961101502,
+        0.0031749189947731793,
+        0.0032910630106925964,
+        0.0031885229982435703
+      ],
+      "medianS": 0.0032329019741155207
+    },
+    "cpuParallel": {
+      "runsS": [
+        0.002604615001473576,
+        0.0026865259860642254,
+        0.002759208029601723,
+        0.0026435870095156133,
+        0.002085093001369387,
+        0.002388045017141849,
+        0.002248995006084442
+      ],
+      "medianS": 0.002604615001473576
+    },
+    "cuda": {
+      "runsS": [
+        0.0017126050079241395,
+        0.0017111479537561536,
+        0.0016000379691831768,
+        0.001863831013906747,
+        0.0020535890362225473,
+        0.0018078419961966574,
+        0.001903316006064415
+      ],
+      "medianS": 0.0018078419961966574
+    }
+  },
+  "baselineCommit": "41396bd15b8f18cb3f2ae0cc1a3eb31835a0c582",
+  "originalPythonBaseline": {
+    "runsS": [
+      0.025568823039066046,
+      0.025275460036937147,
+      0.025499298993963748,
+      0.02553558105137199,
+      0.0257068729843013
+    ],
+    "medianS": 0.02553558105137199
+  },
+  "profiledOriginalHotspot": {
+    "function": "Deficit.delivered",
+    "cumulativeS": 0.079,
+    "jobCumulativeS": 0.108
+  },
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU",
+    "logicalCpuCount": 24
+  },
+  "worldState": {
+    "worldRevisionRoundTrip": true,
+    "legacyCompatible": true,
+    "staleRevisionRejected": true,
+    "invalidStatesRejected": 8
+  },
+  "regression": {
+    "baseCtestPassed": 8,
+    "fullCtestPassed": 53,
+    "fullCtestFailed": 0,
+    "sdkConsumerInstalledBaseOutput": "500 J",
+    "fullSdkConsumerRequiresExistingManifoldDependency": true
+  },
+  "limitations": [
+    "GPU is explicit comparison backend, not production default",
+    "First civilian thermal/electric workload; results do not generalize to other solvers",
+    "World physicalState optional contract, no automatic migration of all solver states"
+  ]
+}
