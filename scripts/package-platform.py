@@ -173,6 +173,10 @@ def main():
                  args.runtime/"bin/libpanai-thermal-exchange.so",
                  args.runtime/"bin/physical_ai_thermal_network.py",
                  args.runtime/"bin/panai_physical_state_contract.py",
+                 args.runtime/"bin/building_wall.py",
+                 args.runtime/"bin/building_thermal_bridge.py",
+                 args.runtime/"bin/building_energy_model.py",
+                 args.runtime/"share/panai/examples/building-energy-example.json",
                  args.cpp_sdk/"include/panai/thermal_exchange.h",
                  args.cpp_sdk/"lib/libpanai-thermal-exchange.so",
                  args.cpp_sdk/"include/panai/casting.hpp", args.browser_sdk):
