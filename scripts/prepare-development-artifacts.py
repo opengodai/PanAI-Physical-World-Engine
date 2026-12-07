@@ -106,7 +106,14 @@ def main():
             if complete_profile_manifest(profile,destination,files):continue
             blocked.append({"profile":name,"error":"Existing artifact manifest mismatch"});continue
         if profile["kind"]=="host-python":
-            blocked.append({"profile":name,"error":"Host package provisioning required"});continue
+            directory=root/"system-gdal-debs"
+            manifest=directory/"ARTIFACTS.json"
+            expected={r["file"]:r["sha256"] for r in profile.get("hostDependencyArtifacts",[])}
+            if manifest.is_file() and expected:
+                record=json.loads(manifest.read_text())
+                if record.get("files")==expected and all((directory/f).is_file() and sha(directory/f)==h for f,h in expected.items()):
+                    continue
+            blocked.append({"profile":name,"error":"Exact host Deb archive closure required; see recovery guide"});continue
         if profile.get("unresolvedDependencyMetadata"):
             blocked.append({"profile":name,"error":"Unresolved metadata: "+", ".join(profile["unresolvedDependencyMetadata"])});continue
         # Exact local wheels built from locked original source are portable artifacts.

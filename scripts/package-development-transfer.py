@@ -88,13 +88,23 @@ def main():
             if Path(filename).name!=filename:raise ValueError("Invalid partial artifact filename")
             copy(p/filename,out/"wheelhouses"/p.name/filename,sha_value)
         partial_profiles.append(p.name)
-    host_partial=base/"system-gdal-debs/PARTIAL-ARTIFACTS.json"
-    if host_partial.is_file():
-        record=json.loads(host_partial.read_text())
-        copy(host_partial,out/"system-gdal-debs"/host_partial.name)
+    host_folder=base/"system-gdal-debs"
+    host_manifest=host_folder/"ARTIFACTS.json"
+    host_complete=[]
+    if host_manifest.is_file():
+        record=json.loads(host_manifest.read_text())
+        expected={r["file"]:r["sha256"] for r in RUNTIMES["profiles"]["system-gdal"]["hostDependencyArtifacts"]}
+        if record["files"]!=expected or record.get("offlineContainerVerified") is not True:
+            raise ValueError("Incomplete GDAL host artifact manifest")
+        host_complete.append("system-gdal")
+    else:
+        host_manifest=host_folder/"PARTIAL-ARTIFACTS.json"
+    if host_manifest.is_file():
+        record=json.loads(host_manifest.read_text())
+        copy(host_manifest,out/"system-gdal-debs"/host_manifest.name)
         for filename,expected in record["files"].items():
             if Path(filename).name!=filename:raise ValueError("Invalid host artifact filename")
-            copy(host_partial.parent/filename,out/"system-gdal-debs"/filename,expected)
+            copy(host_folder/filename,out/"system-gdal-debs"/filename,expected)
     # Source-built wheels retain their corresponding original source and exact wheel.
     overrides_path=REPO/"development/runtime-artifact-overrides.json"
     if overrides_path.is_file():
@@ -113,10 +123,10 @@ def main():
     if args.git_bundle:copy(args.git_bundle,out/"source"/args.git_bundle.name)
     copy(REPO/"development/bindings.example.json",out/"bindings.example.json")
     copy(REPO/"development/RECOVERY.md",out/"RECOVERY.md")
-    missing=sorted(set(RUNTIMES.get("requiredProfiles",RUNTIMES["profiles"]))-set(wheelhouses))
+    missing=sorted(set(RUNTIMES.get("requiredProfiles",RUNTIMES["profiles"]))-set(wheelhouses)-set(host_complete))
     status={"scope":"local transfer; redistribution rights differ by component",
             "nativeRecoveredComponentCount":21,"vendorComponents":["ovphysx","ovstage","physx_schemas","cuda13"],
-            "artifactProfiles":sorted(wheelhouses),"partialArtifactProfiles":partial_profiles,"missingRequiredProfiles":missing,
+            "artifactProfiles":sorted(set(wheelhouses)|set(host_complete)),"containerHostProfiles":host_complete,"partialArtifactProfiles":partial_profiles,"missingRequiredProfiles":missing,
             "unmappedBackends":[k for k,v in RUNTIMES["backends"].items() if not v.get("profile")]}
     (out/"RECOVERY-STATUS.json").write_text(json.dumps(status,indent=2)+"\n")
     paths=sorted(p for p in out.rglob("*") if p.is_file() and p.name!="SHA256SUMS")

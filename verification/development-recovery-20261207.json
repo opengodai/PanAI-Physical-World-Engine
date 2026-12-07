@@ -77,6 +77,12 @@
       "verifiedPythonPackages": 168,
       "dependencyCheckPassed": true,
       "smoke": "Sofa.Core, Sofa.Simulation and SofaRuntime imported with restored archive and launcher"
+    },
+    "system-gdal": {
+      "offlineRestorePassed": true,
+      "artifactCount": 131,
+      "verifiedDebPackages": 131,
+      "smoke": "GDAL MEM raster write/read exact round-trip in fresh network-disabled Ubuntu container"
     }
   },
   "dependencyClosureResolved": [
@@ -91,16 +97,24 @@
     "reason": "huggingface-hub 1.33.0 dependency conflict"
   },
   "systemGdal": {
-    "status": "authorization-blocked",
-    "httpStatus": 401,
-    "source": "Ubuntu ESM",
-    "missing": [
-      "python3-gdal",
-      "libgdal38",
-      "gdal-bin"
-    ],
-    "note": "No host package changes; the locked NumPy archive was obtained.",
-    "explicitHostBindingVerified": true
+    "status": "offline-container-verified",
+    "initialAuthorizationIssue": "Resolved through authorized sudo downloads",
+    "explicitHostBindingVerified": true,
+    "proof": {
+      "verifiedDebPackages": 131,
+      "gdal": "3.12.2",
+      "numpy": "2.3.5",
+      "python": "3.14.4",
+      "rasterRoundTrip": true
+    },
+    "networkMode": "none",
+    "baseImage": {
+      "name": "ubuntu:26.04",
+      "id": "sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b",
+      "repoDigests": [
+        "ubuntu@sha256:2260313b31c8c011cd2eebe728008efac1b3982be73eb71348ea2648d2c0e09b"
+      ]
+    }
   },
   "sourceBuild": {
     "name": "antlr4-python3-runtime",
@@ -108,9 +122,7 @@
     "metadataMatchesCaptured": true,
     "originalSourceAndBuiltWheelLocked": true
   },
-  "remaining": [
-    "system-gdal"
-  ],
+  "remaining": [],
   "previousVenvDependencyChecksPassed": 14,
   "torchCudaArchiveVerification": {
     "installedRecordEntriesMatched": 12117,
@@ -126,13 +138,12 @@
     ],
     "freshRestoreAndImportPassed": true
   },
-  "preparedNewProfiles": 11,
-  "totalRestoredProfilesIncludingBaseline": 27,
+  "preparedNewProfiles": 12,
+  "totalRestoredProfilesIncludingBaseline": 28,
   "physicalSecondDeviceTested": false,
   "limitations": [
     "Standalone Isaac Sim 6.2.0.0 and CARLA are separate external runtimes",
     "Cosmos model checkpoints and native job validation are separate from package restoration",
-    "All current tests ran on the existing host in fresh directories, not another physical device",
-    "System GDAL three exact Ubuntu ESM packages require authorized access"
+    "All current tests ran on the existing host in fresh directories, not another physical device"
   ]
 }

@@ -68,6 +68,16 @@ sh scripts/bootstrap-development.sh /path/to/recovered /path/to/assets/toolchain
 
 本轮补齐以精确锁定的原始安装包为基础，允许因已证实的依赖冲突纠正锁定清单（记录旧版本）。离线安装后还必须通过 Python 依赖一致性检查及原有版本核验。详见 [专业环境补齐验收记录](../verification/development-recovery-20261207.json)。
 
-System GDAL 精确版本的三个 Ubuntu ESM 原始 Deb 包要求有效的 Ubuntu ESM 访问授权，现有下载返回 HTTP 401。四个宿主软件包的原始索引 SHA256 已锁定；已取得的 NumPy Deb 经过校验，相关 Deb 必须由有权访问的目标设备或用户提供。不用其他版本替换，也不复制或分发授权凭据。
+System GDAL 最初的 ESM HTTP 401 已通过本机合法 Ubuntu Pro 授权解决。完整锁定的 131 个原始 Deb 包均已取得并核对 SHA256。仅用于有权使用的本地迁移，不包含或复制 Ubuntu Pro 授权凭据。
 
-本轮 11 组专业环境通过独立新目录离线恢复；SOFA 原始官方 ZIP 已核对发行资产 SHA256，并在新目录安全解包、从便携 Python 共享库启动 SofaPython3、导入核心模块成功。一个指向发行宿主系统的 CImgPlugin 绝对符号链接被明确排除，完整原始 ZIP 仍在 `vendor-runtime-archives/`。Isaac Lab Python 包及其 169 个依赖已恢复；Isaac Sim 是单独的授权运行时。当前 System GDAL 宿主绑定可通过精确 Deb 版本、Python ABI 与 GDAL/NumPy 导入版本检查，不将其计作新设备离线恢复成功。
+本轮 11 组专业环境通过独立新目录离线恢复；SOFA 原始官方 ZIP 已核对发行资产 SHA256，并在新目录安全解包、从便携 Python 共享库启动 SofaPython3、导入核心模块成功。一个指向发行宿主系统的 CImgPlugin 绝对符号链接被明确排除，完整原始 ZIP 仍在 `vendor-runtime-archives/`。Isaac Lab Python 包及其 169 个依赖已恢复；Isaac Sim 是单独的授权运行时。System GDAL 宿主绑定支持精确 Deb 版本、Python ABI 与 GDAL/NumPy 导入版本检查。另已在新的无网络 Ubuntu 26.04 容器安装完整 131 个 Deb 包，并通过 GDAL 栅格写入读回测试。全部 28 个所需运行环境均已通过离线恢复验收。
+
+### System GDAL 独立离线恢复
+
+在已有锁定 Ubuntu 基础镜像（或先从本地迁移包执行 `docker load -i /path/to/transfer/ubuntu-26.04-image.tar`）的目标设备，从仓库根目录执行：
+
+```sh
+python3 scripts/verify-development-gdal.py /path/to/transfer/system-gdal-debs
+```
+
+该命令校验全部原始包，启动 `--network none` 的独立 Ubuntu 容器，安装精确锁定的依赖并进行 131 项版本核对以及 GDAL/NumPy 栅格往返测试。不会安装宿主系统的软件包。实际开发如使用已配置的宿主 GDAL，可在 bindings 文件中将 `runtimeProfiles.system-gdal` 显式绑定目标宿主的 Python，并由恢复脚本验证版本。
