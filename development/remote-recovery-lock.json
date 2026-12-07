@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "repository": "opengodai/PanAI-Physical-World-Engine",
+  "release": "v0.8.4-dev-recovery.3",
+  "sourceCommit": "a7bd0d6eb5528462b8cfd813d034b8f80a8da4c2",
+  "releaseArchives": [
+    {
+      "file": "PanAI-Development-Recovery-native-assets.tar.gz",
+      "sha256": "bcc11a02fa3b6a19b3842689ab39dc661e41edcc053bdbfd4c7d2992585a9f6b",
+      "size": 318738770
+    },
+    {
+      "file": "PanAI-Development-Recovery-python-wheels.tar.gz",
+      "sha256": "e8caeb13f98250eb767de198ed543cf6791225a92c921162bf66a78f72e2d7b0",
+      "size": 236935695
+    },
+    {
+      "file": "PanAI-Development-Recovery-toolchain-assets.tar.gz",
+      "sha256": "55b316f653fc631795581121181ee72d81595749478f8cb9d97fdde3e81ba098",
+      "size": 138054452
+    },
+    {
+      "file": "PanAI-Development-Recovery-source-built-wheels.tar.gz",
+      "sha256": "38391039f2e78908beb053888c098b7ef942e90cd54102acae8d9fe4c28519ce",
+      "size": 259221
+    }
+  ],
+  "externalVendorComponents": [
+    "ovphysx",
+    "ovstage",
+    "physx_schemas",
+    "cuda13"
+  ],
+  "externalBackends": [
+    "isaac-sim",
+    "carla"
+  ],
+  "note": "Original assets acquired under recipient-side authorization; no redistribution of unreviewed third-party packages.",
+  "vendorRequiredAnchors": {
+    "ovphysx": {
+      "lib/libovphysx.so.0": "0a228d7d069132fd1126187d49e405f2d7074da27618d7aa621c0729c0cd3b8a"
+    },
+    "ovstage": {
+      "bin/libovstage-dynamic.so": "b9ee8a0d3c5ea287c01603c1dacacb4c7a377944fa07971c71bda3e92ba9d4c8"
+    },
+    "physx_schemas": {
+      "physx_usd_schemas/PhysxSchema/resources/plugInfo.json": "61a3865561e03e552eca37770aa472bf93b08eeae19b70ed4ea7b620f1be0b2c"
+    },
+    "cuda13": {
+      "bin/nvcc": "0d3511aa5fe86ae6565618aeebbdd2a7e4fe8affa1980787071199e1cdae07dc"
+    }
+  }
+}

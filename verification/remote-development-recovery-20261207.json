@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "engineVersion": "0.8.4",
+  "baseRecoveryTag": "v0.8.4-dev-recovery.3",
+  "baseCommit": "a7bd0d6eb5528462b8cfd813d034b8f80a8da4c2",
+  "remoteReleaseAssetDigestsVerified": 7,
+  "independentPublicAcquisitionProfiles": [
+    "marine-runtime-env",
+    "orbit-runtime-env"
+  ],
+  "originalColmapWheelVerifiedAndImported": true,
+  "remoteSourceBuiltArchiveDownloaded": true,
+  "fullAssetAssemblyWithOptionalCache": true,
+  "fullAssetAssemblyWithoutCacheTested": false,
+  "wheelCondaProfilesRestored": 27,
+  "gdalOfflineContainerVerified": true,
+  "gdaldpkgCount": 131,
+  "nativeFullBuildPassed": true,
+  "ctestPassed": 51,
+  "ctestFailed": 0,
+  "runtimeExecutableInventoryCount": 44,
+  "runtimeExecutableInventoryMatchesPriorFullBuild": true,
+  "vendorAnchorBindingsVerified": 4,
+  "physicalSecondDeviceTested": false,
+  "externalRequirements": [
+    "Authorized NVIDIA SDKs on target",
+    "Compatible hardware and driver",
+    "Ubuntu Pro/ESM entitlement on connected acquisition host",
+    "Standalone Isaac Sim and CARLA are external"
+  ]
+}

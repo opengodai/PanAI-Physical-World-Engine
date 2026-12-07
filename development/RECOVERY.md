@@ -81,3 +81,23 @@ python3 scripts/verify-development-gdal.py /path/to/transfer/system-gdal-debs
 ```
 
 该命令校验全部原始包，启动 `--network none` 的独立 Ubuntu 容器，安装精确锁定的依赖并进行 131 项版本核对以及 GDAL/NumPy 栅格往返测试。不会安装宿主系统的软件包。实际开发如使用已配置的宿主 GDAL，可在 bindings 文件中将 `runtimeProfiles.system-gdal` 显式绑定目标宿主的 Python，并由恢复脚本验证版本。
+
+## 不依赖原开发机器的完整资产组装
+
+从 GitHub 完整克隆本仓库（非 shallow clone），在联网的 Ubuntu 26.04 x86_64 设备上登录该私有 GitHub 仓库，并准备 Python 3、curl、GitHub CLI、Docker 及合法的 Ubuntu Pro/ESM 下载授权。运行：
+
+```sh
+python3 scripts/prepare-remote-development.py /path/to/panai-offline-assets --apt-sudo
+```
+
+该命令不读取旧开发机的 `transfer-r3`。它按 `remote-recovery-lock.json` 取得已发布且摘要锁定的 GitHub 附件；按原有运行时资产锁取得精确的 PyPI、Conda、PyTorch 原始包；通过目标机器正常授权的 APT 客户端下载原始 Deb；从官方来源取得 SOFA、Gmsh、Open3D 和 COLMAP 原始 SDK；导出锁定 Ubuntu 镜像；并生成完整 Git 历史 bundle 和全目录 SHA256SUMS。已有且哈希一致的文件可续用。APT 使用 `--apt-sudo` 时只下载、不安装、不升级宿主系统。`--cache` 仅是可选加速项。
+
+资产组装完成后，将资产目录与源代码 bundle 移至断网设备。目标设备需有兼容的 Linux x86_64、Docker、编译工具链及 CUDA 硬件/驱动；锁定的工具链 Deb 同样包含在资产目录。授权 SDK 必须由目标用户根据 NVIDIA 相应许可合法取得，而不能通过 GitHub 转发整个企业 SDK。可使用明确的目标本地 bindings JSON，或把已合法安装的 4 个 SDK 放在资产目录的 `vendor-components/ovphysx`、`vendor-components/ovstage`、`vendor-components/physx_schemas`、`vendor-components/cuda13` 下。恢复入口会根据原始 SDK 的锚点摘要检查版本并自动生成目标路径绑定。
+
+```sh
+sh scripts/restore-remote-development.sh /path/to/recovered /path/to/panai-offline-assets
+# 或显式传入目标机器的本地绑定：
+sh scripts/restore-remote-development.sh /path/to/recovered /path/to/panai-offline-assets /path/to/bindings.json
+```
+
+这会在断网容器验证 GDAL，以及从原始资产恢复其余 27 组环境，执行原生完整构建和 CTest。配置、驱动、授权 SDK 与独立 Isaac Sim/CARLA 仍不是可被软件绕过的前置条件；本流程不复制任何许可证凭据，也不上传未核准再分发的专有二进制文件。完全断网的设备当然不能自行从 GitHub 下载，因此应先在具有合法网络及授权的设备组装，再转入断网设备；不再要求使用原开发机保存的 19 GB 文件。
