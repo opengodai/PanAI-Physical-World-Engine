@@ -1,0 +1,22 @@
+{
+  "schemaVersion":1,
+  "buildingId":"civil-two-room-building",
+  "originUtc":"2026-01-01T00:00:00Z",
+  "stepSeconds":900,
+  "rooms":[
+    {"id":"east","initialK":300,"capacityJPerK":600000,"ventilationWPerK":0},
+    {"id":"west","initialK":290,"capacityJPerK":600000,"ventilationWPerK":0}
+  ],
+  "walls":[
+    {"id":"partition","insideRoom":"east","outsideRoom":"west","areaM2":12,
+     "initialK":295,"insideFilmWm2K":8,"outsideFilmWm2K":8,
+     "layers":[{"label":"masonry partition","thicknessM":0.18,"densityKgM3":1800,
+                "specificHeatJkgK":850,"thermalConductivityWmK":0.8,"cells":4}]}
+  ],
+  "weather":[
+    {"outdoorK":280,"roomHeatW":{"east":0,"west":0}},
+    {"outdoorK":280,"roomHeatW":{"east":0,"west":0}},
+    {"outdoorK":280,"roomHeatW":{"east":0,"west":0}},
+    {"outdoorK":280,"roomHeatW":{"east":0,"west":0}}
+  ]
+}

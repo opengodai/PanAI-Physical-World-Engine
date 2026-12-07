@@ -1,0 +1,18 @@
+{
+  "scope": "synthetic civil two-room building and exposed envelope",
+  "closedPartitionFinalRoomK": {
+    "room-east": 295.01390833211485,
+    "room-west": 294.98609166788515
+  },
+  "coupledNodes": 10,
+  "windows": 96,
+  "referenceTemperatureSamples": 960,
+  "maximumTemperatureErrorK": 1.4097167877480388e-11,
+  "maximumEnergyResidualJ": 1.5664845705032349e-06,
+  "unknownRoomRejected": true,
+  "cliSmoke": {
+    "passed": true,
+    "elapsedSeconds": 3600,
+    "verifiedReceiptFiles": 3
+  }
+}

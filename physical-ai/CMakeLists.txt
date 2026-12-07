@@ -180,6 +180,10 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_building_thermal_bridge.py"
     "${CMAKE_CURRENT_BINARY_DIR}")
   set_tests_properties(panai-building-thermal-bridge PROPERTIES TIMEOUT 60)
+  add_test(NAME panai-building-energy-model COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_building_energy_model.py"
+    "${CMAKE_CURRENT_BINARY_DIR}")
+  set_tests_properties(panai-building-energy-model PROPERTIES TIMEOUT 60)
 endif()
 set(PANAI_FSVOLLIB_INCLUDE_DIR "" CACHE PATH "Directory containing the pinned FSvolLib public headers")
 set(PANAI_FSVOLLIB_LIBRARY "" CACHE FILEPATH "Pinned FSvolLib static library")
