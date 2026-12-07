@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "baselineCommit": "7a7c5f47b8cce5c59cb3a1a5db5fbeb15fb57d74",
+  "freshPhysicalDeviceTested": false,
+  "newOfflineRestores": {
+    "gazebo": {
+      "offlineRestorePassed": true,
+      "artifactCount": 322,
+      "verifiedPythonPackages": 7,
+      "smoke": "gz CLI help with restored bin PATH"
+    },
+    "moose": {
+      "offlineRestorePassed": true,
+      "artifactCount": 336,
+      "verifiedPythonPackages": 97,
+      "smoke": "moose-opt --version: snapshot-20-10-27-58570-g08315af82e"
+    },
+    "drake": {
+      "offlineRestorePassed": true,
+      "artifactCount": 14,
+      "verifiedPythonPackages": 14,
+      "smoke": "pydrake MathematicalProgram constructed",
+      "dependencyCheckPassed": true
+    },
+    "grid-runtime-env": {
+      "offlineRestorePassed": true,
+      "artifactCount": 50,
+      "verifiedPythonPackages": 50,
+      "smoke": "pandas 3.1.1 and numpy 2.5.5 imported",
+      "dependencyCheckPassed": true
+    },
+    "crowd-runtime-env": {
+      "offlineRestorePassed": true,
+      "artifactCount": 22,
+      "verifiedPythonPackages": 22,
+      "smoke": "jupedsim, VTK 9.7.2, PySide6 6.12.1 imported",
+      "dependencyCheckPassed": true
+    },
+    "backend-env": {
+      "offlineRestorePassed": true,
+      "artifactCount": 77,
+      "verifiedPythonPackages": 77,
+      "smoke": "PyTorch 2.13.0+cpu and MuJoCo 4.0.1 imported",
+      "dependencyCheckPassed": true
+    },
+    "physicsnemo": {
+      "offlineRestorePassed": true,
+      "artifactCount": 123,
+      "verifiedPythonPackages": 123,
+      "smoke": "PhysicsNeMo 2.3.0 and PyTorch 2.13.0+cpu imported",
+      "dependencyCheckPassed": true
+    },
+    "cosmos": {
+      "offlineRestorePassed": true,
+      "artifactCount": 88,
+      "verifiedPythonPackages": 88,
+      "dependencyCheckPassed": true,
+      "smoke": "cosmos_guardrail and PyTorch 2.13.0+cu132 imported; CUDA available"
+    },
+    "native-env": {
+      "offlineRestorePassed": true,
+      "artifactCount": 96,
+      "verifiedPythonPackages": 96,
+      "dependencyCheckPassed": true,
+      "smoke": "PyTorch 2.13.0+cu132 and MuJoCo 4.0.1 imported; CUDA available"
+    },
+    "isaac-env": {
+      "offlineRestorePassed": true,
+      "artifactCount": 169,
+      "verifiedPythonPackages": 169,
+      "dependencyCheckPassed": true,
+      "smoke": "Isaac Lab 3.0.0 imported; standalone Isaac Sim not included"
+    },
+    "sofa": {
+      "offlineRestorePassed": true,
+      "artifactCount": 168,
+      "verifiedPythonPackages": 168,
+      "dependencyCheckPassed": true,
+      "smoke": "Sofa.Core, Sofa.Simulation and SofaRuntime imported with restored archive and launcher"
+    }
+  },
+  "dependencyClosureResolved": [
+    "crowd-runtime-env",
+    "physicsnemo",
+    "cosmos"
+  ],
+  "cosmosPinCorrection": {
+    "name": "hf-xet",
+    "from": "1.5.2",
+    "to": "1.8.0",
+    "reason": "huggingface-hub 1.33.0 dependency conflict"
+  },
+  "systemGdal": {
+    "status": "authorization-blocked",
+    "httpStatus": 401,
+    "source": "Ubuntu ESM",
+    "missing": [
+      "python3-gdal",
+      "libgdal38",
+      "gdal-bin"
+    ],
+    "note": "No host package changes; the locked NumPy archive was obtained.",
+    "explicitHostBindingVerified": true
+  },
+  "sourceBuild": {
+    "name": "antlr4-python3-runtime",
+    "version": "4.9.3",
+    "metadataMatchesCaptured": true,
+    "originalSourceAndBuiltWheelLocked": true
+  },
+  "remaining": [
+    "system-gdal"
+  ],
+  "previousVenvDependencyChecksPassed": 14,
+  "torchCudaArchiveVerification": {
+    "installedRecordEntriesMatched": 12117,
+    "installedRecordMismatches": 0,
+    "metadataMatches": true,
+    "zipCrcPassed": true
+  },
+  "sofaVendorArchive": {
+    "originalPublisherDigestMatches": true,
+    "archiveRecoveredToFreshDirectory": true,
+    "excludedExternalSymlinks": [
+      "SOFA_v26.06.00_Linux/plugins/CImgPlugin/lib/libz.so"
+    ],
+    "freshRestoreAndImportPassed": true
+  },
+  "preparedNewProfiles": 11,
+  "totalRestoredProfilesIncludingBaseline": 27,
+  "physicalSecondDeviceTested": false,
+  "limitations": [
+    "Standalone Isaac Sim 6.2.0.0 and CARLA are separate external runtimes",
+    "Cosmos model checkpoints and native job validation are separate from package restoration",
+    "All current tests ran on the existing host in fresh directories, not another physical device",
+    "System GDAL three exact Ubuntu ESM packages require authorized access"
+  ]
+}

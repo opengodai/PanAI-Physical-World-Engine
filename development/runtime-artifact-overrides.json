@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "sourceBuiltWheels": {
+    "antlr4-python3-runtime==4.9.3": {
+      "file": "antlr4_python3_runtime-4.9.3-py3-none-any.whl",
+      "sha256": "236d507fcc2d3d50bb186d43c018d97dbe59299c70f0e4f747a3717e9c4428ae",
+      "source": {
+        "file": "antlr4-python3-runtime-4.9.3.tar.gz",
+        "url": "https://files.pythonhosted.org/packages/3e/38/7859ff46355f76f8d19459005ca000b6e7012f2f1ca597746cbcd1fbfe5e/antlr4-python3-runtime-4.9.3.tar.gz",
+        "sha256": "f224469b4168294902bb1efa80a8bf7855f24c99aef99cbefc1bcd3cce77881b"
+      },
+      "buildTool": "setuptools 78.1.0",
+      "metadataSha256": "bf325e5155318385a2fcc4680742da710bbadf13a3d1c0979a98b3487980f261"
+    }
+  },
+  "originalWheels": {
+    "sofa": {
+      "torch": {
+        "file": "torch-2.11.0+cpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "sha256": "f82e2ae20c1545bb03997d1cc3143d94e14b800038669ee1aca45808a9acc338",
+        "url": "https://download-r2.pytorch.org/whl/cpu/torch-2.11.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl"
+      },
+      "torchvision": {
+        "file": "torchvision-0.26.0+cpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "sha256": "cf547dc0975eb40bc3249be4ccbeb736597d2c3ece305b1c4e5b7a5dd7363567",
+        "url": "https://download-r2.pytorch.org/whl/cpu/torchvision-0.26.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl"
+      }
+    },
+    "isaac-env": {
+      "torch": {
+        "file": "torch-2.11.0+cpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "sha256": "f82e2ae20c1545bb03997d1cc3143d94e14b800038669ee1aca45808a9acc338",
+        "url": "https://download-r2.pytorch.org/whl/cpu/torch-2.11.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl"
+      },
+      "torchvision": {
+        "file": "torchvision-0.26.0+cpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "sha256": "cf547dc0975eb40bc3249be4ccbeb736597d2c3ece305b1c4e5b7a5dd7363567",
+        "url": "https://download-r2.pytorch.org/whl/cpu/torchvision-0.26.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl"
+      }
+    },
+    "physicsnemo": {
+      "torch": {
+        "file": "torch-2.13.0+cpu-cp313-cp313-manylinux_2_28_x86_64.whl",
+        "sha256": "3fbf9c9d1f3c10c2d59d04aca426dee9ccc6ceb32d255c61e93acc3b4f75fae6",
+        "url": "https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp313-cp313-manylinux_2_28_x86_64.whl"
+      },
+      "torchvision": {
+        "file": "torchvision-0.28.0+cpu-cp313-cp313-manylinux_2_28_x86_64.whl",
+        "sha256": "c6373ec4c2f922e89f45ac91889404d312ba29a31f205b0ad9a725a3894ca246",
+        "url": "https://download-r2.pytorch.org/whl/cpu/torchvision-0.28.0%2Bcpu-cp313-cp313-manylinux_2_28_x86_64.whl"
+      }
+    },
+    "backend-env": {
+      "torch": {
+        "file": "torch-2.13.0+cpu-cp313-cp313-manylinux_2_28_x86_64.whl",
+        "sha256": "3fbf9c9d1f3c10c2d59d04aca426dee9ccc6ceb32d255c61e93acc3b4f75fae6",
+        "url": "https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp313-cp313-manylinux_2_28_x86_64.whl"
+      },
+      "torchvision": {
+        "file": "torchvision-0.28.0+cpu-cp313-cp313-manylinux_2_28_x86_64.whl",
+        "sha256": "c6373ec4c2f922e89f45ac91889404d312ba29a31f205b0ad9a725a3894ca246",
+        "url": "https://download-r2.pytorch.org/whl/cpu/torchvision-0.28.0%2Bcpu-cp313-cp313-manylinux_2_28_x86_64.whl"
+      }
+    },
+    "native-env": {
+      "torch": {
+        "file": "torch-2.13.0+cu132-cp314-cp314-manylinux_2_28_x86_64.whl",
+        "sha256": "24ff9f41f472409d298d284974e23e3e592330bfd53429557ea59bffa499aba8",
+        "url": "https://download-r2.pytorch.org/whl/cu132/torch-2.13.0%2Bcu132-cp314-cp314-manylinux_2_28_x86_64.whl",
+        "verification": "Publisher HTTPS download; installed RECORD overlap identical and metadata matches; publisher index omitted SHA-256"
+      }
+    },
+    "cosmos": {
+      "torch": {
+        "file": "torch-2.13.0+cu132-cp314-cp314-manylinux_2_28_x86_64.whl",
+        "sha256": "24ff9f41f472409d298d284974e23e3e592330bfd53429557ea59bffa499aba8",
+        "url": "https://download-r2.pytorch.org/whl/cu132/torch-2.13.0%2Bcu132-cp314-cp314-manylinux_2_28_x86_64.whl",
+        "verification": "Publisher HTTPS download; installed RECORD overlap identical and metadata matches; publisher index omitted SHA-256"
+      },
+      "torchvision": {
+        "file": "torchvision-0.28.0+cu132-cp314-cp314-manylinux_2_28_x86_64.whl",
+        "sha256": "a5d220edb5da3f31fbc95b29504152e0c1834a973ac65973bf1cdeae29e9378b",
+        "url": "https://download-r2.pytorch.org/whl/cu132/torchvision-0.28.0%2Bcu132-cp314-cp314-manylinux_2_28_x86_64.whl"
+      }
+    }
+  },
+  "vendorRuntimeArchives": {
+    "sofa": {
+      "file": "SOFA_v26.06.00_Linux_Python3.12.zip",
+      "sha256": "2a5c80dd012a433c36bae11ed06df701eb447387b6d2657410b2ef76ff2e32be",
+      "url": "https://github.com/sofa-framework/sofa/releases/download/v26.06.00/SOFA_v26.06.00_Linux_Python3.12.zip",
+      "site": "SOFA_v26.06.00_Linux/plugins/SofaPython3/lib/python3/site-packages",
+      "license": "Vendor archive contains LGPL notice; local transfer only pending redistribution review"
+    }
+  }
+}

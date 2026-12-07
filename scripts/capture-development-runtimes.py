@@ -61,7 +61,7 @@ def main():
                 raw=json.loads(f.read_text())
                 entry={k:raw[k] for k in ("name","version","build","sha256","md5","size") if raw.get(k) is not None}
                 url=raw.get("url","")
-                if re.fullmatch(r"https://(?:conda\.anaconda\.org|repo\.anaconda\.com)/[^?#]+",url):
+                if re.fullmatch(r"https://(?:conda\.anaconda\.org|repo\.anaconda\.com|conda\.software\.inl\.gov)/[^?#]+",url):
                     entry["url"]=url
                 pkgs.append(entry)
             profile["condaPackages"]=pkgs

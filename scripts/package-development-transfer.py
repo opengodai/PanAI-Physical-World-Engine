@@ -88,6 +88,27 @@ def main():
             if Path(filename).name!=filename:raise ValueError("Invalid partial artifact filename")
             copy(p/filename,out/"wheelhouses"/p.name/filename,sha_value)
         partial_profiles.append(p.name)
+    host_partial=base/"system-gdal-debs/PARTIAL-ARTIFACTS.json"
+    if host_partial.is_file():
+        record=json.loads(host_partial.read_text())
+        copy(host_partial,out/"system-gdal-debs"/host_partial.name)
+        for filename,expected in record["files"].items():
+            if Path(filename).name!=filename:raise ValueError("Invalid host artifact filename")
+            copy(host_partial.parent/filename,out/"system-gdal-debs"/filename,expected)
+    # Source-built wheels retain their corresponding original source and exact wheel.
+    overrides_path=REPO/"development/runtime-artifact-overrides.json"
+    if overrides_path.is_file():
+        overrides=json.loads(overrides_path.read_text())
+        for entry in overrides.get("vendorRuntimeArchives",{}).values():
+            source=base/"vendor-runtime-archives"/entry["file"]
+            if source.is_file():copy(source,out/"vendor-runtime-archives"/entry["file"],entry["sha256"])
+        for entry in overrides.get("sourceBuiltWheels",{}).values():
+            source=entry["source"]
+            source_dir=base/"source-built-wheels"
+            if (source_dir/source["file"]).is_file():
+                copy(source_dir/source["file"],out/"source-built-wheels"/source["file"],source["sha256"])
+            if (source_dir/entry["file"]).is_file():
+                copy(source_dir/entry["file"],out/"source-built-wheels"/entry["file"],entry["sha256"])
     if (base/"ubuntu-26.04-image.tar").is_file():copy(base/"ubuntu-26.04-image.tar",out/"ubuntu-26.04-image.tar")
     if args.git_bundle:copy(args.git_bundle,out/"source"/args.git_bundle.name)
     copy(REPO/"development/bindings.example.json",out/"bindings.example.json")

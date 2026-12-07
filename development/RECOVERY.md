@@ -61,3 +61,13 @@ sh scripts/bootstrap-development.sh /path/to/recovered /path/to/assets/toolchain
 已在全新目标目录使用 21 个从归档恢复的原生组件和 4 个明确的 NVIDIA/CUDA 宿主组件完成全量 Release 构建、安装与 51 项 CTest。新工作台的 Chrono 到 Newton 原始工况复用通过。另在未联网的 Ubuntu 26.04 容器安装精确锁定的工具链 Deb，使用原始便携 Python/uv 归档重新编译并安装基础引擎，4 项 CTest 通过。断网容器也通过 Newton CPU 数值算例、JSBSim 模型读取和浏览器 SDK 编译及 4 项测试。
 
 详细记录见 [跨设备恢复验收](../verification/development-recovery-20261205.json)。实际验证设备为当前宿主机及其独立网络隔离容器。尚未连接另一台物理设备；全部专业求解器、商业/授权工具和模型数据的恢复仍需实际取得对应资产并逐项验收。
+
+## 2026-12-07 专业环境补齐
+
+新增的 `runtime-artifact-overrides.json` 锁定 PyTorch 官方专用软件源及 ANTLR 4.9.3 源码构建 wheel。该 ANTLR wheel 的 METADATA 与旧安装完全一致；原始源码与已构建 wheel 一并保留在本地迁移目录 `source-built-wheels/`，恢复前分别校验。普通 wheel 仍需同时通过原始文件 SHA256 与安装元数据核验；存在多个同版本 build tag 时按元数据匹配选择。Conda 软件包的版本 epoch（例如 x264 的 `!`）应使用原始文件名，而不是百分号转义后的名称。
+
+本轮补齐以精确锁定的原始安装包为基础，允许因已证实的依赖冲突纠正锁定清单（记录旧版本）。离线安装后还必须通过 Python 依赖一致性检查及原有版本核验。详见 [专业环境补齐验收记录](../verification/development-recovery-20261207.json)。
+
+System GDAL 精确版本的三个 Ubuntu ESM 原始 Deb 包要求有效的 Ubuntu ESM 访问授权，现有下载返回 HTTP 401。四个宿主软件包的原始索引 SHA256 已锁定；已取得的 NumPy Deb 经过校验，相关 Deb 必须由有权访问的目标设备或用户提供。不用其他版本替换，也不复制或分发授权凭据。
+
+本轮 11 组专业环境通过独立新目录离线恢复；SOFA 原始官方 ZIP 已核对发行资产 SHA256，并在新目录安全解包、从便携 Python 共享库启动 SofaPython3、导入核心模块成功。一个指向发行宿主系统的 CImgPlugin 绝对符号链接被明确排除，完整原始 ZIP 仍在 `vendor-runtime-archives/`。Isaac Lab Python 包及其 169 个依赖已恢复；Isaac Sim 是单独的授权运行时。当前 System GDAL 宿主绑定可通过精确 Deb 版本、Python ABI 与 GDAL/NumPy 导入版本检查，不将其计作新设备离线恢复成功。

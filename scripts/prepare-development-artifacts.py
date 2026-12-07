@@ -2,21 +2,44 @@
 """Populate an offline recovery asset directory from the explicit development locks."""
 import argparse
 import hashlib
+import email
+import re
+import zipfile
 import json
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 import urllib.request
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 
 REPO=Path(__file__).resolve().parents[1]
 NATIVE=json.loads((REPO/"development/native-lock.json").read_text())
 RUNTIMES=json.loads((REPO/"development/runtime-lock.json").read_text())
 TOOLS=json.loads((REPO/"development/toolchain-lock.json").read_text())
+OVERRIDES=json.loads((REPO/"development/runtime-artifact-overrides.json").read_text())
 
 
 def sha(path):
     with path.open("rb") as stream:return hashlib.file_digest(stream,"sha256").hexdigest()
+
+
+def complete_profile_manifest(profile,destination,files):
+    if not all(Path(f).name==f and (destination/f).is_file() and not (destination/f).is_symlink() and sha(destination/f)==h for f,h in files.items()):
+        return False
+    if profile["kind"]=="conda":
+        expected={unquote(Path(urlparse(p["url"]).path).name) for p in profile["condaPackages"]}
+        return expected==set(files)
+    def canon(name):return re.sub(r"[-_.]+","-",name).lower()
+    expected={(canon(p["name"]),p["version"]) for p in profile["packages"]}
+    observed=set()
+    for filename in files:
+        if not filename.endswith(".whl"):return False
+        with zipfile.ZipFile(destination/filename) as wheel:
+            metadata,=[n for n in wheel.namelist() if n.endswith(".dist-info/METADATA") and len(Path(n).parts)==2]
+            msg=email.message_from_bytes(wheel.read(metadata))
+            observed.add((canon(msg["Name"]),msg["Version"]))
+    return expected==observed and len(files)==len(expected)
 
 
 def public_archive(spec,output):
@@ -72,15 +95,32 @@ def main():
         blocked.extend({"backend":k,"error":"External runtime not observed"} for k,v in RUNTIMES["backends"].items() if not v.get("profile"))
     for name in profiles:
         profile=RUNTIMES["profiles"][name]
+        vendor=OVERRIDES.get("vendorRuntimeArchives",{}).get(name)
+        if vendor:
+            try:public_archive(vendor,root/"vendor-runtime-archives")
+            except Exception as error:
+                blocked.append({"profile":name,"error":"Vendor archive: "+str(error)[:300]})
         destination=root/"wheelhouses"/name
         if (destination/"ARTIFACTS.json").is_file():
             files=json.loads((destination/"ARTIFACTS.json").read_text())["files"]
-            if all((destination/f).is_file() and sha(destination/f)==h for f,h in files.items()):continue
+            if complete_profile_manifest(profile,destination,files):continue
             blocked.append({"profile":name,"error":"Existing artifact manifest mismatch"});continue
         if profile["kind"]=="host-python":
             blocked.append({"profile":name,"error":"Host package provisioning required"});continue
         if profile.get("unresolvedDependencyMetadata"):
             blocked.append({"profile":name,"error":"Unresolved metadata: "+", ".join(profile["unresolvedDependencyMetadata"])});continue
+        # Exact local wheels built from locked original source are portable artifacts.
+        if profile["kind"]=="venv":
+            destination.mkdir(parents=True,exist_ok=True)
+            for package in profile["packages"]:
+                key=package["name"].lower().replace("_","-")+"=="+package["version"]
+                entry=OVERRIDES.get("sourceBuiltWheels",{}).get(key)
+                if not entry:continue
+                source=root/"source-built-wheels"/entry["file"]
+                target=destination/entry["file"]
+                if not target.exists() and source.is_file():
+                    if sha(source)!=entry["sha256"]:raise ValueError("Source-built artifact checksum mismatch")
+                    shutil.copy2(source,target)
         script="fetch-development-conda.py" if profile["kind"]=="conda" else "fetch-development-wheels.py"
         destination.parent.mkdir(parents=True,exist_ok=True)
         try:

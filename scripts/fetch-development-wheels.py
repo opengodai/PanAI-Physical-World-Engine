@@ -15,17 +15,20 @@ import zipfile
 try:
     from packaging.tags import sys_tags, cpython_tags, compatible_tags, platform_tags
     from packaging.utils import parse_wheel_filename, canonicalize_name
+    from packaging.version import Version
 except ImportError:
     from pip._vendor.packaging.tags import sys_tags, cpython_tags, compatible_tags, platform_tags
     from pip._vendor.packaging.utils import parse_wheel_filename, canonicalize_name
+    from pip._vendor.packaging.version import Version
 
 REPO=Path(__file__).resolve().parents[1]
 LOCK=json.loads((REPO/"development/runtime-lock.json").read_text())
+OVERRIDES=json.loads((REPO/"development/runtime-artifact-overrides.json").read_text())
 
 
 def request(url):
     parsed=urlparse(url)
-    if parsed.scheme!="https" or parsed.hostname not in ("pypi.org","files.pythonhosted.org","github.com"):
+    if parsed.scheme!="https" or parsed.hostname not in ("pypi.org","files.pythonhosted.org","github.com","download-r2.pytorch.org"):
         raise ValueError("Only official public PyPI artifact URLs are supported")
     return urllib.request.urlopen(url,timeout=60)
 
@@ -53,7 +56,16 @@ def main():
     artifacts={}
     for package in profile["packages"]:
         name,release=package["name"],package["version"]
-        locked=package.get("originalArtifact")
+        built=OVERRIDES["sourceBuiltWheels"].get(f"{canonicalize_name(name)}=={release}")
+        if built:
+            target=args.output/built["file"]
+            if not target.is_file():raise ValueError(f"Provide the locked source-built wheel: {built['file']}")
+            with target.open("rb") as stream:actual=hashlib.file_digest(stream,"sha256").hexdigest()
+            if actual!=built["sha256"] or package["metadataSha256"]!=built["metadataSha256"]:raise ValueError("Source-built wheel differs from lock")
+            artifacts[target.name]={"sha256":actual,"source":built["source"]["url"],"sourceArchive":built["source"],"license":package.get("license")}
+            print(target.name,target.stat().st_size,flush=True)
+            continue
+        locked=package.get("originalArtifact") or OVERRIDES["originalWheels"].get(args.profile,{}).get(canonicalize_name(name))
         if locked:
             candidates_source=[{"filename":locked["file"],"url":locked["url"],
                 "digests":{"sha256":locked["sha256"]},"packagetype":"bdist_wheel"}]
@@ -65,10 +77,24 @@ def main():
             if item["packagetype"]!="bdist_wheel":continue
             normalized,wheel_version,_,tags=parse_wheel_filename(item["filename"])
             supported=[ranking[tag] for tag in tags if tag in ranking]
-            if supported and normalized==canonicalize_name(name):
+            if supported and normalized==canonicalize_name(name) and wheel_version==Version(release):
                 candidates.append((min(supported),item["filename"],item))
         if not candidates:raise ValueError(f"No compatible public wheel for {name}=={release}")
-        _,filename,artifact=min(candidates,key=lambda item:(item[0],item[1]))
+        candidates.sort(key=lambda item:(item[0],item[1]))
+        if len(candidates)>1:
+            # Multiple build tags may share a version but encode different metadata.
+            # Select the original observed metadata rather than the lexical first wheel.
+            matching=[]
+            for candidate in candidates:
+                item=candidate[2]
+                if urlparse(item["url"]).hostname!="files.pythonhosted.org":continue
+                try:
+                    with request(item["url"]+".metadata") as response:
+                        h=hashlib.sha256(response.read().replace(b"\r\n",b"\n")).hexdigest()
+                except OSError:continue
+                if h==package["metadataSha256"]:matching.append(candidate)
+            if matching:candidates=matching
+        _,filename,artifact=candidates[0]
         target=args.output/filename
         sha=hashlib.sha256()
         reused=False
@@ -81,13 +107,9 @@ def main():
                 reused=True
             else:
                 raise ValueError(f"Existing incomplete artifact; move it aside before resuming: {filename}")
-        for manifest_path in args.output.parent.glob("*/ARTIFACTS.json"):
+        for candidate in args.output.parent.glob("*/"+filename):
             if reused:break
-            manifest=json.loads(manifest_path.read_text())
-            if manifest.get("files",{}).get(filename)!=artifact["digests"]["sha256"]:
-                continue
-            candidate=manifest_path.parent/filename
-            if not candidate.is_file():continue
+            if candidate==target or not candidate.is_file() or candidate.is_symlink():continue
             with candidate.open("rb") as stream:
                 if hashlib.file_digest(stream,"sha256").hexdigest()!=artifact["digests"]["sha256"]:
                     continue
@@ -97,15 +119,18 @@ def main():
             reused=True
             break
         if not reused:
-            with request(artifact["url"]) as response,target.open("xb") as stream:
+            partial=target.with_name(target.name+".partial")
+            with request(artifact["url"]) as response,partial.open("wb") as stream:
                 while block:=response.read(1024*1024):
                     stream.write(block)
                     sha.update(block)
+            if sha.hexdigest()!=artifact["digests"]["sha256"]:raise ValueError(f"PyPI digest mismatch: {filename}")
+            partial.rename(target)
         if sha.hexdigest()!=artifact["digests"]["sha256"]:raise ValueError(f"PyPI digest mismatch: {filename}")
         with zipfile.ZipFile(target) as wheel:
             metadata_file,= [i for i in wheel.namelist()
                              if i.endswith(".dist-info/METADATA") and len(Path(i).parts)==2]
-            installed_digest=hashlib.sha256(wheel.read(metadata_file)).hexdigest()
+            installed_digest=hashlib.sha256(wheel.read(metadata_file).replace(b"\r\n",b"\n")).hexdigest()
             if installed_digest!=package["metadataSha256"]:
                 raise ValueError(f"Wheel metadata differs from the captured installation: {filename}")
         artifacts[filename]={"sha256":sha.hexdigest(),"source":artifact["url"],"license":package.get("license")}

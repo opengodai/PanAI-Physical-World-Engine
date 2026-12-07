@@ -7,19 +7,23 @@ import json
 import os
 from pathlib import Path
 import re
+import posixpath
+import stat
 import shutil
+import shlex
 import subprocess
 import sys
 import tarfile
 import tempfile
 import zipfile
 from types import SimpleNamespace
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 
 REPO = Path(__file__).resolve().parents[1]
 NATIVE = json.loads((REPO / "development/native-lock.json").read_text())
 RUNTIMES = json.loads((REPO / "development/runtime-lock.json").read_text())
 TOOLCHAIN = json.loads((REPO / "development/toolchain-lock.json").read_text())
+OVERRIDES = json.loads((REPO / "development/runtime-artifact-overrides.json").read_text())
 
 
 def run(argv, *, env=None, cwd=None, timeout=600):
@@ -135,6 +139,61 @@ def build(args):
     print(json.dumps({"build":str(build_dir),"full":args.full,"testsRequested":args.test,"status":"built-and-installed"}))
 
 
+def restore_vendor_site(root,profile,artifacts):
+    spec=OVERRIDES.get("vendorRuntimeArchives",{}).get(profile)
+    if not spec:return {}
+    archive=artifacts.parent.parent/"vendor-runtime-archives"/spec["file"]
+    if not archive.is_file():return {}
+    if digest(archive)!=spec["sha256"]:raise ValueError("Vendor runtime archive checksum mismatch")
+    target=root/"vendor-runtimes"/profile
+    if target.exists():raise FileExistsError(target)
+    target.parent.mkdir(parents=True,exist_ok=True)
+    excluded=[]
+    with tempfile.TemporaryDirectory(dir=target.parent,prefix=profile+"-") as directory:
+        stage=Path(directory)
+        with zipfile.ZipFile(archive) as stream:
+            links=[]
+            for entry in stream.infolist():
+                name=Path(entry.filename)
+                if name.is_absolute() or ".." in name.parts or not name.parts:raise ValueError("Invalid vendor archive path")
+                dest=stage/name
+                mode=entry.external_attr>>16
+                if stat.S_ISLNK(mode):
+                    link=stream.read(entry).decode()
+                    resolved=posixpath.normpath(posixpath.join(posixpath.dirname(entry.filename),link))
+                    if link.startswith("/") or not resolved.startswith(name.parts[0]+"/"):
+                        if entry.filename!="SOFA_v26.06.00_Linux/plugins/CImgPlugin/lib/libz.so":
+                            raise ValueError("Vendor archive contains an external symlink")
+                        excluded.append(entry.filename)
+                        continue
+                    links.append((dest,link));continue
+                if entry.is_dir():dest.mkdir(parents=True,exist_ok=True);continue
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                with stream.open(entry) as src,dest.open("xb") as dst:shutil.copyfileobj(src,dst)
+                if mode:dest.chmod(mode&0o777)
+            for dest,link in links:
+                if any(p.is_symlink() for p in dest.parents if p!=stage):
+                    raise ValueError("Nested vendor archive symlink")
+                dest.parent.mkdir(parents=True,exist_ok=True);dest.symlink_to(link)
+        site=stage/spec["site"]
+        if not site.is_dir():raise ValueError("Locked vendor Python site absent")
+        stage.rename(target)
+    (target/".PANAI-VENDOR.json").write_text(json.dumps({"archiveSha256":spec["sha256"],"excludedExternalSymlinks":excluded},indent=2)+"\n")
+    return {"SOFA_PLUGIN_SITE":str(target/spec["site"])}
+
+
+def create_sofa_launcher(target,site,python):
+    libdirs=json.loads(subprocess.check_output([python,"-B","-c","import json,sys,sysconfig; print(json.dumps([sys.base_prefix+'/lib',sysconfig.get_config_var('LIBDIR')]))"],text=True,timeout=30))
+    libdir=next((d for d in libdirs if d and (Path(d)/"libpython3.12.so.1.0").is_file()),None)
+    if not libdir:raise ValueError("Missing portable Python shared library")
+    sofa_root=site.parents[4]
+    libraries=":".join((libdir,str(sofa_root/"lib"),str(sofa_root/"plugins/SofaPython3/lib")))
+    launcher=target/"bin/panai-python"
+    launcher.write_text("#!/bin/sh\nexport SOFA_ROOT="+shlex.quote(str(sofa_root))+"\nexport LD_LIBRARY_PATH="+shlex.quote(libraries)+'"${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\nexec "$(dirname "$0")/python" "$@"\n')
+    launcher.chmod(0o755)
+    return launcher
+
+
 def restore_python(args):
     profile=RUNTIMES["profiles"][args.profile]
     if profile["kind"]=="host-python":
@@ -145,6 +204,9 @@ def restore_python(args):
     supplied={}
     if getattr(args,"bindings",None):
         supplied=json.loads(args.bindings.read_text()).get("runtimeVendorSites",{}).get(args.profile,{})
+    if vendor_keys:
+        restored_vendor=restore_vendor_site(args.root.resolve(),args.profile,args.artifacts.resolve())
+        supplied.update(restored_vendor)
     if any(key not in supplied or not Path(supplied[key]).is_dir() for key in vendor_keys):
         raise ValueError(f"Vendor Python site bindings required: {vendor_keys}")
     target=args.root.resolve()/"runtimes"/args.profile
@@ -171,12 +233,13 @@ def restore_python(args):
         for package in profile["condaPackages"]:
             url=package.get("url")
             if not url: raise ValueError(f"Missing locked origin for {package['name']}")
-            name=Path(urlparse(url).path).name
+            name=unquote(Path(urlparse(url).path).name)
+            if Path(name).name!=name:raise ValueError("Invalid Conda filename")
             p=artifacts/name
             algorithm="sha256" if package.get("sha256") else "md5"
             if name not in files or digest(p,algorithm)!=package[algorithm]:
                 raise ValueError(f"Missing or incorrect conda package: {name}")
-            explicit.append(p.as_uri()+"#"+package[algorithm])
+            explicit.append(p.as_uri().replace("%21","!")+"#"+package[algorithm])
         lock=target.parent/(args.profile+".explicit")
         lock.write_text("@EXPLICIT\n"+"\n".join(explicit)+"\n")
         run([args.manager,"create","--offline","--yes","--prefix",target,"--file",lock],env=env)
@@ -193,6 +256,11 @@ def restore_python(args):
         site_dirs=list(target.glob("lib/python*/site-packages"))
         if len(site_dirs)!=1:raise ValueError("Cannot locate the restored Python site directory")
         (site_dirs[0]/"panai-vendor-sites.pth").write_text("".join(str(Path(supplied[k]).absolute())+"\n" for k in vendor_keys))
+    if profile["kind"]=="venv":
+        run(["uv","pip","check","--python",target/"bin/python"],env=env)
+    if args.profile=="sofa":
+        launcher=create_sofa_launcher(target,Path(supplied["SOFA_PLUGIN_SITE"]).absolute(),host_python)
+        run([launcher,"-B","-c","import Sofa.Core, Sofa.Simulation, SofaRuntime"],env=env,timeout=30)
     probe="import importlib.metadata as m,json; print(json.dumps({d.metadata['Name'].lower().replace('_','-'):d.version for d in m.distributions() if d.metadata.get('Name')}))"
     actual=json.loads(subprocess.check_output([target/"bin/python","-B","-c",probe],env=env,text=True))
     expected={p["name"].lower().replace("_","-"):p["version"] for p in profile["packages"]}
@@ -200,6 +268,18 @@ def restore_python(args):
     if mismatch:raise ValueError(f"Restored Python version mismatch: {mismatch}")
     (target/".PANAI-RESTORE.json").write_text(json.dumps({"profile":args.profile,"artifacts":files,"verifiedPackages":len(expected)},indent=2)+"\n")
     print(f"Restored {args.profile} at {target}")
+
+
+def validate_host_profile(profile,python):
+    spec=RUNTIMES["profiles"][profile]
+    if spec["kind"]!="host-python":return
+    for name,version in spec["hostPackages"].items():
+        actual=subprocess.check_output(["dpkg-query","-W","-f=${Version}",name],text=True).strip()
+        if actual!=version:raise ValueError(f"Host package version mismatch: {name}")
+    probe="import json,sys,numpy; from osgeo import gdal; print(json.dumps({'python':sys.version.split()[0],'numpy':numpy.__version__,'osgeo.gdal':gdal.VersionInfo('RELEASE_NAME')}))"
+    actual=json.loads(subprocess.check_output([python,"-B","-c",probe],text=True,timeout=30))
+    if actual.get("python")!=spec["pythonVersion"] or any(actual.get(k)!=v for k,v in spec["observedModuleVersions"].items()):
+        raise ValueError("Host interpreter or GDAL module version mismatch")
 
 
 def environment(args):
@@ -211,12 +291,14 @@ def environment(args):
         if profile is None: continue
         restored=root/"runtimes"/profile
         if (restored/".PANAI-RESTORE.json").is_file():
-            python=restored/"bin/python"
+            launcher=restored/"bin/panai-python"
+            python=launcher if launcher.is_file() else restored/"bin/python"
         else:
             value=supplied.get("runtimeProfiles",{}).get(profile)
             if not value:continue
             python=Path(value)
         if python.is_file():
+            if RUNTIMES["profiles"][profile]["kind"]=="host-python":validate_host_profile(profile,python)
             name="myohub-elbow" if backend=="myohub-elbow-inverse" else backend
             env["PANAI_"+name.upper().replace("-","_")+"_PYTHON"]=str(python.absolute())
     env.update(supplied.get("runtimeEnvironment",{}))
@@ -376,16 +458,21 @@ def bootstrap(args):
         missing.extend(f"unmapped-backend:{k}" for k,v in RUNTIMES["backends"].items() if v.get("profile") is None)
     python_versions=bindings.get("pythonVersions",{})
     for profile in profiles:
+        spec=RUNTIMES["profiles"][profile]
+        if spec["kind"]=="host-python":
+            executable=bindings.get("runtimeProfiles",{}).get(profile)
+            if not executable:
+                missing.append(f"host-runtime-required:{profile}")
+            else:
+                validate_host_profile(profile,executable)
+                print(f"Validated explicit host runtime: {profile}")
+            continue
         wheelhouse=(args.wheelhouses/profile) if args.wheelhouses else None
         if wheelhouse is None or not (wheelhouse/"ARTIFACTS.json").is_file():
             missing.append(profile)
             continue
         target=root/"runtimes"/profile/".PANAI-RESTORE.json"
         if target.is_file():continue
-        spec=RUNTIMES["profiles"][profile]
-        if spec["kind"]=="host-python":
-            missing.append(f"host-runtime-required:{profile}")
-            continue
         portable_python=root/"toolchain"/("python-"+str(spec["pythonMajorMinor"]))/"bin"/("python"+str(spec["pythonMajorMinor"]))
         executable=python_versions.get(spec["pythonMajorMinor"],str(portable_python) if portable_python.is_file() else args.python)
         if spec.get("unresolvedDependencyMetadata"):

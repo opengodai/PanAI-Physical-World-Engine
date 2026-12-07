@@ -6,7 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import urllib.request
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 
 REPO=Path(__file__).resolve().parents[1]
 LOCK=json.loads((REPO/"development/runtime-lock.json").read_text())
@@ -16,9 +16,10 @@ def fetch(package,output):
     url=package.get("url")
     if not url:raise ValueError(f"No verified public origin for {package['name']}")
     parsed=urlparse(url)
-    if parsed.scheme!="https" or parsed.hostname not in ("conda.anaconda.org","repo.anaconda.com") or parsed.query or parsed.fragment:
+    if parsed.scheme!="https" or parsed.hostname not in ("conda.anaconda.org","repo.anaconda.com","conda.software.inl.gov") or parsed.query or parsed.fragment:
         raise ValueError("Unapproved Conda archive origin")
-    name=Path(parsed.path).name
+    name=unquote(Path(parsed.path).name)
+    if Path(name).name!=name:raise ValueError("Invalid Conda filename")
     archive=output/name
     checks={k:hashlib.new(k) for k in ("sha256","md5")}
     if archive.exists():
