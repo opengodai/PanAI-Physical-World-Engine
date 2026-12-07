@@ -1,0 +1,15 @@
+{
+  "schemaVersion":1,
+  "wallId":"civil-wall-bridge",
+  "originUtc":"2026-01-01T00:00:00Z",
+  "heightM":3,
+  "initialK":283,
+  "stepSeconds":900,
+  "insideFilmWm2K":8,
+  "outsideFilmWm2K":20,
+  "strips":[
+    {"widthM":0.8,"layers":[{"label":"building insulation","thicknessM":0.2,"densityKgM3":35,"specificHeatJkgK":1400,"thermalConductivityWmK":0.04,"cells":4}]},
+    {"widthM":0.2,"layers":[{"label":"masonry junction","thicknessM":0.2,"densityKgM3":1800,"specificHeatJkgK":850,"thermalConductivityWmK":0.8,"cells":4}]}
+  ],
+  "weather":[{"indoorK":293,"outdoorK":273},{"indoorK":293,"outdoorK":274}]
+}

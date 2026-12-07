@@ -1,0 +1,18 @@
+{
+  "scope": "synthetic civil building envelope strips with insulated lateral perimeter",
+  "cells": 8,
+  "lateralFaceCount": 4,
+  "lateralConductanceWPerK": 0.014814814814814817,
+  "homogeneousAnalyticFluxWm2": 3.8647342995169085,
+  "homogeneousMaxTemperatureErrorK": 0.0,
+  "nonuniformWindows": 96,
+  "independentTemperatureSamples": 768,
+  "nonuniformMaxTemperatureErrorK": 1.895500645332504e-09,
+  "maximumEnergyResidualJ": 5.639220944431145e-06,
+  "misalignedGridRejected": true,
+  "cliSmoke": {
+    "passed": true,
+    "elapsedSeconds": 1800,
+    "verifiedReceiptFiles": 3
+  }
+}
