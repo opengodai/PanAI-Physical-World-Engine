@@ -30,7 +30,7 @@ v0.8.5 新增原生 CPU/CUDA 辅助供热批处理、隐式建筑热网络，以
 
 [![暮色中前景飞机掠过，远处小飞机在空中展开 PanAI 字样](docs/images/panai-aviation-performance.gif)](docs/images/panai-aviation-performance.mp4)
 
-十四秒循环概念动画。前景飞机掠过固定镜头，远处的 **PanAI** 字形聚成蓝紫色环面，彩光沿环流动，再散开并重组成字。[观看高清 MP4](docs/images/panai-aviation-performance.mp4) · [查看原画](docs/images/panai-uncrewed-flight-concept.png)
+十四秒循环概念动画。前景飞机掠过固定镜头，远处的 **PanAI** 字形聚成金色五角星，光色沿星尖流动，再展开并重组成字。[观看高清 MP4](docs/images/panai-aviation-performance.mp4) · [查看原画](docs/images/panai-uncrewed-flight-concept.png)
 
 ### 北京天坛祈年殿实景重建
 
