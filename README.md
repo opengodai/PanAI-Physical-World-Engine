@@ -26,23 +26,11 @@ v0.8.5 新增原生 CPU/CUDA 辅助供热批处理、隐式建筑热网络，以
 
 ## 仿真与验收画廊
 
-### 民用航空 · PanAI 动态视觉展示
-
-[![民用飞机图形组成的 PanAI 字样在实景天空背景中动态掠过](docs/images/panai-civil-airshow.gif)](docs/images/panai-civil-airshow.mp4)
-
-真实民用开阔场地照片与原创民用飞机字形图案的合成动画；整个图形在画面中移动，并非实拍飞机编队或物理求解结果。[MP4 观看](docs/images/panai-civil-airshow.mp4) · [素材及授权](docs/civilian-airshow-visual.md)。
-
 ### 航空概念画 · 暮色环境动效
 
 [![原始航空概念画的循环暮色明暗效果](docs/images/panai-uncrewed-flight-concept-ambient.gif)](docs/images/panai-uncrewed-flight-concept-ambient.mp4)
 
 保留原始静态概念图的构图，仅对整幅画面进行循环明暗与色彩变化，未改变任何飞行器位置或生成飞行轨迹。此动效不是物理仿真验收。[原图](docs/images/panai-uncrewed-flight-concept.png) · [MP4 观看](docs/images/panai-uncrewed-flight-concept-ambient.mp4)。
-
-### 民用无人机灯光秀 · 真实影像
-
-[![实拍民用无人机灯光秀，夜空中的音乐图案逐渐变化](docs/images/panai-civilian-drone-show.gif)](docs/images/panai-civilian-drone-show.mp4)
-
-真实民用无人机灯光秀的实拍片段，经过裁剪、缩放和静音处理，展示实际影像中的动态变化。此处为现实观察资料，并非 PanAI 生成的飞行轨迹或求解验收。影像：Michael Rivera，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。[MP4 观看](docs/images/panai-civilian-drone-show.mp4) · [原始影像来源](docs/civilian-drone-show.md)。
 
 ### 北京天坛祈年殿实景重建
 
