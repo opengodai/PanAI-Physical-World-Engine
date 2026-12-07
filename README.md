@@ -26,11 +26,11 @@ v0.8.5 新增原生 CPU/CUDA 辅助供热批处理、隐式建筑热网络，以
 
 ## 仿真与验收画廊
 
-### 航空概念画 · PanAI 编队视差动画
+### 航空概念画 · PanAI 编队动态演出
 
-[![原图中的前景飞机与 PanAI 字样编队相对地景移动](docs/images/panai-aviation-parallax.gif)](docs/images/panai-aviation-parallax.mp4)
+[![暮色中前景飞机掠过，远处小飞机在空中展开 PanAI 字样](docs/images/panai-aviation-flight.gif)](docs/images/panai-aviation-flight.mp4)
 
-以原画制作的六秒循环视差动画。[观看 MP4](docs/images/panai-aviation-parallax.mp4) · [查看原画](docs/images/panai-uncrewed-flight-concept.png)
+七秒循环概念动画。镜头固定，前景飞机掠过后显露下方地景，远处小飞机错开节奏舒展、收拢，保持 **PanAI** 字形。[观看高清 MP4](docs/images/panai-aviation-flight.mp4) · [查看原画](docs/images/panai-uncrewed-flight-concept.png)
 
 ### 北京天坛祈年殿实景重建
 
