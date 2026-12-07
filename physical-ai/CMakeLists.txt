@@ -172,6 +172,10 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_building_weather.py"
     "${CMAKE_CURRENT_BINARY_DIR}")
   set_tests_properties(panai-building-weather PROPERTIES TIMEOUT 60)
+  add_test(NAME panai-building-wall COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_building_wall.py"
+    "${CMAKE_CURRENT_BINARY_DIR}")
+  set_tests_properties(panai-building-wall PROPERTIES TIMEOUT 60)
 endif()
 set(PANAI_FSVOLLIB_INCLUDE_DIR "" CACHE PATH "Directory containing the pinned FSvolLib public headers")
 set(PANAI_FSVOLLIB_LIBRARY "" CACHE FILEPATH "Pinned FSvolLib static library")

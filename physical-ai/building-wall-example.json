@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "wallId": "civil-envelope",
+  "originUtc": "2026-01-01T00:00:00Z",
+  "areaM2": 12,
+  "initialK": 293,
+  "stepSeconds": 900,
+  "insideFilmWm2K": 8,
+  "outsideFilmWm2K": 20,
+  "layers": [
+    {"label":"masonry","thicknessM":0.18,"densityKgM3":1800,"specificHeatJkgK":850,"thermalConductivityWmK":0.8,"cells":8},
+    {"label":"building insulation","thicknessM":0.12,"densityKgM3":35,"specificHeatJkgK":1400,"thermalConductivityWmK":0.04,"cells":6}
+  ],
+  "weather": [
+    {"indoorK":293,"outdoorK":273},
+    {"indoorK":293,"outdoorK":274},
+    {"indoorK":293,"outdoorK":275},
+    {"indoorK":293,"outdoorK":276}
+  ]
+}

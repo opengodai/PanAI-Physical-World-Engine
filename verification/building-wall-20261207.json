@@ -1,0 +1,75 @@
+{
+  "scope": "civil building wall; synthetic analytic references",
+  "layeredWall": {
+    "cells": 14,
+    "steadyMaxErrorK": 0.0,
+    "analyticHeatFluxWm2": 5.882352941176471,
+    "solverHeatFluxWm2": 5.882352941176639
+  },
+  "meshRefinement": [
+    {
+      "cells": 8,
+      "stepSeconds": 0.25,
+      "continuousErrorK": 0.0018727429444993504,
+      "timeErrorK": 2.2997813857728033e-06,
+      "energyResidualJ": 0.0
+    },
+    {
+      "cells": 16,
+      "stepSeconds": 0.25,
+      "continuousErrorK": 0.0004809319372043319,
+      "timeErrorK": 2.3898389258647512e-06,
+      "energyResidualJ": 0.0
+    },
+    {
+      "cells": 32,
+      "stepSeconds": 0.25,
+      "continuousErrorK": 0.00012273865206680057,
+      "timeErrorK": 2.4128286781888164e-06,
+      "energyResidualJ": 0.0
+    },
+    {
+      "cells": 64,
+      "stepSeconds": 0.25,
+      "continuousErrorK": 3.25433139209963e-05,
+      "timeErrorK": 2.418602889520116e-06,
+      "energyResidualJ": 0.0
+    }
+  ],
+  "timeRefinement": [
+    {
+      "cells": 32,
+      "stepSeconds": 60.0,
+      "continuousErrorK": 0.000696482651903807,
+      "timeErrorK": 0.0005761568285151952,
+      "energyResidualJ": 0.0
+    },
+    {
+      "cells": 32,
+      "stepSeconds": 30.0,
+      "continuousErrorK": 0.0004091357712354693,
+      "timeErrorK": 0.00028880994784685754,
+      "energyResidualJ": 0.0
+    },
+    {
+      "cells": 32,
+      "stepSeconds": 15.0,
+      "continuousErrorK": 0.0002649144674933268,
+      "timeErrorK": 0.00014458864410471506,
+      "energyResidualJ": 0.0
+    },
+    {
+      "cells": 32,
+      "stepSeconds": 5.0,
+      "continuousErrorK": 0.00016856295121669973,
+      "timeErrorK": 4.823712782808798e-05,
+      "energyResidualJ": 0.0
+    }
+  ],
+  "invalidInputsRejected": 3,
+  "cliSmoke": {
+    "passed": true,
+    "elapsedSeconds": 3600,
+    "verifiedReceiptFiles": 3
+  }
+}
