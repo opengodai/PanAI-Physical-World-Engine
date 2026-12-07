@@ -26,11 +26,11 @@ v0.8.5 新增原生 CPU/CUDA 辅助供热批处理、隐式建筑热网络，以
 
 ## 仿真与验收画廊
 
-### 无人战斗机集群 · 航空概念画
+### 民用无人机灯光秀 · 动态概念展示
 
-[![暮色中，大量虚构无人机在美国五角大楼上空排成 PanAI 字样](docs/images/panai-uncrewed-flight-concept.png)](docs/images/panai-uncrewed-flight-concept.png)
+[![虚构夜空中的 PanAI 灯光字样动态变色](docs/images/panai-light-show.gif)](docs/images/panai-light-show.mp4)
 
-AI 生成概念画。暮色中，虚构无人机群在美国五角大楼上空排成 **PanAI** 字样。
+原创循环灯光动画。在虚构开阔场景中，**PanAI** 字样呈现渐变与闪烁。仅为视觉概念展示，不代表真实飞行轨迹或物理仿真结果。[MP4 观看](docs/images/panai-light-show.mp4) · [动画生成脚本](scripts/render-light-show-animation.py)
 
 ### 北京天坛祈年殿实景重建
 
