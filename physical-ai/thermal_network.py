@@ -2,6 +2,7 @@
 import copy
 import ctypes
 import csv
+import hashlib
 from datetime import datetime, timedelta
 import json
 import math
@@ -37,7 +38,7 @@ def native_step(nodes, edges, seconds):
     return list(output),residual.value
 
 def prepare(job):
-    record(job,("schemaVersion","networkId","physicalState","stepSeconds","nodes","edges","forcingW"),("heatInput",))
+    record(job,("schemaVersion","networkId","physicalState","stepSeconds","nodes","edges","forcingW"),("heatInput","resumeCheckpoint"))
     if type(job["schemaVersion"]) is not int or job["schemaVersion"]!=1:
         raise ValueError("Expected thermal network schema version 1")
     network_id=identifier(job["networkId"])
@@ -113,10 +114,29 @@ def prepare(job):
             window[index[heat["nodeId"]]]+=energy/seconds
     return network_id,snapshot,ids,nodes,edges,powers,seconds,sources,supplied
 
+def canonical_sha256(value):
+    return hashlib.sha256(json.dumps(value,sort_keys=True,allow_nan=False,separators=(",",":")).encode()).hexdigest()
+
+def checkpoint_identity(job, snapshot):
+    """Bind a building thermal checkpoint to its exact model and solver."""
+    descriptors={key:copy.deepcopy(snapshot[key]) for key in ("materials","geometry","objects")}
+    for obj in descriptors["objects"]:
+        obj.pop("state")
+    model={"networkId":job["networkId"],"stepSeconds":job["stepSeconds"],
+           "nodes":job["nodes"],"edges":job["edges"],"descriptors":descriptors}
+    with (HERE/"libpanai-thermal-exchange.so").open("rb") as stream:
+        binary=hashlib.file_digest(stream,"sha256").hexdigest()
+    return {"schema":"panai.building-thermal-checkpoint.v1",
+            "modelSha256":canonical_sha256(model),"solverSha256":binary,
+            "stateSha256":canonical_sha256(snapshot)}
+
 def run_job(_backend,device,request):
     if device!="cpu":raise ValueError("Implicit thermal network uses the native CPU solver")
     job=json.loads(request.read_bytes(),object_pairs_hook=unique_object)
     network,snapshot,ids,nodes,edges,powers,seconds,sources,supplied=prepare(job)
+    if "resumeCheckpoint" in job:
+        if job["resumeCheckpoint"]!=checkpoint_identity(job,snapshot):
+            raise ValueError("Building thermal checkpoint does not match the model, solver and state")
     origin=snapshot["clock"]["elapsedSeconds"]
     history=[(origin,[r[1] for r in nodes])]
     ledger=[]
@@ -151,6 +171,7 @@ def run_job(_backend,device,request):
     result={"schema":"panai.thermal-network-result.v1","networkId":network,
             "solver":"native-implicit-pcg","stepSeconds":seconds,"steps":len(powers),
             "capacitySources":sources,"windows":ledger,"physicalState":snapshot}
+    result["checkpoint"]=checkpoint_identity(job,snapshot)
     Path("thermal-network-result.json").write_text(json.dumps(result,allow_nan=False,separators=(",",":")))
     with Path("thermal-network-state.csv").open("w",newline="") as stream:
         writer=csv.writer(stream)

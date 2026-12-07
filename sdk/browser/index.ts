@@ -562,6 +562,7 @@ export interface ThermalNetworkInput {
   readonly schemaVersion: 1
   readonly networkId: string
   readonly physicalState: PhysicalState
+  readonly resumeCheckpoint?: BuildingThermalCheckpoint
   readonly stepSeconds: number
   readonly nodes: readonly { readonly id: string; readonly ambientK: number;
     readonly ambientWPerK: number; readonly capacityJPerK?: number }[]
@@ -571,6 +572,13 @@ export interface ThermalNetworkInput {
   readonly heatInput?: { readonly schema: 'panai.thermal-network-heat-input.v1';
     readonly heaterId: string; readonly nodeId: string; readonly startAt: string;
     readonly stepSeconds: number; readonly energyJ: readonly number[] }
+}
+
+export interface BuildingThermalCheckpoint {
+  readonly schema: 'panai.building-thermal-checkpoint.v1'
+  readonly modelSha256: string
+  readonly solverSha256: string
+  readonly stateSha256: string
 }
 
 export interface WorldAssetRelationship {

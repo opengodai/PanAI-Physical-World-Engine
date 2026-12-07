@@ -1,0 +1,12 @@
+{
+  "scope": "uniform civil building heat network; analytic implicit transient reference",
+  "nodes": 128,
+  "windows": 96,
+  "simulatedHours": 24,
+  "elapsedSeconds": 0.035206665999794495,
+  "processPeakRSSKiB": 28844,
+  "maximumTemperatureErrorK": 1.489866008341778e-10,
+  "maximumEnergyResidualJ": 1.6205012798309326e-07,
+  "splitContinuationExact": true,
+  "checkpointRejections": 3
+}
