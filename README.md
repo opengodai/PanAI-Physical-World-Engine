@@ -26,6 +26,12 @@ v0.8.5 新增原生 CPU/CUDA 辅助供热批处理、隐式建筑热网络，以
 
 ## 仿真与验收画廊
 
+### 航空概念画 · 暮色环境动效
+
+[![原始航空概念画的循环暮色明暗效果](docs/images/panai-uncrewed-flight-concept-ambient.gif)](docs/images/panai-uncrewed-flight-concept-ambient.mp4)
+
+保留原始静态概念图的构图，仅对整幅画面进行循环明暗与色彩变化，未改变任何飞行器位置或生成飞行轨迹。此动效不是物理仿真验收。[原图](docs/images/panai-uncrewed-flight-concept.png) · [MP4 观看](docs/images/panai-uncrewed-flight-concept-ambient.mp4)。
+
 ### 民用无人机灯光秀 · 真实影像
 
 [![实拍民用无人机灯光秀，夜空中的音乐图案逐渐变化](docs/images/panai-civilian-drone-show.gif)](docs/images/panai-civilian-drone-show.mp4)
