@@ -16754,6 +16754,13 @@
       "versionConstraint": null,
       "externalEnvironmentKeys": []
     },
+    "thermal-network": {
+      "profile": "base",
+      "modules": [],
+      "sourceDistribution": null,
+      "versionConstraint": null,
+      "externalEnvironmentKeys": []
+    },
     "fluid-manifold": {
       "profile": "exchanger-runtime-env",
       "modules": [

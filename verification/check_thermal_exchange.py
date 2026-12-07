@@ -137,13 +137,14 @@ def main():
                         raise AssertionError("Invalid electrical-to-thermal interface accepted")
             p.write_text(json.dumps(job))
             results,timings = {},{}
-            for mode in ("python","cpu"):
-                os.environ["PANAI_THERMAL_EXCHANGE_MODE"] = mode
-                run_job("auxiliary-heat","cpu",p)
+            for mode in (["python","cpu","cuda"] if args.cuda else ["python","cpu"]):
+                os.environ["PANAI_THERMAL_EXCHANGE_MODE"] = "auto" if mode=="cuda" else mode
+                device="cuda:0" if mode=="cuda" else "cpu"
+                run_job("auxiliary-heat",device,p)
                 elapsed = []
                 for _ in range(7):
                     tick = time.perf_counter()
-                    run_job("auxiliary-heat","cpu",p)
+                    run_job("auxiliary-heat",device,p)
                     elapsed.append(time.perf_counter()-tick)
                 results[mode] = json.loads(Path("auxiliary-heat-result.json").read_text())
                 timings[mode] = {"runsS":elapsed,"medianS":statistics.median(elapsed)}
@@ -155,11 +156,26 @@ def main():
                     max_delta=max(max_delta,abs(a[key]-b[key]))
                 close(b["unservedBeforeJ"],b["auxiliaryHeatJ"]+b["unservedAfterJ"])
                 close(b["consumedElectricalJ"],b["auxiliaryHeatJ"]+b["conversionLossJ"])
+            gpu_delta = None
+            if args.cuda:
+                gpu_delta=0.
+                for a,b in zip(results["python"]["windows"],results["cuda"]["windows"],strict=True):
+                    assert a.keys()==b.keys()
+                    for key in a:
+                        close(a[key],b[key])
+                        gpu_delta=max(gpu_delta,abs(a[key]-b[key]))
+                os.environ["PANAI_THERMAL_EXCHANGE_MODE"]="python"
+                try:
+                    run_job("auxiliary-heat","cuda:0",p)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("Explicit CUDA silently fell back")
             # Measure the same batch, including language bridge and GPU transfers.
             _,_,groups = worker["windowed_deficit"](job["heatShortfall"],60)
             caps = [90.]*len(groups)
             for name,mode,workers in [("cpuSerial","cpu",1),("cpuParallel","cpu",4)]+(
-                    [("cuda","cuda",1)] if args.cuda else []):
+                    [("cudaBatch","cuda",1)] if args.cuda else []):
                 native(groups,caps,mode=mode,workers=workers)
                 elapsed=[]
                 for _ in range(7):
@@ -172,7 +188,7 @@ def main():
             evidence = {"independentCases":len(cases),"invalidInputsRejected":3,
                         "invalidCouplingInputsRejected":coupled_adapter_checks,
                         "windows":256,"segments":4096,"errors":errors,
-                        "maxEndToEndFieldDelta":max_delta,"timings":timings}
+                        "maxEndToEndFieldDelta":max_delta,"cudaEndToEndFieldDelta":gpu_delta,"timings":timings}
     finally:
         os.chdir(old)
         if original_mode is None:

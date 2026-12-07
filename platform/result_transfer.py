@@ -2953,6 +2953,46 @@ def grid_supply_to_auxiliary_heat(source, target, parameters):
         "availableWh": math.fsum(limits) * step / 3600}
 
 
+def auxiliary_network_config(parameters, target):
+    record(parameters, ("heaterId","nodeId"))
+    for value in parameters.values():
+        if not isinstance(value,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}",value):
+            raise ValueError("Thermal transfer requires stable heater and node identities")
+    if "heatInput" in target or not any(isinstance(n,dict) and n.get("id")==parameters["nodeId"] for n in target.get("nodes",[])):
+        raise ValueError("Thermal transfer requires one existing node and an unused heat input")
+    return parameters
+
+
+def auxiliary_heat_to_network(source, target, parameters):
+    auxiliary_network_config(parameters,target)
+    record(source,("schema","heaterId","bufferId","startAt","stepSeconds","steps",
+                   "maximumDeliveryK","mode","reservedWh","totals","windows"))
+    clock=target["physicalState"]["clock"]
+    origin=datetime.fromisoformat(clock["originUtc"])+timedelta(seconds=clock["elapsedSeconds"])
+    step=integer(target["stepSeconds"],1,3600)
+    if (source["schema"]!="panai.auxiliary-heat-result.v1" or source["mode"]!="grid-replay" or
+        source["heaterId"]!=parameters["heaterId"] or datetime.fromisoformat(source["startAt"])!=origin or
+        source["stepSeconds"]!=step or source["steps"]!=len(target["forcingW"]) or
+        not isinstance(source["windows"],list) or len(source["windows"])!=source["steps"]):
+        raise ValueError("Transferred heat must derive from a matching grid-replayed heater and clock")
+    heat=[]
+    for i,row in enumerate(source["windows"]):
+        record(row,("offsetSeconds","reservedW","availableW","unservedBeforeJ","auxiliaryHeatJ",
+                    "unservedAfterJ","temperatureBlockedJ","consumedElectricalJ","conversionLossJ"))
+        if row["offsetSeconds"]!=i*step:raise ValueError("Thermal transfer has a missing or reordered window")
+        before,delivered,after,electric,loss=(float(decimal(row[key],0,1e18)) for key in (
+            "unservedBeforeJ","auxiliaryHeatJ","unservedAfterJ","consumedElectricalJ","conversionLossJ"))
+        if (not math.isclose(before,delivered+after,rel_tol=1e-9,abs_tol=1e-5) or
+            not math.isclose(electric,delivered+loss,rel_tol=1e-9,abs_tol=1e-5) or
+            electric>float(decimal(row["availableW"],0,1e9))*step+1e-5):
+            raise ValueError("Thermal transfer energy ledger does not close")
+        heat.append(delivered)
+    result={"schema":"panai.thermal-network-heat-input.v1","heaterId":parameters["heaterId"],
+            "nodeId":parameters["nodeId"],"startAt":source["startAt"],"stepSeconds":step,"energyJ":heat}
+    return {**target,"heatInput":result},{"heaterId":parameters["heaterId"],"nodeId":parameters["nodeId"],
+        "transferredHeatJ":math.fsum(heat),"stepSeconds":step}
+
+
 def charging_supply_config(parameters, target):
     record(parameters, ())
     record(target, ("schemaVersion", "stationId"))
@@ -4492,6 +4532,7 @@ RESULT_ADAPTERS = {"harvest-batches": (harvest_config, harvest_batches),
                    "thermal-buffer-resume": (thermal_buffer_resume_config, thermal_buffer_resume),
                    "buffer-shortfall-to-auxiliary-heat": (auxiliary_buffer_config, buffer_shortfall_to_auxiliary_heat),
                    "grid-supply-to-auxiliary-heat": (auxiliary_supply_config, grid_supply_to_auxiliary_heat),
+                   "auxiliary-heat-to-network": (auxiliary_network_config, auxiliary_heat_to_network),
                    "hydraulic-heat-interval-to-hot-inlet": (lambda p, t: hydraulic_heat_exchanger_config("hot", p, t),
                                                            lambda s, t, p: hydraulic_heat_interval_to_exchanger("hot", s, t, p)),
                    "hydraulic-heat-interval-to-cold-inlet": (lambda p, t: hydraulic_heat_exchanger_config("cold", p, t),

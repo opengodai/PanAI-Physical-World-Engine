@@ -2,6 +2,20 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { PanAIEngineClient, PanAIEngineError, PanAIPlatformClient, measuredCastingPorosity } from './dist/index.js'
 
+test('world save retains the typed physical state and common clock', async () => {
+  const world = {schemaVersion:1, referenceFrame:{type:'local-cartesian',origin:'building'},
+    assets:[{id:'buffer',kind:'thermal-buffer',label:'Buffer'}], observations:[],
+    physicalState:{schemaVersion:1,clock:{originUtc:'2026-12-07T00:00:00Z',elapsedSeconds:60},
+      materials:[],geometry:[],objects:[{id:'buffer',state:[{quantity:'temperature',unit:'K',value:300}]}]}}
+  const client = new PanAIPlatformClient('/api/v1', async (_url, request) => {
+    const body=JSON.parse(request.body)
+    assert.deepEqual(body.world,world)
+    assert.equal(body.baseRevision,null)
+    return Response.json({revision:'1'.repeat(64),world})
+  })
+  assert.deepEqual((await client.saveWorld('project',world,null)).world,world)
+})
+
 test('measured casting porosity uses the inspected volume and rejects invalid measurements', () => {
   assert.equal(measuredCastingPorosity(50, 0.25), 0.005)
   assert.equal(measuredCastingPorosity(50, 0), 0)

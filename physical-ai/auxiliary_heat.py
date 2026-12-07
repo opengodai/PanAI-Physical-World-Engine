@@ -145,14 +145,18 @@ def run_job(_backend, _device, request):
         caps.append(min(power, reserve) * efficiency if power > 1e-9 else 0.)
     bridge = Path(__file__).with_name("physical_ai_thermal_exchange_native.py")
     mode = os.environ.get("PANAI_THERMAL_EXCHANGE_MODE", "auto")
-    if mode not in ("auto", "python", "cpu"):
-        raise ValueError("Auxiliary heat supports auto, python or cpu execution")
+    if _device == "cuda:0":
+        if mode not in ("auto", "cuda"):
+            raise ValueError("Explicit CUDA execution cannot silently switch to CPU")
+        mode = "cuda"
+    elif _device != "cpu" or mode not in ("auto", "python", "cpu"):
+        raise ValueError("Auxiliary heat supports CPU auto/reference/native or explicit CUDA")
     if mode == "python":
         delivered = None
     elif bridge.is_file():
         native = runpy.run_path(str(bridge))["native_integrals"]
         delivered = native(eligible, caps, mode=mode)
-    elif mode == "cpu":
+    elif mode in ("cpu", "cuda"):
         raise RuntimeError("Native thermal exchange bridge unavailable")
     else:
         delivered = None

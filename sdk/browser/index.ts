@@ -19,7 +19,7 @@ export type JobState = 'queued' | 'running' | 'cancelling' | 'succeeded' | 'fail
 export type SolverId = 'linear-elasticity' | 'casting-thermal' | 'rigid-body-dynamics' | 'nonlinear' | 'lidar-odometry' | 'marsim' | 'fast-livo2' | 'immesh' | 'balm' | 'gazebo' | 'gazebo-mesh' | 'gaussian-observation' | 'openusd-physics' | 'gazebo-imu' | 'carla' | 'ifc-aster-beam' |
   'contact' | 'structural-dynamics' | 'fatigue' | 'fracture' | 'multiphysics' | 'thermal-load' | 'fluid-structure' | 'field-probe' | 'lidar-map' | 'moose-heat' | 'code-aster-heat' | 'code-aster-structure' |
   'casting-optimization' | 'isaac-sim' | 'isaac-lab' | 'newton' | 'newton-batch' | 'genesis-world' | 'drake' | 'chrono' | 'fmi-tank' | 'coupled-world' | 'sofa-elasticity' | 'physicsnemo-groundwater' |
-  'mujoco-playground' | 'cosmos' | 'fmi' | 'sumo' | 'vehicle-energy' | 'ev-charging' | 'rail' | 'rail-fleet' | 'station-crowd' | 'marine-voyage' | 'flight-dynamics' | 'satellite-orbit' | 'building-thermal' | 'power-grid' | 'heat-exchanger' | 'textile-drying' | 'cold-storage' | 'borehole-geology' | 'groundwater' | 'circuit-transient' | 'digital-input' | 'aquacrop' | 'fao56-weather' | 'irrigation-search' | 'operations' | 'water-oxygen' | 'animal-cohort' | 'tank-loop' | 'hydraulic-network' | 'water-world' | 'water-world-search' | 'battery' | 'battery-sizing' | 'powered-water' | 'calphad' | 'weather-grid' | 'solar-pv' | 'wind-power' | 'port-tide' | 'shore-power' | 'quay-crane' | 'rail-power-replay' | 'rail-fleet-power-replay' | ForestrySolverId | 'orchard-phenology' | 'orchard-root-zone' | 'board-thermal' | 'fluid-manifold' | 'hydraulic-heat' | 'thermal-buffer' | 'auxiliary-heat' | 'mujoco-cloth' | 'mujoco-garment' | 'garment-inspection' | 'garment-revision' | 'myohub-elbow' | 'myohub-elbow-inverse' | 'soft-indentation' | 'mushroom-room' | 'spacecraft-thermal' | 'coastal-wave' | 'geodesic-coastal-wave'
+  'mujoco-playground' | 'cosmos' | 'fmi' | 'sumo' | 'vehicle-energy' | 'ev-charging' | 'rail' | 'rail-fleet' | 'station-crowd' | 'marine-voyage' | 'flight-dynamics' | 'satellite-orbit' | 'building-thermal' | 'power-grid' | 'heat-exchanger' | 'textile-drying' | 'cold-storage' | 'borehole-geology' | 'groundwater' | 'circuit-transient' | 'digital-input' | 'aquacrop' | 'fao56-weather' | 'irrigation-search' | 'operations' | 'water-oxygen' | 'animal-cohort' | 'tank-loop' | 'hydraulic-network' | 'water-world' | 'water-world-search' | 'battery' | 'battery-sizing' | 'powered-water' | 'calphad' | 'weather-grid' | 'solar-pv' | 'wind-power' | 'port-tide' | 'shore-power' | 'quay-crane' | 'rail-power-replay' | 'rail-fleet-power-replay' | ForestrySolverId | 'orchard-phenology' | 'orchard-root-zone' | 'board-thermal' | 'fluid-manifold' | 'hydraulic-heat' | 'thermal-buffer' | 'auxiliary-heat' | 'thermal-network' | 'mujoco-cloth' | 'mujoco-garment' | 'garment-inspection' | 'garment-revision' | 'myohub-elbow' | 'myohub-elbow-inverse' | 'soft-indentation' | 'mushroom-room' | 'spacecraft-thermal' | 'coastal-wave' | 'geodesic-coastal-wave'
 
 export interface GazeboImuInput {
   readonly schemaVersion: 1
@@ -535,6 +535,42 @@ export interface ProjectWorld {
   readonly observations: readonly WorldObservation[]
   readonly relationships?: readonly WorldAssetRelationship[]
   readonly modelBindings?: readonly WorldModelBinding[]
+  readonly physicalState?: PhysicalState
+}
+
+export type PhysicalStateQuantity =
+  | { readonly quantity: 'temperature'; readonly unit: 'K'; readonly value: number }
+  | { readonly quantity: 'energy' | 'thermal-energy'; readonly unit: 'J'; readonly value: number }
+  | { readonly quantity: 'power'; readonly unit: 'W'; readonly value: number }
+  | { readonly quantity: 'mass'; readonly unit: 'kg'; readonly value: number }
+  | { readonly quantity: 'volume'; readonly unit: 'm3'; readonly value: number }
+  | { readonly quantity: 'pressure'; readonly unit: 'Pa'; readonly value: number }
+
+export interface PhysicalState {
+  readonly schemaVersion: 1
+  readonly clock: { readonly originUtc: string; readonly elapsedSeconds: number }
+  readonly materials: readonly { readonly id: string; readonly label: string;
+    readonly densityKgM3?: number; readonly specificHeatJkgK?: number; readonly thermalConductivityWmK?: number }[]
+  readonly geometry: readonly (
+    { readonly id: string; readonly kind: 'box'; readonly dimensionsM: readonly [number, number, number] } |
+    { readonly id: string; readonly kind: 'mesh-reference'; readonly contentSha256: string })[]
+  readonly objects: readonly { readonly id: string; readonly materialId?: string;
+    readonly geometryId?: string; readonly state: readonly PhysicalStateQuantity[] }[]
+}
+
+export interface ThermalNetworkInput {
+  readonly schemaVersion: 1
+  readonly networkId: string
+  readonly physicalState: PhysicalState
+  readonly stepSeconds: number
+  readonly nodes: readonly { readonly id: string; readonly ambientK: number;
+    readonly ambientWPerK: number; readonly capacityJPerK?: number }[]
+  readonly edges: readonly { readonly sourceId: string; readonly targetId: string;
+    readonly conductanceWPerK: number }[]
+  readonly forcingW: readonly Readonly<Record<string, number>>[]
+  readonly heatInput?: { readonly schema: 'panai.thermal-network-heat-input.v1';
+    readonly heaterId: string; readonly nodeId: string; readonly startAt: string;
+    readonly stepSeconds: number; readonly energyJ: readonly number[] }
 }
 
 export interface WorldAssetRelationship {
@@ -1693,6 +1729,8 @@ export type AuxiliaryHeatTransfer =
       readonly parameters: { readonly bufferId: string } }
   | { readonly node: string; readonly port: 'auxiliaryHeatSupply' | 'sharedSupply'; readonly adapter: 'grid-supply-to-auxiliary-heat';
       readonly parameters: Readonly<Record<string, never>> }
+  | { readonly node: string; readonly port: 'heat'; readonly adapter: 'auxiliary-heat-to-network';
+      readonly parameters: { readonly heaterId: string; readonly nodeId: string } }
 
 export interface GarmentInspectionTransfer {
   readonly node: string

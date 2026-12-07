@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import tempfile
 from physical_ai_species_catalog import resolve_species
+from panai_physical_state_contract import validate_physical_state
 
 
 ORBITAL_ASSET_KINDS = {"satellite", "spacecraft"}
@@ -100,71 +101,6 @@ def validate_world(body):
         text(provenance["source"], 240)
     return body
 
-
-# The first native world-state contract is intentionally restricted to
-# explicitly declared SI scalar quantities, not arbitrary solver internals.
-STATE_QUANTITIES = {
-    "temperature": ("K", 0., 1e6),
-    "energy": ("J", -1e30, 1e30),
-    "power": ("W", -1e30, 1e30),
-    "mass": ("kg", 0., 1e30),
-    "volume": ("m3", 0., 1e30),
-    "pressure": ("Pa", 0., 1e30),
-}
-
-
-def validate_physical_state(snapshot, assets):
-    checked(snapshot, ("schemaVersion", "clock", "materials", "geometry", "objects"))
-    if type(snapshot["schemaVersion"]) is not int or snapshot["schemaVersion"] != 1:
-        raise ValueError("Expected physical state schemaVersion 1")
-    clock = checked(snapshot["clock"], ("originUtc", "elapsedSeconds"))
-    origin = clock["originUtc"]
-    if not isinstance(origin, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z", origin):
-        raise ValueError("Physical state clock requires a UTC origin")
-    datetime.fromisoformat(origin)
-    number(clock["elapsedSeconds"], 0., 1e12)
-    materials = indexed(snapshot["materials"], 1024)
-    for material in materials.values():
-        checked(material, ("id", "label"), ("densityKgM3", "specificHeatJkgK", "thermalConductivityWmK"))
-        text(material["label"], 200)
-        for key in ("densityKgM3", "specificHeatJkgK", "thermalConductivityWmK"):
-            if key in material:
-                number(material[key], 1e-12, 1e12)
-    geometries = indexed(snapshot["geometry"], 4096)
-    for geometry in geometries.values():
-        checked(geometry, ("id", "kind"), ("dimensionsM", "contentSha256"))
-        if geometry["kind"] == "box":
-            dimensions = geometry.get("dimensionsM")
-            if "contentSha256" in geometry or not isinstance(dimensions, list) or len(dimensions) != 3:
-                raise ValueError("Box geometry requires three SI dimensions")
-            for dimension in dimensions:
-                number(dimension, 1e-12, 1e7)
-        elif geometry["kind"] == "mesh-reference":
-            if "dimensionsM" in geometry or not isinstance(geometry.get("contentSha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", geometry["contentSha256"]):
-                raise ValueError("Mesh reference requires a content SHA256")
-        else:
-            raise ValueError("Unsupported physical-state geometry kind")
-    for obj in indexed(snapshot["objects"], 1024).values():
-        checked(obj, ("id", "state"), ("materialId", "geometryId"))
-        if obj["id"] not in assets:
-            raise ValueError("Physical state references an unknown world asset")
-        for key, records in (("materialId", materials), ("geometryId", geometries)):
-            if key in obj and identifier(obj[key]) not in records:
-                raise ValueError(f"Physical state references an unknown {key}")
-        state = obj["state"]
-        if not isinstance(state, list) or len(state) > len(STATE_QUANTITIES):
-            raise ValueError("Invalid physical state quantity list")
-        seen = set()
-        for field in state:
-            checked(field, ("quantity", "unit", "value"))
-            quantity = identifier(field["quantity"])
-            if quantity not in STATE_QUANTITIES or quantity in seen:
-                raise ValueError("Unknown or duplicate physical state quantity")
-            unit, minimum, maximum = STATE_QUANTITIES[quantity]
-            if field["unit"] != unit:
-                raise ValueError(f"Physical state requires {unit} for {quantity}")
-            number(field["value"], minimum, maximum)
-            seen.add(quantity)
 
 
 def validate_model_graph(world, assets):

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PanAIPhysicalWorldEngine VERSION 0.8.4 LANGUAGES CXX)
+project(PanAIPhysicalWorldEngine VERSION 0.8.5 LANGUAGES CXX)
 set(PANAI_RELEASE_VERSION "${PROJECT_VERSION}")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -202,6 +202,14 @@ if(BUILD_TESTING AND TARGET panai-physical-ai-files AND PANAI_BUILD_PLATFORM)
   add_test(NAME panai-physical-ai-workbench COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/physical-ai/check.py" "$<TARGET_FILE:panai-physical-world-engine>")
   set_tests_properties(panai-physical-ai-workbench PROPERTIES TIMEOUT 65)
+  set(thermal_cli_options)
+  if(PANAI_BUILD_THERMAL_CUDA)
+    list(APPEND thermal_cli_options --cuda)
+  endif()
+  add_test(NAME panai-thermal-network-cli COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/verification/check_thermal_network_cli.py"
+    "$<TARGET_FILE:panai-physical-world-engine>" "${CMAKE_BINARY_DIR}/platform" ${thermal_cli_options})
+  set_tests_properties(panai-thermal-network-cli PROPERTIES TIMEOUT 90)
 endif()
 if(BUILD_TESTING AND PANAI_BUILD_CASTING_FILL AND PANAI_OPENFOAM_BIN AND TARGET panai-casting-mesh
    AND TARGET panai-casting-thermal AND PANAI_BUILD_PROJECT_STORE AND TARGET panai-eda AND TARGET panai-vcs AND TARGET panai-hdl)

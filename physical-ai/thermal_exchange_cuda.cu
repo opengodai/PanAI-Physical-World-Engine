@@ -24,6 +24,7 @@ extern "C" int panai_thermal_exchange_cuda(const Segment* segments,
     if(!count) return 0;
     for(std::size_t i=0;i<count;++i)
         if(!panai::thermal::valid(segments[i])) return 1;
+    if(cudaSetDevice(0)!=cudaSuccess) return 2;
     Buffer<Segment> input;
     Buffer<double> result;
     if(!input.allocate(count) || !result.allocate(count)) return 2;

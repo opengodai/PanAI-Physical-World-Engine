@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "networkId": "building-thermal-network",
+  "physicalState": {
+    "schemaVersion": 1,
+    "clock": {"originUtc": "2026-12-07T00:00:00Z", "elapsedSeconds": 0},
+    "materials": [
+      {"id": "water", "label": "Water", "densityKgM3": 1000, "specificHeatJkgK": 4180}
+    ],
+    "geometry": [
+      {"id": "buffer-box", "kind": "box", "dimensionsM": [0.2, 0.2, 0.25]}
+    ],
+    "objects": [
+      {"id": "buffer", "materialId": "water", "geometryId": "buffer-box",
+       "state": [{"quantity": "temperature", "unit": "K", "value": 300}]},
+      {"id": "room", "state": [{"quantity": "temperature", "unit": "K", "value": 310}]}
+    ]
+  },
+  "stepSeconds": 60,
+  "nodes": [
+    {"id": "buffer", "ambientK": 295, "ambientWPerK": 0},
+    {"id": "room", "capacityJPerK": 60000, "ambientK": 295, "ambientWPerK": 0}
+  ],
+  "edges": [
+    {"sourceId": "buffer", "targetId": "room", "conductanceWPerK": 100}
+  ],
+  "forcingW": [
+    {"buffer": 0, "room": 0},
+    {"buffer": 0, "room": 0},
+    {"buffer": 0, "room": 0},
+    {"buffer": 0, "room": 0}
+  ]
+}

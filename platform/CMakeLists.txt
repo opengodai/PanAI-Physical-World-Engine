@@ -1,6 +1,7 @@
 find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
 configure_file(app.py.in panai-platform @ONLY)
 configure_file(world_store.py panai_world_store.py COPYONLY)
+configure_file(../physical-ai/physical_state_contract.py panai_physical_state_contract.py COPYONLY)
 if(BUILD_TESTING)
   find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
   add_test(NAME panai-world-physical-state COMMAND "${Python3_EXECUTABLE}"
@@ -30,6 +31,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_backends.json"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species.json"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species_catalog.py"
   "${CMAKE_CURRENT_BINARY_DIR}/panai_world_store.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/panai_physical_state_contract.py"
   "${CMAKE_CURRENT_BINARY_DIR}/panai_world_sessions.py"
   "${CMAKE_CURRENT_BINARY_DIR}/panai_result_transfer.py"
   "${CMAKE_CURRENT_BINARY_DIR}/panai_depth_policy.py"

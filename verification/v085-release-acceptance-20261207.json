@@ -1,0 +1,176 @@
+{
+  "schema": 1,
+  "version": "0.8.5",
+  "baseRelease": "v0.8.4",
+  "baseDevelopmentCommit": "5e8f1d3170c81e5d89ace646c4dc78a88c8205ff",
+  "thermalExchange": {
+    "independentCases": 128,
+    "invalidInputsRejected": 3,
+    "invalidCouplingInputsRejected": 3,
+    "windows": 256,
+    "segments": 4096,
+    "errors": {
+      "cpuMaxAbsJ": 6.912159733474255e-09,
+      "cpuWorstSample": {
+        "index": 107,
+        "segmentSI": [
+          102.74209372796041,
+          280.012592197254,
+          4.020557804962288,
+          1e-05,
+          831.4571854774659
+        ],
+        "referenceJ": 49982.19354093109,
+        "actualJ": 49982.19354092418,
+        "absoluteErrorJ": 6.912159733474255e-09
+      },
+      "cudaMaxAbsJ": 6.912159733474255e-09,
+      "cudaWorstSample": {
+        "index": 107,
+        "segmentSI": [
+          102.74209372796041,
+          280.012592197254,
+          4.020557804962288,
+          1e-05,
+          831.4571854774659
+        ],
+        "referenceJ": 49982.19354093109,
+        "actualJ": 49982.19354092418,
+        "absoluteErrorJ": 6.912159733474255e-09
+      }
+    },
+    "maxEndToEndFieldDelta": 0.0,
+    "cudaEndToEndFieldDelta": 4.18367562815547e-11,
+    "timings": {
+      "python": {
+        "runsS": [
+          0.026718055014498532,
+          0.02602686098543927,
+          0.0258754410315305,
+          0.02602242899592966,
+          0.02623860799940303,
+          0.025609366013668478,
+          0.025428675988223404
+        ],
+        "medianS": 0.02602242899592966
+      },
+      "cpu": {
+        "runsS": [
+          0.009357204020489007,
+          0.009167007985524833,
+          0.010480054013896734,
+          0.008857621054630727,
+          0.009029898967128247,
+          0.008756519004236907,
+          0.00888679304625839
+        ],
+        "medianS": 0.009029898967128247
+      },
+      "cuda": {
+        "runsS": [
+          0.009201359003782272,
+          0.009545916982460767,
+          0.00891081802546978,
+          0.01053468300960958,
+          0.008821574039757252,
+          0.008829164027702063,
+          0.00871577300131321
+        ],
+        "medianS": 0.00891081802546978
+      },
+      "cpuSerial": {
+        "runsS": [
+          0.0021654930314980447,
+          0.002267303003463894,
+          0.002327532973140478,
+          0.002247444004751742,
+          0.0022431520046666265,
+          0.002236321975942701,
+          0.002318342973012477
+        ],
+        "medianS": 0.002247444004751742
+      },
+      "cpuParallel": {
+        "runsS": [
+          0.0019308819901198149,
+          0.001769693975802511,
+          0.001817947020754218,
+          0.0021736359922215343,
+          0.0017667270149104297,
+          0.0018417669925838709,
+          0.0017634399700909853
+        ],
+        "medianS": 0.001817947020754218
+      },
+      "cudaBatch": {
+        "runsS": [
+          0.0030108889914117754,
+          0.0015630429843440652,
+          0.0015512690297327936,
+          0.0015607759705744684,
+          0.001561467011924833,
+          0.0015472949598915875,
+          0.0015766010037623346
+        ],
+        "medianS": 0.001561467011924833
+      }
+    }
+  },
+  "thermalNetwork": {
+    "independentCases": 128,
+    "worst": {
+      "index": 87,
+      "errorK": 2.3362645151792094e-11,
+      "residualW": 2.2218955564312637e-08
+    },
+    "stepSizesSeconds": [
+      60,
+      30,
+      15,
+      5
+    ],
+    "continuousSolutionErrorK": [
+      0.2552158624971784,
+      0.12881173432637383,
+      0.06467539358785956,
+      0.02161358522360246
+    ],
+    "invalidNativeInputsRejected": 3,
+    "invalidCouplingInputsRejected": 3,
+    "worldStateClockAdvanced": true,
+    "materialGeometryCapacityDerived": true,
+    "maximumEnergyResidualJ": 2.026354195550084e-09,
+    "worldRevisionRoundTrip": true
+  },
+  "actualCli": {
+    "explicitCudaVerified": true,
+    "transferredHeatJ": 21600.0,
+    "receiptFilesVerified": 3
+  },
+  "regression": {
+    "fullCTestPassed": 55,
+    "fullCTestFailed": 0,
+    "cpuOnlyCTestPassed": 10,
+    "cudaBaseCTestPassed": 10,
+    "browserSDKTestsPassed": 5,
+    "cpuOnlyExplicitCudaRejected": true,
+    "installedCppSDKConsumer": {
+      "availableHostDependency": "Manifold 3.5.5",
+      "output": "500 J; conservative network residual 1.13687e-13 W"
+    }
+  },
+  "recovery": {
+    "registeredBackends": 100,
+    "mappedBackends": 98,
+    "lockedRequiredRuntimeProfiles": 28,
+    "externalBackends": [
+      "isaac-sim",
+      "carla"
+    ]
+  },
+  "scope": [
+    "Civilian building lumped thermal network and electrical-to-heat exchange",
+    "Verified workload and convergence cases only; not arbitrary multiphysics or field validation",
+    "Physical second device and external authorization still separate"
+  ]
+}

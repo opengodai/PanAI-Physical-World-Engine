@@ -170,6 +170,11 @@ def main():
         parser.error("Incomplete engine installation: " + ", ".join(missing))
     for path in (args.runtime/"lib/panai/libPanaiCastingFoam.so",
                  args.runtime/"share/panai/xr/index.html",
+                 args.runtime/"bin/libpanai-thermal-exchange.so",
+                 args.runtime/"bin/physical_ai_thermal_network.py",
+                 args.runtime/"bin/panai_physical_state_contract.py",
+                 args.cpp_sdk/"include/panai/thermal_exchange.h",
+                 args.cpp_sdk/"lib/libpanai-thermal-exchange.so",
                  args.cpp_sdk/"include/panai/casting.hpp", args.browser_sdk):
         if not path.is_file():
             parser.error(f"Missing package input: {path}")
