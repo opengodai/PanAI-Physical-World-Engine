@@ -1,6 +1,8 @@
 {
   "release": "v0.8.7",
   "url": "https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.7",
+  "platform_release": "https://github.com/opengodai/PanAI-Physical-World-Platform/releases/tag/v0.8.7",
+  "platform_release_commit": "ca294318d23a43e5cea96ae8cafd3e8e8316c0e6",
   "tag_object": "7fcb290f099303d8350c4bd6cb80dedfe65584aa",
   "tag_commit": "b2afa7e533d351614dfe1617215e10e7120dd136",
   "verified_on": "2026-12-08",
