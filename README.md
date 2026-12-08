@@ -24,6 +24,16 @@ v0.8.6 扩展原生建筑热网络，新增多房间与围护结构热联算、�
 
 三个构造建模入口生成标准 thermal-network JSON 请求，复用原生求解与状态归档。示例、误差定义、输入范围和复现命令均随源码提供。
 
+### 民用建筑组件独立交付（开发候选，基于 v0.8.6 接口）
+
+原生建筑 C++ SDK 与民用建筑应用已建立独立构建、安装和回归入口：
+
+- [原生建筑 SDK](native/building-sdk/README.md)：建筑热工、IFC 文档接口及安装后的独立 C++ 调用。
+- [独立民用建筑应用平台](platform/building-civil/README.md)：建筑模型输入工具、HVAC 回放、IFC—EnergyPlus 前处理。
+- [组合交付复现](development/building-delivery/README.md)：独立源码与安装归档、依赖清单、校验清单及安装后回归。
+
+IFC 前处理读取两个实际 IFC 算例，覆盖四种建筑设计日输入；迁移前后八个输出文件的 SHA256 一致。此验收止于 EnergyPlus 调用边界，不是外部求解结果或现场实测。当前正式发行仍为 v0.8.6。
+
 ## 钢结构别墅全楼骨架
 
 [![完整别墅、原位钢骨架、屋面和各层梁组的爆炸展开](docs/images/panai-villa-skeleton.gif)](verification/p0-offline.md#整栋钢骨架展示)

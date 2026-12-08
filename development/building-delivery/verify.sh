@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproduce both independent civil building deliveries from the same source tree.
+# Reproduce independent civil building component and application deliveries.
 set -euo pipefail
 if [[ $# != 3 || $1 != /* || -e $1 || $2 != /* || ! -x $2 || -z $3 ]]; then
     echo "Usage: bash verify.sh /absolute/new/output-dir /absolute/python3 'IFC SDK prefixes'" >&2
@@ -13,6 +13,8 @@ mkdir -- "$out"
 bash "$root/native/building-sdk/verify-delivery.sh" "$out/sdk" "$deps"
 bash "$root/platform/building-model-tools/verify-delivery.sh" "$out/tools" "$python"
 bash "$root/platform/building-hvac/verify-delivery.sh" "$out/hvac" "$python"
+bash "$root/platform/building-energy/verify-delivery.sh" "$out/energy" "$python"
+bash "$root/platform/building-civil/verify-delivery.sh" "$out/civil-platform" "$python"
 mkdir "$out/release"
 for archive in \
     "$out/sdk/PanAI-BuildingSDK-0.8.6-source.tar.gz" \
@@ -20,7 +22,11 @@ for archive in \
     "$out/tools/PanAI-BuildingModelTools-0.8.6-source.tar.gz" \
     "$out/tools/PanAI-BuildingModelTools-0.8.6-platform-neutral.tar.gz" \
     "$out/hvac/PanAI-BuildingHVAC-0.8.6-source.tar.gz" \
-    "$out/hvac/PanAI-BuildingHVAC-0.8.6-platform-neutral.tar.gz"; do
+    "$out/hvac/PanAI-BuildingHVAC-0.8.6-platform-neutral.tar.gz" \
+    "$out/energy/PanAI-BuildingEnergy-0.8.6-source.tar.gz" \
+    "$out/energy/PanAI-BuildingEnergy-0.8.6-platform-neutral.tar.gz" \
+    "$out/civil-platform/PanAI-CivilBuildingPlatform-0.8.6-source.tar.gz" \
+    "$out/civil-platform/PanAI-CivilBuildingPlatform-0.8.6-platform-neutral.tar.gz"; do
     cp -- "$archive" "$out/release/"
 done
 (cd "$out/release" && sha256sum *.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS)

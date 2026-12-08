@@ -59,7 +59,8 @@ configure_file(quay_crane.py physical_ai_quay_crane.py COPYONLY)
 configure_file(flight.py physical_ai_flight.py COPYONLY)
 configure_file(orbit.py physical_ai_orbit.py COPYONLY)
 configure_file(spacecraft_thermal.py physical_ai_spacecraft_thermal.py COPYONLY)
-configure_file(building_thermal.py physical_ai_building_thermal.py COPYONLY)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../platform/building-energy/building_thermal.py"
+  physical_ai_building_thermal.py COPYONLY)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../platform/building-hvac/building_heat_pump.py"
   physical_ai_building_heat_pump.py COPYONLY)
 configure_file(power_grid.py physical_ai_power_grid.py COPYONLY)
@@ -178,6 +179,16 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/building-heat-pump-example.json"
     "${_building_hvac}/tests/legacy-reference.json")
   set_tests_properties(panai-building-hvac-replay PROPERTIES TIMEOUT 60)
+  set(PANAI_BUILDING_ENERGY_TEST_PYTHON "" CACHE FILEPATH
+    "Optional Python interpreter with civil building IFC/NumPy/Shapely regression dependencies")
+  if(PANAI_BUILDING_ENERGY_TEST_PYTHON)
+    set(_building_energy "${CMAKE_CURRENT_SOURCE_DIR}/../platform/building-energy")
+    add_test(NAME panai-building-ifc-preparation
+      COMMAND "${PANAI_BUILDING_ENERGY_TEST_PYTHON}" -I -B "${_building_energy}/tests/check.py"
+        "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_building_thermal.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}" "${_building_energy}/tests/legacy-reference.json")
+    set_tests_properties(panai-building-ifc-preparation PROPERTIES TIMEOUT 60)
+  endif()
 endif()
 set(PANAI_FSVOLLIB_INCLUDE_DIR "" CACHE PATH "Directory containing the pinned FSvolLib public headers")
 set(PANAI_FSVOLLIB_LIBRARY "" CACHE FILEPATH "Pinned FSvolLib static library")

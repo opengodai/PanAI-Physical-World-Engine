@@ -139,3 +139,30 @@ that supplies hourly loads.
 
 The [combined civil component delivery](building-delivery/README.md) now
 produces six independent source/installation archives, including HVAC.
+
+## Independent civil building IFC energy application and aggregate platform
+
+The existing IFC-building energy worker now has its canonical source in
+`platform/building-energy/`. Its three basic input validators no longer
+load the general world module. The original geometry adaptation, EnergyPlus
+worker contract and HVAC replay processing are unchanged. The source and
+installed worker resolve the existing independent HVAC module explicitly.
+
+The [IFC preparation acceptance](../platform/building-energy/README.md)
+reads real IFC fixtures using the existing Python dependencies and executes
+four design-day variants up to the external solver boundary. All eight
+generated epJSON and mapping artifact hashes match the pre-migration
+reference, five invalid inputs are rejected, and the selected existing
+Python dependency versions are recorded. No EnergyPlus run is claimed.
+
+The [civil building application platform](../platform/building-civil/README.md)
+provides one independent source and installation entry point for the three
+application modules. Its isolated source, aggregate installation and
+independent extracted installation tests pass. The [combined delivery
+workflow](building-delivery/README.md) now produces ten archives, including
+the aggregate building application and the separate native C++ SDK.
+
+The independent Git snapshot helper verifies selected source content
+against a committed upstream revision, creates and independently tests two
+local project bundles. It preserves the original upstream repository and
+does not create remote repositories or include its broader history.
