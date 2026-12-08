@@ -7,7 +7,7 @@
 本 SDK 为专有软件。自有代码保留全部权利，使用范围以权利人的书面授权为准。 [专有授权声明](LICENSE.md)
 
 ```bash
-npm install ./panai-physical-world-engine-sdk-0.8.6.tgz
+npm install ./panai-physical-world-engine-sdk-0.8.7.tgz
 ```
 
 `measuredCastingPorosity(inspectedVolumeMm3, poreVolumeMm3)` 可离线计算三维检测区域的孔隙体积分数。例如检测 50 mm³，其中孔隙 0.25 mm³，返回 0.005（0.5%）。

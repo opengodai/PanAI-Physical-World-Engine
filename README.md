@@ -2,15 +2,15 @@
 
 **PanAI-Physical-World-Engine 是面向真实工程场景的物理 AI 仿真引擎。** PanAI 维护可版本化的世界状态，将工程模型、物理求解器、学习预测和观测反馈串进同一套作业。工作台、CLI、REST 和 SDK 共用工况、作业状态与结果归档。
 
-v0.8.6 扩展原生建筑热网络，新增多房间与围护结构热联算、分层墙体、二维规则热桥、分时天气输入及检查点续算。详见 [v0.8.6 验收说明](docs/release-v0.8.6.md)。
+v0.8.7 完成民用建筑组件独立建仓与 Platform 迁移：原生 Building SDK、建筑模型输入、HVAC、IFC—EnergyPlus 前处理和迁移安装包可独立构建验收；服装、固定式可再生能源、果园水量和项目管理源码归入 Platform。详见 [v0.8.7 发布说明](docs/release-v0.8.7.md)。
 
-[下载 v0.8.6](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.6) · [钢结构分析](#钢结构别墅全楼骨架) · [机器人刻字](#一台六轴机器人雕刻-panai) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
+[下载 v0.8.7](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.7) · [钢结构分析](#钢结构别墅全楼骨架) · [机器人刻字](#一台六轴机器人雕刻-panai) · [仿真画廊](#仿真与验收画廊) · [构建引擎](docs/engine-guide.md#构建和入口) · [项目授权](LICENSE.md)
 
 在同一世界会话中，应用可提交动作、推进仿真、读取同步观测，再据此更新下一步动作。会话中断后，PanAI 可用已归档的网格和动作重建场景，继续推进前逐批核对状态摘要。 [会话接口](docs/workflow-guide.md#持续世界会话)
 
-地下水神经算子在 12 个留出数值工况上相对 MODFLOW 的平均 RMSE 为 **2.26 mm**。FMI、电池和水箱联算通过中断恢复对照。下方场景给出输入模型、求解范围和复现入口。 [学习预测验收](verification/p1-offline.md) · [联合仿真验收](verification/p0-offline.md) · [版本说明](docs/release-v0.8.6.md)
+地下水神经算子在 12 个留出数值工况上相对 MODFLOW 的平均 RMSE 为 **2.26 mm**。FMI、电池和水箱联算通过中断恢复对照。下方场景给出输入模型、求解范围和复现入口。 [学习预测验收](verification/p1-offline.md) · [联合仿真验收](verification/p0-offline.md) · [版本说明](docs/release-v0.8.7.md)
 
-## v0.8.6 民用建筑热工研发验收
+## 民用建筑热工研发验收（v0.8.6 起）
 
 以下为本机软件运行实测，与独立解析解或矩阵参考比较。工况输入为合成建筑模型，表中误差不是现场测量误差。
 
@@ -43,7 +43,7 @@ v0.8.6 扩展原生建筑热网络，新增多房间与围护结构热联算、�
 `-DPANAI_PLATFORM_SOURCE_DIR=/path/to/PanAI-Physical-World-Platform`。
 原有 `physical-ai/building_*.py` 入口支持同名环境变量。
 
-IFC 前处理读取两个实际 IFC 算例，覆盖四种建筑设计日输入；迁移前后八个输出文件的 SHA256 一致。另有 [EnergyPlus 26.2.0 原生回归](verification/building-energyplus-native-20261208.json)，四个设计日算例与一个全年算例均完成。输入为工程算例，不是现场实测。原通用引擎正式发行仍为 v0.8.6。
+IFC 前处理读取两个实际 IFC 算例，覆盖四种建筑设计日输入；迁移前后八个输出文件的 SHA256 一致。另有 [EnergyPlus 26.2.0 原生回归](verification/building-energyplus-native-20261208.json)，四个设计日算例与一个全年算例均完成。输入为工程算例，不是现场实测。通用引擎正式发行为 v0.8.7，v0.8.6 保留为前一版。
 
 ## 钢结构别墅全楼骨架
 
@@ -143,7 +143,7 @@ PanAI 用 **EPA Net3** 的原始管网、泵曲线和水箱控制运行 24 小�
 | 预测与方案比较 | 回放观测、校准参数并比较分支与约束方案。地下水代理在有参考结果时核验预测误差，并按工况配置决定是否回退。 | [地下水代理验收](docs/workflow-guide.md#physicsnemo-地下水代理) |
 | 工作台与 SDK | 用 DAG 编排场景和求解器，异步提交、取消或重试作业，查看时间轴和结果对比。支持 CLI、REST、C++ SDK 和浏览器 SDK。 | [工作台与接口](docs/engine-guide.md#设计工程和现场数据) · [接入应用](#接入应用) |
 
-**验证范围。** 现有结果覆盖离线物理求解、特定领域的学习预测和仿真闭环。原生会话快照和通用策略训练器接入仍在开发。CARLA 原生车辆运行和 Cosmos 3 原生视频生成已有入口，端到端验收待完成。设备实测按当前项目范围暂缓。 [v0.8.6 发布说明](docs/release-v0.8.6.md)
+**验证范围。** 现有结果覆盖离线物理求解、特定领域的学习预测和仿真闭环。原生会话快照和通用策略训练器接入仍在开发。CARLA 原生车辆运行和 Cosmos 3 原生视频生成已有入口，端到端验收待完成。设备实测按当前项目范围暂缓。 [v0.8.7 发布说明](docs/release-v0.8.7.md)
 
 ## 跨领域算例
 
@@ -170,15 +170,15 @@ PanAI 用 **EPA Net3** 的原始管网、泵曲线和水箱控制运行 24 小�
 
 | 交付 | 版本与入口 |
 |---|---|
-| 浏览器 SDK | [v0.8.6 安装包](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.8.6/panai-physical-world-engine-sdk-0.8.6.tgz) · [SHA-256 清单](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.8.6/SHA256SUMS) |
-| Linux 引擎、工作台与 C++ SDK | [v0.8.6 发行附件](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.6) · [全平台包说明](docs/engine-guide.md#全平台发布包) |
+| 浏览器 SDK | [v0.8.7 安装包](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.8.7/panai-physical-world-engine-sdk-0.8.7.tgz) · [SHA-256 清单](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/download/v0.8.7/SHA256SUMS) |
+| Linux 引擎、工作台与 C++ SDK | [v0.8.7 发行附件](https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.7) · [全平台包说明](docs/engine-guide.md#全平台发布包) |
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
-mkdir panai-v0.8.6
-tar -xzf PanAI-Physical-World-Engine-0.8.6-*-platform-linux-x86_64.tar.gz -C panai-v0.8.6
-./panai-v0.8.6/panai capabilities
-./panai-v0.8.6/panai serve --host 127.0.0.1 --port 8077
+mkdir panai-v0.8.7
+tar -xzf PanAI-Physical-World-Engine-0.8.7-*-platform-linux-x86_64.tar.gz -C panai-v0.8.7
+./panai-v0.8.7/panai capabilities
+./panai-v0.8.7/panai serve --host 127.0.0.1 --port 8077
 ```
 
 打开 `http://127.0.0.1:8077` 查看工作台。程序包依赖宿主提供的原生库与上游运行环境。按发行附件中的 `PLATFORM-MANIFEST.json` 配置需要的后端。 [全平台安装说明](docs/engine-guide.md#全平台发布包)
@@ -188,7 +188,7 @@ tar -xzf PanAI-Physical-World-Engine-0.8.6-*-platform-linux-x86_64.tar.gz -C pan
 **浏览器 SDK**
 
 ```sh
-npm install ./panai-physical-world-engine-sdk-0.8.6.tgz
+npm install ./panai-physical-world-engine-sdk-0.8.7.tgz
 ```
 
 `PanAIPlatformClient` 可提交场景、查询状态和继续推进世界。通过 `runDepth()` 提交连续深度控制作业后，可查询每轮动作、深度依据和下一次续算来源。 [浏览器 SDK](sdk/browser) · [深度控制请求](docs/workflow-guide.md#由深度观测推进世界)

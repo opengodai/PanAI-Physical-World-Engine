@@ -1,6 +1,6 @@
 # Native/runtime boundary — civil thermal component
 
-This is an incremental source-layout change, not a new release or a complete repository split. The stable v0.8.6 interface remains the baseline.
+The stable v0.8.7 interface is the current baseline. The source layout remains split between the Engine and Platform repositories.
 
 The building thermal exchange and network implementation now lives in `native/thermal/`, including its public C header, optional CUDA implementation, independent CMake project, SDK export and smoke test. Existing root builds still use `PanAI::ThermalExchange`, the existing installed header and library names. The root source-tree header forwards to the canonical native header. No thermal solver algorithm changed.
 
@@ -17,7 +17,7 @@ cmake --install build-native-split/standalone --prefix "$PWD/build-native-split/
 ```
 
 A downstream CMake project can consume this SDK using
-`find_package(PanAIThermalExchange 0.8.6 EXACT CONFIG REQUIRED)` and
+`find_package(PanAIThermalExchange 0.8.7 EXACT CONFIG REQUIRED)` and
 `target_link_libraries(consumer PRIVATE PanAI::ThermalExchange)`.
 Set `CMAKE_PREFIX_PATH` to the SDK installation directory. The project has no Python build dependency. The native folder alone is sufficient to configure and build it.
 
@@ -60,7 +60,7 @@ cmake --build build-native-split/ifc-consumer
 build-native-split/ifc-consumer/consumer formats/fixtures/baseplate.ifc
 ```
 
-The consumer uses `find_package(PanAIIfcDocument 0.8.6 EXACT CONFIG REQUIRED)`
+The consumer uses `find_package(PanAIIfcDocument 0.8.7 EXACT CONFIG REQUIRED)`
 and `PanAI::IfcDocument`. An independent source snapshot needs only the `ifc/`
 folder, `include/panai/staged-file.hpp`, and `formats/fixtures/baseplate.ifc`
 in their relative locations; alternate locations can be supplied with the
@@ -91,7 +91,7 @@ second-machine or offline dependency recovery acceptance.
 The CPU building heat component and native IFC document editor can now be
 configured and installed together using `native/building-sdk/`, without
 configuring the repository root or the application runtime.
-`find_package(PanAIBuildingSDK 0.8.6 EXACT CONFIG REQUIRED)` resolves the two
+`find_package(PanAIBuildingSDK 0.8.7 EXACT CONFIG REQUIRED)` resolves the two
 existing native SDK targets. They remain separate libraries; no new coupled
 solver is introduced.
 
