@@ -1,0 +1,18 @@
+{
+  "scope": "civil building thermal native SDK and runtime separation",
+  "baseline_version": "0.8.6",
+  "baseline_commit": "431bb9a90362ebc6864109766404f5402b0a9e14",
+  "standalone_cpu": {"passed": 1, "total": 1},
+  "standalone_cuda": {"passed": 1, "total": 1, "architecture": 120, "compiler": "13.3.73"},
+  "isolated_native_source": {"passed": 1, "total": 1},
+  "installed_cpp_sdk_consumer": "passed",
+  "integrated_configured_regression": {"passed": 16, "total": 16},
+  "external_cpu_runtime_regression": {"passed": 15, "total": 15},
+  "missing_sdk_guard": "passed",
+  "invalid_sdk_path_guard": "passed",
+  "external_runtime_binary_sha256": "0d12885078b278876f66be45243787e8d2af883a2b8ea7feb0f1ccc6f6f70d63",
+  "sdk_build_and_installed_runtime_binary_match": true,
+  "full_release_regression": "not_run",
+  "external_cuda_runtime": "not_run",
+  "physical_repository_split": "not_performed"
+}
