@@ -63,3 +63,18 @@ tests passed 4/4, followed by its installed application regressions.
 See [snapshot verification](../../verification/building-project-snapshots-20261208.json)
 and [bundle checksums](../../verification/building-project-snapshots-20261208.SHA256SUMS).
 The recorded upstream commit precedes this acceptance-document update.
+
+## Target repository migration delivery
+
+The native building SDK and the current Platform application package can be
+verified together from committed source directories using:
+
+```sh
+bash development/building-delivery/verify-target-pair.sh "$PWD/build-target-pair" \
+  "$PANAI_PLATFORM_SOURCE_DIR" "$IFC_DEPS" "$PYTHON" "$TEXTILE_PYTHON" "$ENERGYPLUS" "$GOLDEN_EPW"
+```
+
+The workflow checks the Engine's civilian application source lock, independently
+rebuilds and tests both packages, verifies extracted installations, and records
+the two source commits and checksums. Scope is the native building SDK and
+the migrated Platform applications.
