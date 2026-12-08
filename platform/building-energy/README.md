@@ -56,3 +56,22 @@ packages the Python application, then checks a separate extraction of that
 installation archive using the same existing Python dependencies. It
 refuses an existing output directory. No third-party binaries are bundled;
 offline dependency recovery and a second-computer test are separate.
+
+## Native runtime acceptance (2026-12-08)
+
+The official EnergyPlus 26.2.0 Ubuntu x86_64 archive was obtained from the
+upstream v26.2.0 release and verified against SHA256
+`b848da8236482a2171a67d7eab00c82162105b653ffab3ae3b6c2217c433a8a1`.
+It was extracted locally without a system installation. Four design-day
+fixtures and the annual EPW fixture completed with the real solver
+(48 hourly rows per design-day fixture, 8,760 annual rows). This supplements
+the preparation-only regression.
+
+```sh
+python3 -I -B platform/building-energy/tests/check-native-energyplus.py \
+  platform/building-energy/building_thermal.py physical-ai "$ENERGYPLUS" \
+  --weather "$GOLDEN_EPW"
+```
+
+The external solver and weather file are not bundled. Native results are in
+[the acceptance record](../../verification/building-energyplus-native-20261208.json).

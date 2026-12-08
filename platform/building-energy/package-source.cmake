@@ -12,6 +12,7 @@ set(files
   platform/building-energy/package-source.cmake
   platform/building-energy/verify-delivery.sh
   platform/building-energy/tests/check.py
+  platform/building-energy/tests/check-native-energyplus.py
   platform/building-energy/tests/check-environment.py
   platform/building-energy/tests/legacy-reference.json
   platform/building-hvac/building_heat_pump.py

@@ -1,0 +1,32 @@
+{
+  "building-thermal-example.json": {
+    "energyPlusVersion": "26.2.0",
+    "zoneCount": 1,
+    "surfaceCount": 6,
+    "hourlyRowCount": 48
+  },
+  "building-window-example.json": {
+    "energyPlusVersion": "26.2.0",
+    "zoneCount": 1,
+    "surfaceCount": 6,
+    "hourlyRowCount": 48
+  },
+  "building-operations-example.json": {
+    "energyPlusVersion": "26.2.0",
+    "zoneCount": 1,
+    "surfaceCount": 6,
+    "hourlyRowCount": 48
+  },
+  "building-heat-pump-example.json": {
+    "energyPlusVersion": "26.2.0",
+    "zoneCount": 1,
+    "surfaceCount": 6,
+    "hourlyRowCount": 48
+  },
+  "building-annual-example.json": {
+    "energyPlusVersion": "26.2.0",
+    "zoneCount": 1,
+    "surfaceCount": 6,
+    "hourlyRowCount": 8760
+  }
+}

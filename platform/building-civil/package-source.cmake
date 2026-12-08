@@ -22,6 +22,7 @@ set(files
   platform/building-energy/package-source.cmake platform/building-energy/verify-delivery.sh
   platform/building-energy/building_thermal.py platform/building-energy/requirements-tested.txt
   platform/building-energy/tests/check.py platform/building-energy/tests/check-environment.py
+  platform/building-energy/tests/check-native-energyplus.py
   platform/building-energy/tests/legacy-reference.json
   physical-ai/building-wall-example.json physical-ai/building-thermal-bridge-example.json
   physical-ai/building-energy-example.json
