@@ -29,7 +29,9 @@
   },
   "packaged_launcher_smoke": "passed",
   "packaged_source_commit": "bae4d21cac39633517e0b36b6e1b6cf196771671",
-  "published": false,
+  "published": true,
+  "release_tag": "v0.8.7",
+  "release_readback": "verification/v0.8.7-github-release-readback.json",
   "second_device": "excluded",
-  "old_repositories_deleted": false
+  "old_repositories_deleted": true
 }

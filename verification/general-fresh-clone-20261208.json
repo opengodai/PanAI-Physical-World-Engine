@@ -58,6 +58,7 @@
   "runtime_install": "/home/arch-gpt--notebook001/tmp/pwe-general-20261208/runtime",
   "sdk_install": "/home/arch-gpt--notebook001/tmp/pwe-general-20261208/sdk",
   "second_device": "excluded",
-  "old_repositories_deleted": false,
-  "full_general_engine_release": "not_performed"
+  "old_repositories_deleted": true,
+  "full_general_engine_release": "released_as_v0.8.7",
+  "release_readback": "verification/v0.8.7-github-release-readback.json"
 }
