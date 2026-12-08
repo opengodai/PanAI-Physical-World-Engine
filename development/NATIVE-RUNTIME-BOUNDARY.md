@@ -68,3 +68,20 @@ in their relative locations; alternate locations can be supplied with the
 The installed standalone CLI references its external native dependency libraries;
 it is not an offline redistributable runtime bundle. Existing integrated
 root builds continue to export the original IFC component.
+
+### Standalone IFC source delivery
+
+Create a bounded source archive (no other engine modules or third-party binaries):
+
+```sh
+cmake -DOUTPUT="$PWD/build-native-split/ifc-source.tar.gz" -P ifc/package-source.cmake
+```
+
+The packager refuses to replace an existing archive and prints its SHA256.
+The archive contains the native source, SDK consumer, building fixture, shared
+header and license notices. Extract it into an empty directory and use the
+standalone build commands above with the same external SDK prerequisites.
+A fresh extraction, build, native save/reopen test, installation prefix move,
+and independent consumer and CLI readback were verified. The external native
+dependencies remained installed at their original locations; this is not a
+second-machine or offline dependency recovery acceptance.

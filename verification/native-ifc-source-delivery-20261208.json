@@ -1,0 +1,10 @@
+{
+  "scope": "standalone building IFC source delivery",
+  "source_archive_sha256": "7821f1d66198ab4754864849912880669701070c47feec502fc275999e4a0b0c",
+  "fresh_extract_and_build": "passed",
+  "native_save_reopen": {"passed": 1, "total": 1},
+  "relocated_sdk_consumer": {"expected": "Q355 BP500", "observed": "Q355 BP500"},
+  "relocated_cli": {"expected": "Q355 BP500", "observed": "Q355 BP500"},
+  "external_dependencies_relocated": false,
+  "second_machine": "not_run"
+}
