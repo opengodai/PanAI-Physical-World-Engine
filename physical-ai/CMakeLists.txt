@@ -64,8 +64,10 @@ configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/building-energy/building_t
 configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/building-hvac/building_heat_pump.py"
   physical_ai_building_heat_pump.py COPYONLY)
 configure_file(power_grid.py physical_ai_power_grid.py COPYONLY)
-configure_file(solar_pv.py physical_ai_solar_pv.py COPYONLY)
-configure_file(wind_power.py physical_ai_wind_power.py COPYONLY)
+foreach(module solar_pv wind_power renewable_validation)
+  configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/renewable-generation/${module}.py"
+    "physical_ai_${module}.py" COPYONLY)
+endforeach()
 configure_file(power_grid_ac.py physical_ai_power_grid_ac.py COPYONLY)
 configure_file(heat_exchanger.py physical_ai_heat_exchanger.py COPYONLY)
 configure_file(hydraulic_heat.py physical_ai_hydraulic_heat.py COPYONLY)
@@ -254,6 +256,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_power_grid.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_solar_pv.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_wind_power.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_renewable_validation.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_power_grid_ac.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_heat_exchanger.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_hydraulic_heat.py"
