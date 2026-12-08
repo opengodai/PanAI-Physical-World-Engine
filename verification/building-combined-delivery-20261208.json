@@ -1,0 +1,12 @@
+{
+  "baseline_commit": "52267a00c3579003654582ea32536ab16e8deaa5",
+  "scope": "civil building SDK and model input tools independent co-delivery",
+  "native_sdk_tests": {"passed": 2, "total": 2},
+  "installed_sdk_consumer": {"passed": 1, "total": 1},
+  "standalone_tools_tests": {"passed": 1, "total": 1},
+  "installed_tools_fixture_outputs": {"matched": 3, "total": 3},
+  "archives_verified": 4,
+  "external_dependencies_required": true,
+  "second_machine": "not_run",
+  "full_engine_release": "not_performed"
+}
