@@ -17,11 +17,14 @@
 - 两个建筑应用独立交付：building-civil 4/4，building-model-tools 1/1，building-hvac 1/1，building-energy 2/2。
 - 安装态 CLI、工作台 API、C++ SDK consumer 和浏览器 SDK 5/5 通过。
 - 发行候选包解包后重新回读能力、命令和工作台。
+- Platform v0.8.7 发行已独立发布；非建筑应用独立交付 8/8 通过。
+- Engine 与 Platform 的轻量 GitHub Actions 门禁均已实际运行通过。
 
 ## 保留与边界
 
 - 两个旧建筑仓库的源码、标签、Git bundle 与全部发行资产已保存在新主仓 `archive/`，内容完整性已核对。
 - 两个旧仓库已在本版发布后删除；源码、标签、Git bundle 与全部发行资产保留在新主仓 `archive/`，删除回执见 `verification/old-repo-deletion-20261208.json`。
+- Platform 配套发行：https://github.com/opengodai/PanAI-Physical-World-Platform/releases/tag/v0.8.7
 - 本版验收属于本机软件与工程算例验收，不是现场测量，也不包含第二台物理设备验收。
 - 通用引擎的完整功能范围仍以本仓库文档和各领域验收记录为准；本版新增重点是民用建筑组件迁移与发布闭环。
 
