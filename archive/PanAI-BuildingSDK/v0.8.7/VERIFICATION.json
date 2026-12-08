@@ -1,0 +1,25 @@
+{
+  "release": "v0.8.7",
+  "source_upstream_commit": "317c3a1941f4b7d41768f27c542ce9a6e6f988e1",
+  "snapshot": {
+    "project": "PanAI-BuildingSDK",
+    "snapshot_commit": "0329a1d81f5f1e4b83c6c2fac163e9dced789328",
+    "tag": "v0.8.7",
+    "verified_upstream_source_files": 29,
+    "source_archive_sha256": "2d8a53499547a6c9c44cb1528bd48bccdcede09766e94d291bd655f8e2e826ee",
+    "bundle": "PanAI-BuildingSDK-0.8.7.git.bundle",
+    "bundle_sha256": "057494ccea326eb3c01721f91df70868997c32a5fa0526c9230b5288ab558f9a",
+    "clone_verified": true
+  },
+  "independent_clone_build_and_installed_consumer": "passed",
+  "second_device": "excluded_from_acceptance",
+  "third_party_binaries_included": false,
+  "native_ctest": {
+    "passed": 2,
+    "total": 2
+  },
+  "installed_consumer_ctest": {
+    "passed": 1,
+    "total": 1
+  }
+}
