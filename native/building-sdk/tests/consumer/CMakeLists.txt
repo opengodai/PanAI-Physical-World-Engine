@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.24)
+project(BuildingSdkConsumer LANGUAGES CXX)
+include(CTest)
+find_package(PanAIBuildingSDK 0.8.6 EXACT CONFIG REQUIRED)
+add_executable(building-sdk-consumer main.cpp)
+target_link_libraries(building-sdk-consumer PRIVATE PanAI::IfcDocument PanAI::ThermalExchange)
+if(BUILD_TESTING)
+  if(NOT EXISTS "${IFC_FIXTURE}")
+    message(FATAL_ERROR "Set IFC_FIXTURE to the building IFC fixture")
+  endif()
+  add_test(NAME building-sdk-installed-consumer
+    COMMAND building-sdk-consumer "${IFC_FIXTURE}")
+endif()

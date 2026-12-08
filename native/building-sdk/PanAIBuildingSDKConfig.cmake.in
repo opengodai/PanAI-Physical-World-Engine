@@ -1,0 +1,8 @@
+@PACKAGE_INIT@
+include(CMakeFindDependencyMacro)
+# Prefer the packages shipped beside this config, with exact version matching.
+find_dependency(PanAIThermalExchange @PROJECT_VERSION@ EXACT CONFIG
+  PATHS "${CMAKE_CURRENT_LIST_DIR}/../PanAIThermalExchange" NO_DEFAULT_PATH)
+find_dependency(PanAIIfcDocument @PROJECT_VERSION@ EXACT CONFIG
+  PATHS "${CMAKE_CURRENT_LIST_DIR}/../PanAIIfcDocument" NO_DEFAULT_PATH)
+check_required_components(PanAIBuildingSDK)

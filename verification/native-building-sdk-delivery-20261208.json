@@ -1,0 +1,25 @@
+{
+  "scope": "civil building document and existing CPU building heat SDK co-installation",
+  "baseline_commit": "93a2831d75d5b642ae8f29d7c5a50e8201390043",
+  "sdk_abi_baseline": "0.8.6",
+  "independent_entry_point": "native/building-sdk/CMakeLists.txt",
+  "reproduction": "native/building-sdk/verify-delivery.sh",
+  "fresh_source_archive_build": "passed",
+  "native_tests": {"passed": 2, "total": 2},
+  "extracted_binary_sdk_consumer": {"passed": 1, "total": 1},
+  "relocated_runtime_cli": {"expected": "Q355 BP500", "status": "passed"},
+  "standalone_component_regressions": {"passed": 2, "total": 2},
+  "integrated_component_regressions": {"passed": 2, "total": 2},
+  "incomplete_sdk_rejection": "passed",
+  "incompatible_sdk_version_rejection": "passed",
+  "existing_output_directory_rejection": "passed",
+  "checksums_verified": true,
+  "artifacts_sha256": {
+    "PanAI-BuildingSDK-0.8.6-source.tar.gz": "495eb07c2f35b1ff3a56f2a327f38227b819f060c1338f7b71ebff11d7f8f98f",
+    "PanAI-BuildingSDK-0.8.6-cpp-sdk-linux-x86_64.tar.gz": "df3b77934eea18564ee7a06e970e8f18554933355793f46b74edc5c5afc9633f"
+  },
+  "third_party_libraries_included_in_archives": false,
+  "second_machine": "not_run",
+  "full_engine_release_regression": "not_run",
+  "repository_split": "not_performed"
+}

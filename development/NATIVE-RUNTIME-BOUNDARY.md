@@ -85,3 +85,21 @@ A fresh extraction, build, native save/reopen test, installation prefix move,
 and independent consumer and CLI readback were verified. The external native
 dependencies remained installed at their original locations; this is not a
 second-machine or offline dependency recovery acceptance.
+
+## Standalone building SDK co-installation
+
+The CPU building heat component and native IFC document editor can now be
+configured and installed together using `native/building-sdk/`, without
+configuring the repository root or the application runtime.
+`find_package(PanAIBuildingSDK 0.8.6 EXACT CONFIG REQUIRED)` resolves the two
+existing native SDK targets. They remain separate libraries; no new coupled
+solver is introduced.
+
+The [building SDK instructions](../native/building-sdk/README.md) provide a
+single-command Linux x86_64 source archive, isolated build, C++ SDK tarball,
+installed-consumer and relocated CLI verification workflow. It also rejects
+missing co-installed packages, mismatched versions and an existing delivery
+directory instead of replacing it. The delivered source scope is CPU building
+components only. External native SDKs are required and are not included;
+cross-device and fully offline dependency deployment remain unverified.
+The original repository layout and stable engine release remain intact.
