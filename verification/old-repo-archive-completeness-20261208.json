@@ -1,0 +1,38 @@
+{
+  "scope": "completeness of the two legacy civil building repositories in the new archive trees",
+  "verified_on": "2026-12-08",
+  "repositories": {
+    "PanAI-BuildingSDK": {
+      "head": "0329a1d81f5f1e4b83c6c2fac163e9dced789328",
+      "tag": "v0.8.7",
+      "tag_object": "03b4ded4f8897e316dacdc1a10e7c0378a1f5a9a",
+      "tree": "6e993029bbf428c8a50574059d76b774060652ae",
+      "tracked_files": 31,
+      "history_commits": 1,
+      "archive": "PanAI-Physical-World-Engine/archive/PanAI-BuildingSDK/v0.8.7",
+      "bundle_refs": ["refs/heads/main", "refs/tags/v0.8.7"],
+      "bundle_tree_matches": true,
+      "tag_object_matches": true,
+      "release_assets_identical": true,
+      "release_assets": 6
+    },
+    "PanAI-CivilBuildingPlatform": {
+      "head": "110f96c28d40b039d8b8ffebfc11211e44694e4e",
+      "tag": "v0.8.7",
+      "tag_object": "79b8f7d8c625289b6fdbcf15ad85bca99df9c280",
+      "tree": "b3cd36dc1b56d5752b1e8dd3713e394f86271ec3",
+      "tracked_files": 44,
+      "history_commits": 1,
+      "archive": "PanAI-Physical-World-Platform/archive/PanAI-CivilBuildingPlatform/v0.8.7",
+      "bundle_refs": ["refs/heads/main", "refs/tags/v0.8.7"],
+      "bundle_tree_matches": true,
+      "tag_object_matches": true,
+      "release_assets_identical": true,
+      "release_assets": 6
+    }
+  },
+  "source_archive_note": "The source archives are build-input subsets and omit README.md and SOURCE-ORIGIN.json; the Git bundles preserve the complete legacy trees, including those files.",
+  "general_target_acceptance": "verification/general-fresh-clone-20261208.json",
+  "deletion_condition": "technical precondition met; no deletion executed",
+  "old_repositories_deleted": false
+}
