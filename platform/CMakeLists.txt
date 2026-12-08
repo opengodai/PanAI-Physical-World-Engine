@@ -21,12 +21,15 @@ configure_file(../physical-ai/world.py panai_rigid_scene.py COPYONLY)
 configure_file(../physical-ai/backends.json physical_ai_backends.json COPYONLY)
 configure_file(../physical-ai/species.json physical_ai_species.json COPYONLY)
 configure_file(../physical-ai/species_catalog.py physical_ai_species_catalog.py COPYONLY)
-foreach(asset index.html app.js app.css gladiator.html gladiator.css gladiator.mjs vehicle-bump.json)
-  configure_file("web/${asset}" "web/${asset}" COPYONLY)
+set(PANAI_WORKBENCH_WEB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/web" CACHE PATH
+  "Workbench asset directory from the source tree or installed PanAI-Physical-World-Platform")
+set(_panai_workbench_assets index.html app.js app.css gladiator.html gladiator.css gladiator.mjs vehicle-bump.json)
+foreach(asset IN LISTS _panai_workbench_assets)
+  configure_file("${PANAI_WORKBENCH_WEB_DIR}/${asset}" "web/${asset}" COPYONLY)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/web/${asset}" DESTINATION bin/web COMPONENT EngineRuntime)
 endforeach()
 file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-platform"
   PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-install(DIRECTORY web DESTINATION bin COMPONENT EngineRuntime)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_backends.json"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species.json"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species_catalog.py"
