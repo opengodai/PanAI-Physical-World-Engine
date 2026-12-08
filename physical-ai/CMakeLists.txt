@@ -79,7 +79,7 @@ configure_file(textile_drying.py physical_ai_textile_drying.py COPYONLY)
 configure_file(cloth.py physical_ai_cloth.py COPYONLY)
 configure_file(garment.py physical_ai_garment.py COPYONLY)
 configure_file(garment_inspection.py physical_ai_garment_inspection.py COPYONLY)
-set(PANAI_PLATFORM_GARMENT_REVISION "${CMAKE_CURRENT_SOURCE_DIR}/garment_revision.py"
+set(PANAI_PLATFORM_GARMENT_REVISION "${PANAI_PLATFORM_SOURCE_DIR}/platform/garment-revision/garment_revision.py"
   CACHE FILEPATH "Garment revision report module from Platform or the legacy source tree")
 configure_file("${PANAI_PLATFORM_GARMENT_REVISION}" physical_ai_garment_revision.py COPYONLY)
 configure_file(garment_pattern.py physical_ai_garment_pattern.py COPYONLY)
