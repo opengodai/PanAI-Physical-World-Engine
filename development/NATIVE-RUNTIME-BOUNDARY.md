@@ -174,3 +174,14 @@ scripts now live in the adjacent PanAI-Physical-World-Platform checkout.
 Engine uses `PANAI_PLATFORM_SOURCE_DIR` for its integrated configuration.
 The historical Python entry points accept the same path through the environment.
 The original building fixtures remain in Engine for its integration regressions.
+
+### Migrated application source lock
+
+Engine verifies the migrated civil application files against
+`cmake/PlatformApplications.sha256` during physical-ai configuration.
+The verified Platform revision is `6a43c969df2d4289260746decde1a3b4673af866`.
+The lock applies to file contents, so a clean exported source directory
+or another checkout with the same contents is accepted.
+Active development of these files can explicitly configure
+`-DPANAI_VERIFY_PLATFORM_APPLICATIONS=OFF`; release acceptance should
+regenerate the lock from the independently tested Platform revision.
