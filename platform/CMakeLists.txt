@@ -1,7 +1,7 @@
 find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
 configure_file(app.py.in panai-platform @ONLY)
 configure_file(world_store.py panai_world_store.py COPYONLY)
-configure_file(../physical-ai/physical_state_contract.py panai_physical_state_contract.py COPYONLY)
+configure_file("${PANAI_STATE_CONTRACT_FILE}" panai_physical_state_contract.py COPYONLY)
 if(BUILD_TESTING)
   find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
   add_test(NAME panai-world-physical-state COMMAND "${Python3_EXECUTABLE}"

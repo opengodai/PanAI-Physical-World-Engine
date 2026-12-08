@@ -16,6 +16,10 @@ function(panai_install_adapter target name subdir header)
 endfunction()
 option(ARCHGPT_BUILD_OPEN3D "Build Open3D tools" OFF)
 option(ARCHGPT_BUILD_OPENUSD "Build OpenUSD tools" OFF)
+set(PANAI_STATE_CONTRACT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/contracts/physical_state_contract.py" CACHE FILEPATH
+  "Shared physical state contract from the Engine source tree or installed Engine SDK")
+install(FILES "${PANAI_STATE_CONTRACT_FILE}" DESTINATION share/panai/contracts
+  RENAME physical_state_contract.py COMPONENT EngineSDK)
 add_subdirectory(formats)
 option(PANAI_BUILD_OPENVDB "Build native OpenVDB IO and NanoVDB interchange" OFF)
 if(PANAI_BUILD_OPENVDB)
