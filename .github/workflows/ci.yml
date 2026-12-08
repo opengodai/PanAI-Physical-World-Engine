@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  minimal-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Configure minimal native engine
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+            -DPANAI_BUILD_PLATFORM=OFF \
+            -DPANAI_BUILD_PHYSICAL_AI=OFF \
+            -DPANAI_BUILD_VCS=ON \
+            -DPANAI_BUILD_HDL=OFF \
+            -DPANAI_BUILD_THERMAL_CUDA=OFF
+      - name: Build minimal native engine
+        run: cmake --build build --parallel 4
+      - name: Run minimal native tests
+        run: ctest --test-dir build --output-on-failure
+
+  browser-sdk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/browser
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sdk/browser/package-lock.json
+      - name: Install browser SDK dependencies
+        run: npm ci
+      - name: Build browser SDK
+        run: npm run build
+      - name: Test browser SDK
+        run: npm test
