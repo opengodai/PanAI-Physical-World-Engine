@@ -1,0 +1,84 @@
+{
+  "scope": "independent native building SDK and migrated Platform application packages",
+  "engine_commit": "4aa4b9abe30643e49b91cf769728a6c08a9434d0",
+  "platform_commit": "6a43c969df2d4289260746decde1a3b4673af866",
+  "verified_on": "2026-12-08",
+  "native_sdk_ctest": {
+    "passed": 2,
+    "total": 2
+  },
+  "installed_sdk_consumer_ctest": {
+    "passed": 1,
+    "total": 1
+  },
+  "sdk_negative_checks": {
+    "incomplete_sdk_rejected": true,
+    "incompatible_version_rejected": true
+  },
+  "platform_ctest": {
+    "passed": 12,
+    "total": 12,
+    "standalone_rerun": {
+      "passed": 12,
+      "total": 12
+    }
+  },
+  "platform_source_lock_entries_verified": 50,
+  "native_energyplus": {
+    "building-thermal-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-window-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-operations-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-heat-pump-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-annual-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 8760
+    }
+  },
+  "environment": {
+    "python": "3.14.4",
+    "coolprop": "8.1.0",
+    "energyplus": "26.2.0",
+    "weather": "USA_CO_Golden-NREL.724666_TMY3.epw",
+    "weather_sha256": "65041e11615dac66cfac8b2e3f83ea0297f42f20fc90ef3723a8241153a62e0b"
+  },
+  "delivery_directory": "build-native-split/target-pair-20261208-golden/delivery",
+  "delivery_artifacts": {
+    "PanAI-BuildingSDK-0.8.7-cpp-sdk-linux-x86_64.tar.gz": "4660abe8c027d62f0c00403c6c2c5b5082d2475789501103bdc3c095a9ba3ca8",
+    "PanAI-BuildingSDK-0.8.7-source.tar.gz": "1a7e09c113e41c70068c036dc2c8ec9d59535bf168e7ca2d2b9374e1274bf56e",
+    "PanAI-Physical-World-Platform-0.8.7-migration-source.tar.gz": "b5e97a182ba05e7624e06a53b61017191708fb3d8120b4509ced65bf05155a07",
+    "PanAI-Physical-World-Platform-0.8.7-migration.tar.gz": "40cf7cc16a4b0ff47595da0585098ad03b3001f48b96d3ea5c681065e0a97778",
+    "native-energyplus.json": "f8b66f49f79eb5e297273ac10b3ba1278bdf9463c49a36affad6d530a8f0ed2d"
+  },
+  "platform_standalone_delivery": {
+    "directory": "build-native-split/platform-verify-20261208",
+    "PanAI-Physical-World-Platform-0.8.7-migration-source.tar.gz": "b5e97a182ba05e7624e06a53b61017191708fb3d8120b4509ced65bf05155a07",
+    "PanAI-Physical-World-Platform-0.8.7-migration.tar.gz": "82fda4921fc825b452a71e6fce4873106907bc65d5a8c1b07e4d379c2ed6847e",
+    "native-energyplus.json": "f8b66f49f79eb5e297273ac10b3ba1278bdf9463c49a36affad6d530a8f0ed2d"
+  },
+  "weather_fixture_gate": "A non-golden Chicago TMY3 file was rejected by the annual checksum guard before acceptance.",
+  "second_device": "excluded",
+  "old_repositories_deleted": false,
+  "full_general_engine_release": "not_performed"
+}
