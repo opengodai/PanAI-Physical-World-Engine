@@ -1,0 +1,63 @@
+{
+  "scope": "general engine and Platform fresh-clone build, test and install acceptance",
+  "engine_commit": "bae4d21cac39633517e0b36b6e1b6cf196771671",
+  "platform_commit": "6a43c969df2d4289260746decde1a3b4673af866",
+  "verified_on": "2026-12-08",
+  "build_configuration": "v0.8.6 full release options: CUDA, MFEM, OCCT, IFC, OpenUSD/Open3D, OpenVDB, PhysX, Platform, project store, XR",
+  "full_ctest": {
+    "passed": 62,
+    "failed": 0,
+    "baseline_v086": 60
+  },
+  "runtime_environment": {
+    "source": "development/native-lock.json",
+    "pycolmap": "4.2.1",
+    "cuda12_runtime": true,
+    "kicad_libraries": true,
+    "openfoam_libraries": true,
+    "physx_usd_schemas": true,
+    "omnisolid_plugin": true
+  },
+  "initial_environment_only_failures": [
+    "panai-unified-cad-project",
+    "panai-usd-preview",
+    "panai-usd-assembly",
+    "panai-eda-kicad",
+    "panai-usd-brep-analytic-roundtrip",
+    "panai-physx-rigid-body",
+    "panai-physx-joint-drive",
+    "panai-casting-openfoam"
+  ],
+  "environment_only_failures_repassed": true,
+  "installed_engine": {
+    "version": "0.8.6",
+    "capabilities": {
+      "engine": "PanAI Physical World Engine",
+      "version": "0.8.6",
+      "meshBoolean": "cpu",
+      "sparseVolumeQuery": "cuda",
+      "cudaVisibleDevices": 1
+    },
+    "command_count": 36,
+    "workbench_api_check": "passed"
+  },
+  "installed_cpp_sdk": {
+    "thermal_exchange_sample": "passed",
+    "volume_sample": "passed"
+  },
+  "platform_acceptance": {
+    "ctest": {"passed": 12, "total": 12},
+    "standalone_building_apps": {
+      "building-civil": {"passed": 4, "total": 4},
+      "building-model-tools": {"passed": 1, "total": 1},
+      "building-hvac": {"passed": 1, "total": 1},
+      "building-energy": {"passed": 2, "total": 2}
+    }
+  },
+  "build_directory": "/home/arch-gpt--notebook001/tmp/pwe-general-20261208/build",
+  "runtime_install": "/home/arch-gpt--notebook001/tmp/pwe-general-20261208/runtime",
+  "sdk_install": "/home/arch-gpt--notebook001/tmp/pwe-general-20261208/sdk",
+  "second_device": "excluded",
+  "old_repositories_deleted": false,
+  "full_general_engine_release": "not_performed"
+}
