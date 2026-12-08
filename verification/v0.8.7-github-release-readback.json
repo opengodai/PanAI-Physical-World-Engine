@@ -1,0 +1,33 @@
+{
+  "release": "v0.8.7",
+  "url": "https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.7",
+  "tag_object": "7fcb290f099303d8350c4bd6cb80dedfe65584aa",
+  "tag_commit": "b2afa7e533d351614dfe1617215e10e7120dd136",
+  "verified_on": "2026-12-08",
+  "full_ctest": {"passed": 62, "total": 62},
+  "installed_version": "0.8.7",
+  "installed_command_count": 36,
+  "installed_capabilities": {
+    "meshBoolean": "cpu",
+    "sparseVolumeQuery": "cuda",
+    "cudaVisibleDevices": 1
+  },
+  "workbench_api_check": "passed",
+  "cpp_sdk_consumer": "passed",
+  "browser_sdk_tests": {"passed": 5, "total": 5},
+  "platform_ctest": {"passed": 12, "total": 12},
+  "building_sdk_ctest": {"passed": 2, "total": 2},
+  "release_assets": {
+    "PanAI-Physical-World-Engine-0.8.7-b2afa7e-platform-linux-x86_64.tar.gz": "30e6b22fb18560be8d1a7c0c5756d52c355883f5a9533ab25ee273f132338813",
+    "PanAI-Physical-World-Engine-0.8.7-b2afa7e-cpp-sdk-linux-x86_64.tar.gz": "11badef7163183e3635cc80a808e9812f9d6b0c0f76cdae65399eb46a4f1c00d",
+    "PanAI-Physical-World-Engine-0.8.7-b2afa7e-source.tar.gz": "d448493dbf3fee278046a5df35ff37039df2f5453dde0e7c3f1fe451cf223f34",
+    "panai-physical-world-engine-sdk-0.8.7.tgz": "0b623a427a71e1e167a7a6d18385fe09ad932006c50fce0ab935cdd6f2bb6e48",
+    "PLATFORM-MANIFEST.json": "fa216f5c3e52e93ab050c7c2b1455a9b199046082faaa33d2e38e0b1fb73f557",
+    "SHA256SUMS": "present"
+  },
+  "remote_assets_downloaded": 6,
+  "remote_checksums_verified": 5,
+  "manifest_source_commit": "b2afa7e533d351614dfe1617215e10e7120dd136",
+  "old_repositories_deleted": false,
+  "second_device": "excluded"
+}
