@@ -1,0 +1,12 @@
+{
+  "scope": "building IFC document SDK",
+  "baseline_commit": "49f934dcdd1071e599a23f25ed9e76e788cd7e3a",
+  "standalone_native_save_reopen": {"passed": 1, "total": 1},
+  "isolated_source_native_save_reopen": {"passed": 1, "total": 1},
+  "integrated_native_save_reopen": {"passed": 1, "total": 1},
+  "installed_sdk_consumer": {"status": "passed", "expected": "Q355 BP500", "observed": "Q355 BP500"},
+  "installed_cli_query": {"status": "passed", "observed": "Q355 BP500"},
+  "python_build_dependency": false,
+  "offline_redistributable_bundle": "not_tested",
+  "full_release_regression": "not_run"
+}

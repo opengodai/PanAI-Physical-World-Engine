@@ -38,3 +38,33 @@ cmake --install build-native-split/external-runtime --prefix "$PWD/build-native-
 The runtime requires an exact-version SDK, copies its binary rather than recompiling it, and rejects missing SDKs instead of falling back to another installation. The external mode is a runtime consumer; obtain the thermal developer SDK from the standalone installation. CPU external mode has been tested; external CUDA mode and a full cross-repository release have not been accepted.
 
 Keep the standalone and root project versions aligned when releasing. The next repository-level decision requires independent verification of the remaining civilian modules and shared interfaces; this change does not authorize removing the original project or rewriting its history.
+
+## Independent building IFC document SDK
+
+The existing native IFC document editor can now be built without the root engine
+or the Python platform. It uses the pinned IfcOpenShell 0.9.0 SDK and its native
+dependencies. No document-editing behavior changed.
+
+Set `IFC_DEPS` to the semicolon-separated installation prefixes of the existing
+IfcOpenShell, Boost, Eigen and OpenCASCADE SDKs:
+
+```sh
+cmake -S ifc -B build-native-split/ifc-standalone \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$IFC_DEPS"
+cmake --build build-native-split/ifc-standalone
+ctest --test-dir build-native-split/ifc-standalone --output-on-failure
+cmake --install build-native-split/ifc-standalone --prefix "$PWD/build-native-split/ifc-sdk"
+cmake -S ifc/tests/sdk-consumer -B build-native-split/ifc-consumer \
+  -DCMAKE_PREFIX_PATH="$PWD/build-native-split/ifc-sdk;$IFC_DEPS"
+cmake --build build-native-split/ifc-consumer
+build-native-split/ifc-consumer/consumer formats/fixtures/baseplate.ifc
+```
+
+The consumer uses `find_package(PanAIIfcDocument 0.8.6 EXACT CONFIG REQUIRED)`
+and `PanAI::IfcDocument`. An independent source snapshot needs only the `ifc/`
+folder, `include/panai/staged-file.hpp`, and `formats/fixtures/baseplate.ifc`
+in their relative locations; alternate locations can be supplied with the
+`PANAI_IFC_SHARED_INCLUDE_DIR` and `PANAI_IFC_TEST_FIXTURE` cache variables.
+The installed standalone CLI references its external native dependency libraries;
+it is not an offline redistributable runtime bundle. Existing integrated
+root builds continue to export the original IFC component.
