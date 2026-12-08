@@ -28,6 +28,7 @@
   "remote_assets_downloaded": 6,
   "remote_checksums_verified": 5,
   "manifest_source_commit": "b2afa7e533d351614dfe1617215e10e7120dd136",
-  "old_repositories_deleted": false,
+  "old_repositories_deleted": true,
+  "deletion_receipt": "verification/old-repo-deletion-20261208.json",
   "second_device": "excluded"
 }

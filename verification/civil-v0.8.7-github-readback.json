@@ -1,5 +1,7 @@
 {
   "upstream_commit": "317c3a1941f4b7d41768f27c542ce9a6e6f988e1",
+  "retired_on": "2026-12-08",
+  "deletion_receipt": "verification/old-repo-deletion-20261208.json",
   "projects": [
     {
       "project": "PanAI-BuildingSDK",
@@ -13,6 +15,8 @@
       "repository": "opengodai/PanAI-BuildingSDK",
       "private": true,
       "release_url": "https://github.com/opengodai/PanAI-BuildingSDK/releases/tag/v0.8.7",
+      "repository_retired": true,
+      "archive": "PanAI-Physical-World-Engine/archive/PanAI-BuildingSDK/v0.8.7",
       "release_assets": [
         "PanAI-BuildingSDK-0.8.7-cpp-sdk-linux-x86_64.tar.gz",
         "PanAI-BuildingSDK-0.8.7-source.tar.gz",
@@ -37,6 +41,8 @@
       "repository": "opengodai/PanAI-CivilBuildingPlatform",
       "private": true,
       "release_url": "https://github.com/opengodai/PanAI-CivilBuildingPlatform/releases/tag/v0.8.7",
+      "repository_retired": true,
+      "archive": "PanAI-Physical-World-Platform/archive/PanAI-CivilBuildingPlatform/v0.8.7",
       "release_assets": [
         "PanAI-CivilBuildingPlatform-0.8.7-platform-neutral.tar.gz",
         "PanAI-CivilBuildingPlatform-0.8.7-source.tar.gz",

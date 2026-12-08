@@ -22,15 +22,15 @@ the release does not claim a fully offline dependency installation.
 
 ## Published and independently verified
 
-- [PanAI-BuildingSDK v0.8.7](https://github.com/opengodai/PanAI-BuildingSDK/releases/tag/v0.8.7)
-- [PanAI-CivilBuildingPlatform v0.8.7](https://github.com/opengodai/PanAI-CivilBuildingPlatform/releases/tag/v0.8.7)
+- [PanAI-BuildingSDK v0.8.7 archive](../../archive/PanAI-BuildingSDK/v0.8.7)
+- [PanAI-CivilBuildingPlatform v0.8.7 archive](https://github.com/opengodai/PanAI-Physical-World-Platform/tree/main/archive/PanAI-CivilBuildingPlatform/v0.8.7)
 
-Both new repositories are private. Their main branches and annotated release
-tags were verified, and all six release attachments in each repository were
-downloaded back and checksum-verified. Fresh remote clones built and tested
-successfully (SDK 2/2, installed C++ consumer 1/1, application 4/4); the
-installed application ran four real EnergyPlus design-day cases and the annual
-weather case again. At the time of the civil split the original general engine
-remained v0.8.6; the general v0.8.7 release now includes this delivery.
+Both legacy repositories were retired after this delivery. Their main branches,
+annotated release tags, Git bundles and all six release attachments per
+repository remain in the new archive trees and were checksum-verified before
+deletion. Fresh remote clones built and tested successfully (SDK 2/2, installed
+C++ consumer 1/1, application 4/4); the installed application ran four real
+EnergyPlus design-day cases and the annual weather case again. The general
+v0.8.7 release now includes this delivery.
 
 See [remote readback evidence](../../verification/civil-v0.8.7-github-readback.json).
