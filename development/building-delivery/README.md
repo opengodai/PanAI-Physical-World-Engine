@@ -44,3 +44,11 @@ creates and verifies their Git bundles, then independently clones and tests
 both snapshots. The bundles contain only the bounded civil sources and new
 snapshot history; the original repository and its complete history remain
 unchanged. The helper does not create remote repositories.
+
+The 2026-12-08 acceptance restored both bundles in fresh clone directories
+and rebuilt/installed from those clones. The native SDK tests passed 2/2,
+its installed C++ consumer passed 1/1, and the aggregate application
+tests passed 4/4, followed by its installed application regressions.
+See [snapshot verification](../../verification/building-project-snapshots-20261208.json)
+and [bundle checksums](../../verification/building-project-snapshots-20261208.SHA256SUMS).
+The recorded upstream commit precedes this acceptance-document update.

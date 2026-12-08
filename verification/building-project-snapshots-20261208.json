@@ -1,0 +1,27 @@
+{
+  "upstream_commit": "0c9c9dd7a2a0852b8788a13e618dbff728a0e473",
+  "projects": [
+    {
+      "project": "PanAI-BuildingSDK",
+      "snapshot_commit": "bb90a73f51bb32adacc147c96cbab99b887ab35b",
+      "verified_upstream_source_files": 29,
+      "source_archive_sha256": "7eac55205085aafead9cf61710e136ca108a11eb816997938e497d7350e39f47",
+      "bundle": "PanAI-BuildingSDK-0.8.6.git.bundle",
+      "bundle_sha256": "8e002c01dfc8fc569ea51c92c18629888eb9574ebcbd18c5e6f53be304ec0ee2",
+      "clone_verified": true
+    },
+    {
+      "project": "PanAI-CivilBuildingPlatform",
+      "snapshot_commit": "35a9686c985eb8ac9ff4ab3d27ba9056a33a8143",
+      "verified_upstream_source_files": 41,
+      "source_archive_sha256": "d6ff597d2b8d83ea5d1881779efb2a673c71faa079ce55acb828d745de7b1dbd",
+      "bundle": "PanAI-CivilBuildingPlatform-0.8.6.git.bundle",
+      "bundle_sha256": "e7b5d67435ed44eabec1c124f1352a7a040ab63b399e479f05e1da771c1916ae",
+      "clone_verified": true
+    }
+  ],
+  "independent_clone_build_and_installed_consumer": "passed",
+  "external_energyplus_execution": "not_run",
+  "second_machine": "not_run",
+  "new_remote_repository_created": false
+}
