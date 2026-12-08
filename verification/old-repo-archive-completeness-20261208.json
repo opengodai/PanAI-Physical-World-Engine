@@ -33,6 +33,7 @@
   },
   "source_archive_note": "The source archives are build-input subsets and omit README.md and SOURCE-ORIGIN.json; the Git bundles preserve the complete legacy trees, including those files.",
   "general_target_acceptance": "verification/general-fresh-clone-20261208.json",
-  "deletion_condition": "technical precondition met; no deletion executed",
-  "old_repositories_deleted": false
+  "deletion_condition": "technical precondition met and executed after this verification",
+  "deletion_receipt": "verification/old-repo-deletion-20261208.json",
+  "old_repositories_deleted": true
 }

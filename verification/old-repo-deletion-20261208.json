@@ -1,0 +1,39 @@
+{
+  "deleted_on": "2026-12-08T15:29:15+08:00",
+  "authorization": "explicit user instruction to delete the two legacy repositories after archive completeness verification",
+  "method": "gh repo delete <owner/repo> --yes",
+  "deleted_repositories": [
+    {
+      "name": "opengodai/PanAI-BuildingSDK",
+      "head": "0329a1d81f5f1e4b83c6c2fac163e9dced789328",
+      "tag": "v0.8.7",
+      "tag_object": "03b4ded4f8897e316dacdc1a10e7c0378a1f5a9a",
+      "tree": "6e993029bbf428c8a50574059d76b774060652ae",
+      "tracked_files": 31,
+      "archived_bundle": "PanAI-Physical-World-Engine/archive/PanAI-BuildingSDK/v0.8.7/PanAI-BuildingSDK-0.8.7.git.bundle",
+      "archived_assets": "PanAI-Physical-World-Engine/archive/PanAI-BuildingSDK/v0.8.7",
+      "local_backup_clone": "/home/arch-gpt--notebook001/tmp/pwe-oldrepo-compare-20261208/sdk",
+      "remote_404_verified": true
+    },
+    {
+      "name": "opengodai/PanAI-CivilBuildingPlatform",
+      "head": "110f96c28d40b039d8b8ffebfc11211e44694e4e",
+      "tag": "v0.8.7",
+      "tag_object": "79b8f7d8c625289b6fdbcf15ad85bca99df9c280",
+      "tree": "b3cd36dc1b56d5752b1e8dd3713e394f86271ec3",
+      "tracked_files": 44,
+      "archived_bundle": "PanAI-Physical-World-Platform/archive/PanAI-CivilBuildingPlatform/v0.8.7/PanAI-CivilBuildingPlatform-0.8.7.git.bundle",
+      "archived_assets": "PanAI-Physical-World-Platform/archive/PanAI-CivilBuildingPlatform/v0.8.7",
+      "local_backup_clone": "/home/arch-gpt--notebook001/tmp/pwe-oldrepo-compare-20261208/platform",
+      "remote_404_verified": true
+    }
+  ],
+  "post_delete_checks": {
+    "graphql_repository_not_found": true,
+    "git_ls_remote_repository_not_found": true,
+    "new_release_v087_intact": true,
+    "new_release_url": "https://github.com/opengodai/PanAI-Physical-World-Engine/releases/tag/v0.8.7",
+    "archive_assets_present": true
+  },
+  "old_repositories_deleted": true
+}
