@@ -28,8 +28,8 @@ v0.8.6 扩展原生建筑热网络，新增多房间与围护结构热联算、�
 
 原生建筑 C++ SDK 与民用建筑应用已独立建仓，并通过从 GitHub 重新克隆、构建、安装及发布制品校验：
 
-- [PanAI-BuildingSDK v0.8.7](https://github.com/opengodai/PanAI-BuildingSDK/releases/tag/v0.8.7)（私有仓库，原生 SDK）
-- [PanAI-CivilBuildingPlatform v0.8.7](https://github.com/opengodai/PanAI-CivilBuildingPlatform/releases/tag/v0.8.7)（私有仓库，民用建筑应用）
+- [PanAI-BuildingSDK v0.8.7](https://github.com/opengodai/PanAI-Physical-World-Engine/tree/dae2b61/archive/PanAI-BuildingSDK/v0.8.7)（私有仓库，原生 SDK）
+- [PanAI-CivilBuildingPlatform v0.8.7](https://github.com/opengodai/PanAI-Physical-World-Platform/tree/6e1d269/archive/PanAI-CivilBuildingPlatform/v0.8.7)（私有仓库，民用建筑应用）
 
 原仓库中的独立开发入口和复现说明：
 
