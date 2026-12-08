@@ -4,8 +4,9 @@ This file is the current release-status index. Individual JSON records are
 point-in-time evidence and may contain fields such as `not_performed` or
 `old_repositories_deleted: false` that describe an earlier stage.
 
-- Latest general release: **v0.8.8.1**, tag commit pending release readback.
-- Platform release: **v0.8.8.1**, version commit `ffce69c` before patch sync.
+- Latest general release: **v0.8.8.1**, tag commit `b87a377796298e637c24d458add83f9a8af3603c`.
+- Platform release: **v0.8.8.1**, tag commit `6d02f4c7594f50f729cd934487918389bcb73e5b`.
+- Both v0.8.8.1 releases were downloaded remotely and their SHA256SUMS verified.
 - Platform standalone application deliveries: 8/8 tests passed; see the
   Platform repository `verification/app-deliveries-20261208.json`.
 - Lightweight GitHub Actions CI is active in both repositories and passed on
