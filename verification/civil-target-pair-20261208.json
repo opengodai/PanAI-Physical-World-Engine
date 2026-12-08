@@ -1,0 +1,55 @@
+{
+  "scope": "independent native building SDK and migrated Platform application packages",
+  "engine_commit": "1974503f3eb5133d38c067f4bc961927822a4315",
+  "platform_commit": "6a43c969df2d4289260746decde1a3b4673af866",
+  "native_sdk_ctest": {
+    "passed": 2,
+    "total": 2
+  },
+  "installed_sdk_consumer_ctest": {
+    "passed": 1,
+    "total": 1
+  },
+  "platform_ctest": {
+    "passed": 12,
+    "total": 12
+  },
+  "installed_application_regressions": "passed",
+  "platform_source_lock_files_verified": 50,
+  "native_energyplus": {
+    "building-thermal-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-window-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-operations-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-heat-pump-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-annual-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 8760
+    }
+  },
+  "delivery_checksums_verified": 7,
+  "second_device": "excluded",
+  "old_repositories_deleted": false,
+  "full_general_engine_release": "not_performed"
+}
