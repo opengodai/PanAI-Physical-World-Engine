@@ -26,11 +26,17 @@ v0.8.6 扩展原生建筑热网络，新增多房间与围护结构热联算、�
 
 ### 民用建筑组件独立交付（v0.8.7 民用项目，基于原有引擎接口）
 
-原生建筑 C++ SDK 与民用建筑应用已建立独立构建、安装和回归入口：
+原生建筑 C++ SDK 与民用建筑应用已独立建仓，并通过从 GitHub 重新克隆、构建、安装及发布制品校验：
+
+- [PanAI-BuildingSDK v0.8.7](https://github.com/opengodai/PanAI-BuildingSDK/releases/tag/v0.8.7)（私有仓库，原生 SDK）
+- [PanAI-CivilBuildingPlatform v0.8.7](https://github.com/opengodai/PanAI-CivilBuildingPlatform/releases/tag/v0.8.7)（私有仓库，民用建筑应用）
+
+原仓库中的独立开发入口和复现说明：
 
 - [原生建筑 SDK](native/building-sdk/README.md)：建筑热工、IFC 文档接口及安装后的独立 C++ 调用。
 - [独立民用建筑应用平台](platform/building-civil/README.md)：建筑模型输入工具、HVAC 回放、IFC—EnergyPlus 前处理。
 - [组合交付复现](development/building-delivery/README.md)：独立源码与安装归档、依赖清单、校验清单及安装后回归。
+- [v0.8.7 民用项目发行验收](development/building-delivery/RELEASE-v0.8.7.md)：两个独立项目的远端发布与回读记录。
 
 IFC 前处理读取两个实际 IFC 算例，覆盖四种建筑设计日输入；迁移前后八个输出文件的 SHA256 一致。另有 [EnergyPlus 26.2.0 原生回归](verification/building-energyplus-native-20261208.json)，四个设计日算例与一个全年算例均完成。输入为工程算例，不是现场实测。原通用引擎正式发行仍为 v0.8.6。
 

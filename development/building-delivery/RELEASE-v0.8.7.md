@@ -19,3 +19,17 @@ Release gates:
 
 Third-party dependencies are not redistributed in these archives, and
 the release does not claim a fully offline dependency installation.
+
+## Published and independently verified
+
+- [PanAI-BuildingSDK v0.8.7](https://github.com/opengodai/PanAI-BuildingSDK/releases/tag/v0.8.7)
+- [PanAI-CivilBuildingPlatform v0.8.7](https://github.com/opengodai/PanAI-CivilBuildingPlatform/releases/tag/v0.8.7)
+
+Both new repositories are private. Their main branches and annotated release
+tags were verified, and all six release attachments in each repository were
+downloaded back and checksum-verified. Fresh remote clones built and tested
+successfully (SDK 2/2, installed C++ consumer 1/1, application 4/4); the
+installed application ran four real EnergyPlus design-day cases and the annual
+weather case again. The original general engine remains v0.8.6.
+
+See [remote readback evidence](../../verification/civil-v0.8.7-github-readback.json).

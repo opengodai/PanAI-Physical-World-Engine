@@ -1,0 +1,134 @@
+{
+  "upstream_commit": "317c3a1941f4b7d41768f27c542ce9a6e6f988e1",
+  "projects": [
+    {
+      "project": "PanAI-BuildingSDK",
+      "snapshot_commit": "0329a1d81f5f1e4b83c6c2fac163e9dced789328",
+      "tag": "v0.8.7",
+      "verified_upstream_source_files": 29,
+      "source_archive_sha256": "2d8a53499547a6c9c44cb1528bd48bccdcede09766e94d291bd655f8e2e826ee",
+      "bundle": "PanAI-BuildingSDK-0.8.7.git.bundle",
+      "bundle_sha256": "057494ccea326eb3c01721f91df70868997c32a5fa0526c9230b5288ab558f9a",
+      "clone_verified": true,
+      "repository": "opengodai/PanAI-BuildingSDK",
+      "private": true,
+      "release_url": "https://github.com/opengodai/PanAI-BuildingSDK/releases/tag/v0.8.7",
+      "release_assets": [
+        "PanAI-BuildingSDK-0.8.7-cpp-sdk-linux-x86_64.tar.gz",
+        "PanAI-BuildingSDK-0.8.7-source.tar.gz",
+        "PanAI-BuildingSDK-0.8.7.git.bundle",
+        "RELEASE-NOTES.md",
+        "SHA256SUMS",
+        "VERIFICATION.json"
+      ],
+      "remote_clone_head_verified": true,
+      "remote_tag_verified": true,
+      "remote_download_sha256_verified": true
+    },
+    {
+      "project": "PanAI-CivilBuildingPlatform",
+      "snapshot_commit": "110f96c28d40b039d8b8ffebfc11211e44694e4e",
+      "tag": "v0.8.7",
+      "verified_upstream_source_files": 42,
+      "source_archive_sha256": "35ae728c50ddd6e1aae515e9cf58570e5fa2f5e8142e06179ccf6d0a424c0e5a",
+      "bundle": "PanAI-CivilBuildingPlatform-0.8.7.git.bundle",
+      "bundle_sha256": "fddbbb9ee77564c90ab98d0f00c711206c7226023eebe29cc80ccb2ea27071cc",
+      "clone_verified": true,
+      "repository": "opengodai/PanAI-CivilBuildingPlatform",
+      "private": true,
+      "release_url": "https://github.com/opengodai/PanAI-CivilBuildingPlatform/releases/tag/v0.8.7",
+      "release_assets": [
+        "PanAI-CivilBuildingPlatform-0.8.7-platform-neutral.tar.gz",
+        "PanAI-CivilBuildingPlatform-0.8.7-source.tar.gz",
+        "PanAI-CivilBuildingPlatform-0.8.7.git.bundle",
+        "RELEASE-NOTES.md",
+        "SHA256SUMS",
+        "VERIFICATION.json"
+      ],
+      "remote_clone_head_verified": true,
+      "remote_tag_verified": true,
+      "remote_download_sha256_verified": true
+    }
+  ],
+  "independent_clone_build_and_installed_consumer": "passed",
+  "external_energyplus_execution": {
+    "building-thermal-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-window-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-operations-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-heat-pump-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-annual-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 8760
+    }
+  },
+  "second_machine": "excluded_from_acceptance",
+  "new_remote_repository_created": true,
+  "remote_clone_native_sdk_tests": {
+    "passed": 2,
+    "total": 2
+  },
+  "remote_clone_cpp_consumer": {
+    "passed": 1,
+    "total": 1
+  },
+  "remote_clone_application_ctest": {
+    "passed": 4,
+    "total": 4
+  },
+  "remote_installed_native_energyplus": {
+    "building-thermal-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-window-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-operations-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-heat-pump-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-annual-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 8760
+    }
+  },
+  "original_general_engine_stable_release": "v0.8.6",
+  "full_general_engine_release": "not_performed"
+}
