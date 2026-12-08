@@ -1,0 +1,13 @@
+7170fdd97351858c1a0e2a0325ccb59721797c6fe8f81ce06d245a12bac37068  PanAI-BuildingSDK-0.8.7-source.tar.gz
+1f7bf9ce83299a17c977d0ae1563bcb78466c6ad5ba7c93844e2377efaf2e0b4  PanAI-BuildingSDK-0.8.7-cpp-sdk-linux-x86_64.tar.gz
+b5e97a182ba05e7624e06a53b61017191708fb3d8120b4509ced65bf05155a07  PanAI-Physical-World-Platform-0.8.7-migration-source.tar.gz
+5613ba2a2e732c62a6b5cd5250f0aa99b6cf78e1061594d31054f810cae700ad  PanAI-Physical-World-Platform-0.8.7-migration.tar.gz
+f8b66f49f79eb5e297273ac10b3ba1278bdf9463c49a36affad6d530a8f0ed2d  native-energyplus.json
+5c16dc14337c6f1fc55e7f2d16c072d73f3a1ee5b7eb4eb632efad6f487f4f1b  civil/PanAI-CivilBuildingPlatform-0.8.7-source.tar.gz
+ad1028e723ec48cd51dcf30259d2363c08f9d8b054e05875f12f1e3a1b39e5f8  civil/PanAI-CivilBuildingPlatform-0.8.7-platform-neutral.tar.gz
+9b10dc01e41b221afc4dab9d4ef71cebc57ece4066993576c70dde9183599cbb  model-tools/PanAI-BuildingModelTools-0.8.7-source.tar.gz
+974883ab553cae44c3aa12b5b09047895c8ab467c4d126bedb1008b2c72668f0  model-tools/PanAI-BuildingModelTools-0.8.7-platform-neutral.tar.gz
+54d61f0b7af2a034b709bb91b54e0fb81b9c4f388c7d88e049dd83aa714338df  hvac/PanAI-BuildingHVAC-0.8.7-source.tar.gz
+7ccfa81b0fa968c429e969de62f22e81b6e99c567b53a89a32bd86896490ed95  hvac/PanAI-BuildingHVAC-0.8.7-platform-neutral.tar.gz
+c7423541a18341250664e425165ba9b64e0d4433ed94b018a86c1d7e2c9f22ed  energy/PanAI-BuildingEnergy-0.8.7-source.tar.gz
+2a5ef89d5b84f4373b7a23e29e37a23f53dfe44856d3cf022e86a35fa3332fb0  energy/PanAI-BuildingEnergy-0.8.7-platform-neutral.tar.gz
