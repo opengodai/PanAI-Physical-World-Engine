@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(BuildingSdkConsumer LANGUAGES CXX)
 include(CTest)
-find_package(PanAIBuildingSDK 0.8.8 EXACT CONFIG REQUIRED)
+find_package(PanAIBuildingSDK 0.8.8.1 EXACT CONFIG REQUIRED)
 add_executable(building-sdk-consumer main.cpp)
 target_link_libraries(building-sdk-consumer PRIVATE PanAI::IfcDocument PanAI::ThermalExchange)
 if(BUILD_TESTING)

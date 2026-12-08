@@ -31,6 +31,10 @@ list(APPEND _generated "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_building_wall.py
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_building_energy_model.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_building_thermal.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_building_heat_pump.py")
+foreach(alias IN ITEMS building_wall building_thermal_bridge building_energy_model building_thermal building_heat_pump)
+  configure_file("${CMAKE_CURRENT_BINARY_DIR}/physical_ai_${alias}.py" "${CMAKE_CURRENT_BINARY_DIR}/${alias}.py" COPYONLY)
+  list(APPEND _generated "${CMAKE_CURRENT_BINARY_DIR}/${alias}.py")
+endforeach()
 configure_file("${PANAI_PHYSICAL_AI_SOURCE_DIR}/backends.json" "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_backends.json" COPYONLY)
 configure_file("${PANAI_PHYSICAL_AI_SOURCE_DIR}/species.json" "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species.json" COPYONLY)
 configure_file("${PANAI_PHYSICAL_AI_SOURCE_DIR}/myohub-elbow-assets.json" "${CMAKE_CURRENT_BINARY_DIR}/myohub-elbow-assets.json" COPYONLY)
