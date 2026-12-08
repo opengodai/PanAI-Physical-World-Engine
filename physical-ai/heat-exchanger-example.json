@@ -1,8 +1,0 @@
-{
-  "schemaVersion": 1,
-  "exchangerId": "recovery-exchanger",
-  "arrangement": "counterflow",
-  "uaWPerK": 6000,
-  "hot": {"fluid": "water", "inletK": 363.15, "pressurePa": 300000, "massFlowKgS": 1.2},
-  "cold": {"fluid": "water", "inletK": 293.15, "pressurePa": 200000, "massFlowKgS": 0.9}
-}

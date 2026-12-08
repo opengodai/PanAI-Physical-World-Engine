@@ -1,9 +1,0 @@
-{
-  "schemaVersion": 1,
-  "groupId": "house-a",
-  "species": "鸡",
-  "initialCount": 100,
-  "initialMeanMassKg": 1.4,
-  "periods": [{"days": 10, "meanGainKgPerHeadDay": 0.04, "feedKgPerHeadDay": 0.11}],
-  "movements": [{"day": 6, "removedCount": 5, "addedCount": 0}]
-}
