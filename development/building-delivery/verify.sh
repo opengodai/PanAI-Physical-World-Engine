@@ -12,12 +12,15 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 mkdir -- "$out"
 bash "$root/native/building-sdk/verify-delivery.sh" "$out/sdk" "$deps"
 bash "$root/platform/building-model-tools/verify-delivery.sh" "$out/tools" "$python"
+bash "$root/platform/building-hvac/verify-delivery.sh" "$out/hvac" "$python"
 mkdir "$out/release"
 for archive in \
     "$out/sdk/PanAI-BuildingSDK-0.8.6-source.tar.gz" \
     "$out/sdk/PanAI-BuildingSDK-0.8.6-cpp-sdk-linux-x86_64.tar.gz" \
     "$out/tools/PanAI-BuildingModelTools-0.8.6-source.tar.gz" \
-    "$out/tools/PanAI-BuildingModelTools-0.8.6-platform-neutral.tar.gz"; do
+    "$out/tools/PanAI-BuildingModelTools-0.8.6-platform-neutral.tar.gz" \
+    "$out/hvac/PanAI-BuildingHVAC-0.8.6-source.tar.gz" \
+    "$out/hvac/PanAI-BuildingHVAC-0.8.6-platform-neutral.tar.gz"; do
     cp -- "$archive" "$out/release/"
 done
 (cd "$out/release" && sha256sum *.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS)

@@ -1,0 +1,27 @@
+{
+  "scope": "civil building heat-pump replay application isolation",
+  "baseline_commit": "7c8932958ae31ebdc6c178d1486e776e4afec2ea",
+  "legacy_worker_sha256": "1ba325545248a590581df6dc9c5f6c3ee1cc043d52b40eae81ea520761798be5",
+  "pre_isolation_source_without_world_module": "failed_as_expected",
+  "general_world_module_dependency_removed": true,
+  "python_site_packages_disabled": true,
+  "synthetic_building_replay_cases": 2,
+  "hourly_rows_per_case": 24,
+  "legacy_summary_hashes_matched": 2,
+  "legacy_artifact_hashes_matched": 6,
+  "invalid_configurations_rejected": 5,
+  "isolated_source_test": {"passed": 1, "total": 1},
+  "extracted_install_regression": "passed",
+  "legacy_source_path_regression": "passed",
+  "configured_integrated_worker_matches_canonical_source": true,
+  "building_integration_ctest": {"passed": 6, "total": 6},
+  "standalone_artifacts_sha256": {
+    "PanAI-BuildingHVAC-0.8.6-source.tar.gz": "0b31884bd6d4f2f9821eabd86835b3111118b4206a089dfcb3490e248c140d69",
+    "PanAI-BuildingHVAC-0.8.6-platform-neutral.tar.gz": "248fe67b4f367164dbd1fdd19544e57ee7619b6b8ada66db683df9b4890c8428"
+  },
+  "combined_delivery_archives_verified": 6,
+  "combined_delivery_ctest": {"passed": 5, "total": 5},
+  "external_energyplus_load_generation": "not_run",
+  "second_machine": "not_run",
+  "full_engine_release": "not_performed"
+}

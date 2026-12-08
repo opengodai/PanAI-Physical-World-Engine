@@ -120,3 +120,22 @@ solver. The isolated source and platform-neutral install archives, legacy
 entry points, and original three building integration regressions were
 verified. This is one civil application boundary, not a complete migration
 of the general platform to a second repository.
+
+## Independent civil building HVAC replay
+
+The existing civil building heat-pump replay now has its canonical source in
+`platform/building-hvac/`. It no longer imports the general world module:
+the two basic record/number checks are local with the previous behavior.
+The existing replay equations, bounds, artifact filenames, worker filename and
+call contract are unchanged. The original source path is a compatibility import.
+
+The [HVAC delivery workflow](../platform/building-hvac/README.md) verifies
+the isolated module without third-party Python packages or the engine source,
+using the pre-migration synthetic office-building reference. It covers two
+24-hour replays, six output-file SHA256 values, both summaries, and five
+invalid configurations. The root CTest also checks the configured worker.
+This does not independently validate the external IFC/EnergyPlus simulation
+that supplies hourly loads.
+
+The [combined civil component delivery](building-delivery/README.md) now
+produces six independent source/installation archives, including HVAC.

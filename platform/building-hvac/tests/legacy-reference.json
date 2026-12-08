@@ -1,0 +1,27 @@
+{
+  "summer": {
+    "summary_sha256": "35c45e1767fdb4afb91549c61fd3e53529858ec773ffd23908fbc1c40d48f95c",
+    "output_sha256": {
+      "building-hourly-heat-pump.csv": "8ebd46dceed11978f5cb4cb3aae9199d2925d7ded1a88e63676d831894497406",
+      "building-electrical-load.json": "e15e208401982aecf5e3d2e19771630af1941c1a8b8dbaa04c4304236fa3a85f"
+    },
+    "hourly_rows": 24
+  },
+  "summer_with_existing_cap": {
+    "summary_sha256": "8aeced0ee56acc5ff1a004bee2a83bb6b363a2ca3e8e3110ddefae087b3c2bdc",
+    "output_sha256": {
+      "building-hourly-heat-pump.csv": "d75e8b60c415b669f9f8810f6bdb78be6143a173d84a5d228f509d841030f431",
+      "building-electrical-load.json": "4ac6bc4b6775f5451532d89d63a89badac4beaf35b7cc35f97aa2d54a48dc8d9",
+      "building-decision.json": "627766c5e9e75cb66fb81a6d9bcce01fe73364ca51e16d3975258aacdbb96f80",
+      "building-dispatch-hours.json": "d38224d28d6e921457b698dfea3af92541d5d21491f4fdabedd04c208e92bb3c"
+    },
+    "hourly_rows": 24
+  },
+  "rejected": [
+    "boolean_cop",
+    "extra_field",
+    "non_finite_cop",
+    "unknown_day",
+    "unknown_zone_equipment"
+  ]
+}

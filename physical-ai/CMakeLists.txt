@@ -60,7 +60,8 @@ configure_file(flight.py physical_ai_flight.py COPYONLY)
 configure_file(orbit.py physical_ai_orbit.py COPYONLY)
 configure_file(spacecraft_thermal.py physical_ai_spacecraft_thermal.py COPYONLY)
 configure_file(building_thermal.py physical_ai_building_thermal.py COPYONLY)
-configure_file(building_heat_pump.py physical_ai_building_heat_pump.py COPYONLY)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../platform/building-hvac/building_heat_pump.py"
+  physical_ai_building_heat_pump.py COPYONLY)
 configure_file(power_grid.py physical_ai_power_grid.py COPYONLY)
 configure_file(solar_pv.py physical_ai_solar_pv.py COPYONLY)
 configure_file(wind_power.py physical_ai_wind_power.py COPYONLY)
@@ -170,6 +171,13 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_building_energy_model.py"
     "${CMAKE_CURRENT_BINARY_DIR}")
   set_tests_properties(panai-building-energy-model PROPERTIES TIMEOUT 60)
+  set(_building_hvac "${CMAKE_CURRENT_SOURCE_DIR}/../platform/building-hvac")
+  add_test(NAME panai-building-hvac-replay COMMAND "${Python3_EXECUTABLE}" -I -S -B
+    "${_building_hvac}/tests/check.py"
+    "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_building_heat_pump.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/building-heat-pump-example.json"
+    "${_building_hvac}/tests/legacy-reference.json")
+  set_tests_properties(panai-building-hvac-replay PROPERTIES TIMEOUT 60)
 endif()
 set(PANAI_FSVOLLIB_INCLUDE_DIR "" CACHE PATH "Directory containing the pinned FSvolLib public headers")
 set(PANAI_FSVOLLIB_LIBRARY "" CACHE FILEPATH "Pinned FSvolLib static library")
