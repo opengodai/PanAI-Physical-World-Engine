@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import runpy
 import tempfile
+from platform_paths import physical_ai
 
 
 def main():
@@ -18,10 +19,10 @@ def main():
     directory=args.module_dir.resolve()
     evidence=args.evidence.resolve() if args.evidence else None
     repo=Path(__file__).resolve().parents[1]
-    build=runpy.run_path(str(repo/"physical-ai/building_energy_model.py"))["build_building"]
+    build=runpy.run_path(str(physical_ai("building_energy_model.py")))["build_building"]
     reference=runpy.run_path(str(Path(__file__).with_name("check_thermal_network.py")))["reference"]
     worker=runpy.run_path(str(directory/"physical_ai_thermal_network.py"))
-    case=json.loads((repo/"physical-ai/building-energy-example.json").read_text())
+    case=json.loads(physical_ai("building-energy-example.json").read_text())
     case["weather"]=[copy.deepcopy(row) for _ in range(24) for row in case["weather"]]
     job=build(case)
     assert sum(n["ambientWPerK"] for n in job["nodes"])==0.

@@ -230,7 +230,7 @@ add_test(NAME panai-engine-capabilities COMMAND panai-physical-world-engine capa
 if(BUILD_TESTING AND TARGET panai-physical-ai-files AND PANAI_BUILD_PLATFORM)
   find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
   add_test(NAME panai-physical-ai-workbench COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/physical-ai/check.py" "$<TARGET_FILE:panai-physical-world-engine>")
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/physical-ai/check.py" "$<TARGET_FILE:panai-physical-world-engine>")
   set_tests_properties(panai-physical-ai-workbench PROPERTIES TIMEOUT 65)
   set(thermal_cli_options)
   if(PANAI_BUILD_THERMAL_CUDA)

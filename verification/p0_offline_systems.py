@@ -13,10 +13,11 @@ import signal
 import subprocess
 import time
 from urllib.request import ProxyHandler, Request, build_opener
+from platform_paths import physical_ai
 
 
 REPO = Path(__file__).resolve().parents[1]
-FIXTURE = REPO / "physical-ai/coupled-process-example.json"
+FIXTURE = physical_ai("coupled-process-example.json")
 TERMINAL = {"succeeded", "failed", "blocked", "cancelled"}
 
 

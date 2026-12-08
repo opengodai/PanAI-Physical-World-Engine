@@ -22,10 +22,12 @@ configure_file("${PANAI_PHYSICAL_AI_SOURCE_DIR}/backends.json" "${CMAKE_CURRENT_
 configure_file("${PANAI_PHYSICAL_AI_SOURCE_DIR}/species.json" "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species.json" COPYONLY)
 configure_file("${PANAI_PHYSICAL_AI_SOURCE_DIR}/myohub-elbow-assets.json" "${CMAKE_CURRENT_BINARY_DIR}/myohub-elbow-assets.json" COPYONLY)
 configure_file("${PANAI_PHYSICAL_AI_SOURCE_DIR}/digital_input.sv" "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_digital_input.sv" COPYONLY)
+configure_file("${PANAI_STATE_CONTRACT_FILE}" "${CMAKE_CURRENT_BINARY_DIR}/panai_physical_state_contract.py" COPYONLY)
 list(APPEND _generated "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_backends.json"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_species.json"
   "${CMAKE_CURRENT_BINARY_DIR}/myohub-elbow-assets.json"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_digital_input.sv")
+list(APPEND _generated "${CMAKE_CURRENT_BINARY_DIR}/panai_physical_state_contract.py")
 configure_file("${PANAI_PHYSICAL_AI_SOURCE_DIR}/run.py.in" "${CMAKE_CURRENT_BINARY_DIR}/panai-physical-ai" @ONLY)
 file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-physical-ai"
   PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)

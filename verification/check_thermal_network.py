@@ -11,6 +11,7 @@ import runpy
 import sys
 import tempfile
 import time
+from platform_paths import physical_ai
 
 REPO=Path(__file__).resolve().parents[1]
 
@@ -79,7 +80,7 @@ def main():
         arr=(Edge*len(links))(*links);out=(ctypes.c_double*2)(-1,-1);res=ctypes.c_double(-1)
         assert fn(valid,2,arr,len(links),dt,out,ctypes.byref(res))!=0
         assert list(out)==[-1,-1] and res.value==-1
-    job=json.loads((REPO/"physical-ai/thermal-network-example.json").read_text())
+    job=json.loads(physical_ai("thermal-network-example.json").read_text())
     directory_path=Path.cwd()
     old_mode=os.environ.get("PANAI_THERMAL_EXCHANGE_MODE")
     adapter_rejections=0

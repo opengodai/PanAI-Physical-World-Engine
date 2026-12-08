@@ -14,9 +14,10 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from platform_paths import physical_ai
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "physical-ai/groundwater_fno.py"
+SOURCE = physical_ai("groundwater_fno.py")
 
 
 def duration_stats(seconds):

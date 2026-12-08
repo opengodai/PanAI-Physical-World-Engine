@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import runpy
 import tempfile
+from platform_paths import physical_ai
 
 
 def main():
@@ -17,7 +18,7 @@ def main():
     directory=args.module_dir.resolve()
     evidence=args.evidence.resolve() if args.evidence else None
     repo=Path(__file__).resolve().parents[1]
-    build=runpy.run_path(str(repo/"physical-ai/building_wall.py"))["build_wall"]
+    build=runpy.run_path(str(physical_ai("building_wall.py")))["build_wall"]
     worker=runpy.run_path(str(directory/"physical_ai_thermal_network.py"))
     case={"schemaVersion":1,"wallId":"civil-envelope","originUtc":"2026-01-01T00:00:00Z",
           "areaM2":12.,"initialK":293.,"stepSeconds":900,

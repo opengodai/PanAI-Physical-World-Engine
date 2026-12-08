@@ -7,6 +7,7 @@ from pathlib import Path
 import runpy
 import subprocess
 import tempfile
+from platform_paths import physical_ai
 
 REPO=Path(__file__).resolve().parents[1]
 
@@ -25,7 +26,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument("engine",type=Path);p.add_argument("platform",type=Path)
     p.add_argument("--cuda",action="store_true");a=p.parse_args()
     engine=a.engine.resolve();adapter=runpy.run_path(str(a.platform.resolve()/"panai_result_transfer.py"))
-    thermal=json.loads((REPO/"physical-ai/thermal-network-example.json").read_text())
+    thermal=json.loads(physical_ai("thermal-network-example.json").read_text())
     heater={"schemaVersion":1,"heaterId":"building-heater","stepSeconds":60,
             "thermalEfficiency":.9,"ratedElectricalW":200.,"maximumDeliveryK":320.,
             "availableAuxiliaryW":[100.]*4,"heatShortfall":{
