@@ -46,7 +46,7 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def verified_source(archive, project, prefixes, fixtures, origin):
+def verified_source(archive, project, prefixes, fixtures, source_repo, origin):
     members = {}
     total = 0
     with tarfile.open(archive, "r:gz") as stream:
@@ -64,7 +64,7 @@ def verified_source(archive, project, prefixes, fixtures, origin):
             if total > 16 * 1024 * 1024:
                 raise ValueError("Source snapshot exceeds expected building package size")
             payload = stream.extractfile(member).read()
-            original = read("git", "-C", str(REPO), "show", f"{origin}:{name}")
+            original = read("git", "-C", str(source_repo), "show", f"{origin}:{name}")
             if payload != original:
                 raise ValueError(f"Archive member differs from committed source: {name}")
             members[name] = payload
@@ -73,12 +73,12 @@ def verified_source(archive, project, prefixes, fixtures, origin):
     return members
 
 
-def create_project(project, entry, prefixes, fixtures, args, expected_hash, origin):
+def create_project(project, entry, prefixes, fixtures, args, expected_hash, source_repo, origin):
     archive = args.release_dir / f"{project}-0.8.7-source.tar.gz"
     archive_hash = sha256(archive.read_bytes())
     if archive_hash != expected_hash:
         raise ValueError(f"Source archive checksum mismatch: {project}")
-    files = verified_source(archive, project, prefixes, fixtures, origin)
+    files = verified_source(archive, project, prefixes, fixtures, source_repo, origin)
     if f"{entry}/CMakeLists.txt" not in files:
         raise ValueError(f"Standalone entry is absent: {project}")
 
@@ -89,7 +89,10 @@ def create_project(project, entry, prefixes, fixtures, args, expected_hash, orig
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     provenance = {
-        "upstream_repository": "opengodai/PanAI-Physical-World-Engine",
+        "upstream_repository": (
+            "opengodai/PanAI-Physical-World-Engine" if source_repo == REPO
+            else "opengodai/PanAI-Physical-World-Platform"
+        ),
         "upstream_commit": origin,
         "release_version": "0.8.7",
         "source_archive_sha256": archive_hash,
@@ -128,6 +131,7 @@ def create_project(project, entry, prefixes, fixtures, args, expected_hash, orig
         "project": project,
         "snapshot_commit": head,
         "tag": "v0.8.7",
+        "source_upstream_commit": origin,
         "verified_upstream_source_files": len(files),
         "source_archive_sha256": archive_hash,
         "bundle": bundle.name,
@@ -181,6 +185,8 @@ def main():
     parser.add_argument("--ifc-deps", required=True)
     parser.add_argument("--energyplus", type=Path)
     parser.add_argument("--weather", type=Path)
+    parser.add_argument("--platform-source-dir", type=Path,
+                        default=REPO.parent / "PanAI-Physical-World-Platform")
     args = parser.parse_args()
     if not args.release_dir.is_absolute() or not args.output_dir.is_absolute() or args.output_dir.exists():
         parser.error("Use absolute paths and a new output directory")
@@ -192,6 +198,10 @@ def main():
     if read("git", "status", "--porcelain", cwd=REPO):
         raise RuntimeError("Commit the upstream source snapshot before creating project bundles")
     origin = read("git", "rev-parse", "HEAD", cwd=REPO).decode().strip()
+    platform_repo = args.platform_source_dir.resolve(strict=True)
+    if read("git", "status", "--porcelain", cwd=platform_repo):
+        raise RuntimeError("Commit the Platform source snapshot before creating project bundles")
+    platform_origin = read("git", "rev-parse", "HEAD", cwd=platform_repo).decode().strip()
     manifest = {}
     for line in (args.release_dir / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
         digest, name = line.split(maxsplit=1)
@@ -202,12 +212,16 @@ def main():
     records = []
     for project, entry, prefixes, fixtures in PROJECTS:
         name = f"{project}-0.8.7-source.tar.gz"
-        clone, record = create_project(project, entry, prefixes, fixtures, args, manifest[name], origin)
+        source_repo = REPO if project == "PanAI-BuildingSDK" else platform_repo
+        source_origin = origin if source_repo == REPO else platform_origin
+        clone, record = create_project(project, entry, prefixes, fixtures, args,
+                                       manifest[name], source_repo, source_origin)
         clones.append(clone)
         records.append(record)
     native = verify_clones(args, *clones)
     report = {
         "upstream_commit": origin,
+        "platform_upstream_commit": platform_origin,
         "projects": records,
         "independent_clone_build_and_installed_consumer": "passed",
         "external_energyplus_execution": native if native else "not_run",

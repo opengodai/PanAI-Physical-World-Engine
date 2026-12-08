@@ -34,9 +34,14 @@ v0.8.6 扩展原生建筑热网络，新增多房间与围护结构热联算、�
 原仓库中的独立开发入口和复现说明：
 
 - [原生建筑 SDK](native/building-sdk/README.md)：建筑热工、IFC 文档接口及安装后的独立 C++ 调用。
-- [独立民用建筑应用平台](platform/building-civil/README.md)：建筑模型输入工具、HVAC 回放、IFC—EnergyPlus 前处理。
+- [独立民用建筑应用平台](https://github.com/opengodai/PanAI-Physical-World-Platform/blob/main/platform/building-civil/README.md)：建筑模型输入工具、HVAC 回放、IFC—EnergyPlus 前处理。
 - [组合交付复现](development/building-delivery/README.md)：独立源码与安装归档、依赖清单、校验清单及安装后回归。
 - [v0.8.7 民用项目发行验收](development/building-delivery/RELEASE-v0.8.7.md)：两个独立项目的远端发布与回读记录。
+
+建筑应用的正式源码及测试已迁至 Platform。构建 Engine 的相关兼容入口时，默认从同级
+`PanAI-Physical-World-Platform` 检出目录读取，也可显式设置 CMake 参数
+`-DPANAI_PLATFORM_SOURCE_DIR=/path/to/PanAI-Physical-World-Platform`。
+原有 `physical-ai/building_*.py` 入口支持同名环境变量。
 
 IFC 前处理读取两个实际 IFC 算例，覆盖四种建筑设计日输入；迁移前后八个输出文件的 SHA256 一致。另有 [EnergyPlus 26.2.0 原生回归](verification/building-energyplus-native-20261208.json)，四个设计日算例与一个全年算例均完成。输入为工程算例，不是现场实测。原通用引擎正式发行仍为 v0.8.6。
 

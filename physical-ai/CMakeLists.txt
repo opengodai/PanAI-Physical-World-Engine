@@ -59,9 +59,9 @@ configure_file(quay_crane.py physical_ai_quay_crane.py COPYONLY)
 configure_file(flight.py physical_ai_flight.py COPYONLY)
 configure_file(orbit.py physical_ai_orbit.py COPYONLY)
 configure_file(spacecraft_thermal.py physical_ai_spacecraft_thermal.py COPYONLY)
-configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../platform/building-energy/building_thermal.py"
+configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/building-energy/building_thermal.py"
   physical_ai_building_thermal.py COPYONLY)
-configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../platform/building-hvac/building_heat_pump.py"
+configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/building-hvac/building_heat_pump.py"
   physical_ai_building_heat_pump.py COPYONLY)
 configure_file(power_grid.py physical_ai_power_grid.py COPYONLY)
 configure_file(solar_pv.py physical_ai_solar_pv.py COPYONLY)
@@ -174,7 +174,10 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_building_energy_model.py"
     "${CMAKE_CURRENT_BINARY_DIR}")
   set_tests_properties(panai-building-energy-model PROPERTIES TIMEOUT 60)
-  set(_building_hvac "${CMAKE_CURRENT_SOURCE_DIR}/../platform/building-hvac")
+  set_tests_properties(panai-building-wall panai-building-thermal-bridge
+    panai-building-energy-model PROPERTIES
+    ENVIRONMENT "PANAI_PLATFORM_SOURCE_DIR=${PANAI_PLATFORM_SOURCE_DIR}")
+  set(_building_hvac "${PANAI_PLATFORM_SOURCE_DIR}/platform/building-hvac")
   add_test(NAME panai-building-hvac-replay COMMAND "${Python3_EXECUTABLE}" -I -S -B
     "${_building_hvac}/tests/check.py"
     "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_building_heat_pump.py"
@@ -184,7 +187,7 @@ if(BUILD_TESTING)
   set(PANAI_BUILDING_ENERGY_TEST_PYTHON "" CACHE FILEPATH
     "Optional Python interpreter with civil building IFC/NumPy/Shapely regression dependencies")
   if(PANAI_BUILDING_ENERGY_TEST_PYTHON)
-    set(_building_energy "${CMAKE_CURRENT_SOURCE_DIR}/../platform/building-energy")
+    set(_building_energy "${PANAI_PLATFORM_SOURCE_DIR}/platform/building-energy")
     add_test(NAME panai-building-ifc-preparation
       COMMAND "${PANAI_BUILDING_ENERGY_TEST_PYTHON}" -I -B "${_building_energy}/tests/check.py"
         "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_building_thermal.py"
@@ -305,7 +308,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_battery_sizing.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_powered_water.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_alloy.py" DESTINATION bin COMPONENT EngineRuntime)
-set(_building_model_tools "${CMAKE_CURRENT_SOURCE_DIR}/../platform/building-model-tools")
+set(_building_model_tools "${PANAI_PLATFORM_SOURCE_DIR}/platform/building-model-tools")
 install(FILES "${_building_model_tools}/building_wall.py"
   "${_building_model_tools}/building_thermal_bridge.py"
   "${_building_model_tools}/building_energy_model.py"

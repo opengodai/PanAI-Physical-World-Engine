@@ -19,9 +19,11 @@ bash development/building-delivery/verify.sh \
 The output directory must be new. IFC_DEPS is the semicolon-separated
 existing IfcOpenShell, Boost, Eigen and OpenCASCADE SDK prefixes.
 For IFC preparation, the selected Python environment must contain the
-observed package versions in
-`../../platform/building-energy/requirements-tested.txt` (relative to this
-document); the workflow does not install them.
+observed package versions in the Platform checkout at
+`platform/building-energy/requirements-tested.txt`. The workflow does not install them.
+Check out both Engine and Platform as sibling directories. Set
+`PANAI_PLATFORM_SOURCE_DIR` for a non-default Platform checkout when running
+`verify.sh`, or pass `--platform-source-dir` to the snapshot helper.
 The release directory contains ten separate archives and SHA256SUMS,
 including the aggregate civil application delivery.
 The underlying verification workflows independently extract, build/install

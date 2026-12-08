@@ -9,12 +9,13 @@ out=$1
 python=$2
 deps=$3
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+platform_root=$(cd -- "${PANAI_PLATFORM_SOURCE_DIR:-$root/../PanAI-Physical-World-Platform}" && pwd -P)
 mkdir -- "$out"
 bash "$root/native/building-sdk/verify-delivery.sh" "$out/sdk" "$deps"
-bash "$root/platform/building-model-tools/verify-delivery.sh" "$out/tools" "$python"
-bash "$root/platform/building-hvac/verify-delivery.sh" "$out/hvac" "$python"
-bash "$root/platform/building-energy/verify-delivery.sh" "$out/energy" "$python"
-bash "$root/platform/building-civil/verify-delivery.sh" "$out/civil-platform" "$python"
+bash "$platform_root/platform/building-model-tools/verify-delivery.sh" "$out/tools" "$python"
+bash "$platform_root/platform/building-hvac/verify-delivery.sh" "$out/hvac" "$python"
+bash "$platform_root/platform/building-energy/verify-delivery.sh" "$out/energy" "$python"
+bash "$platform_root/platform/building-civil/verify-delivery.sh" "$out/civil-platform" "$python"
 mkdir "$out/release"
 for archive in \
     "$out/sdk/PanAI-BuildingSDK-0.8.7-source.tar.gz" \

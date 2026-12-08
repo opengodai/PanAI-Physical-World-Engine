@@ -113,7 +113,7 @@ locations. The old `physical-ai/` Python entry points forward to the new
 application directory, and the existing root install generates the same
 runtime filenames using the canonical implementations.
 
-The [standalone model tools](../platform/building-model-tools/README.md) can
+The [standalone model tools](https://github.com/opengodai/PanAI-Physical-World-Platform/blob/main/platform/building-model-tools/README.md) can
 be packaged and installed without the root engine or a native compiler.
 They require only Python 3.11+ standard library; the tools do not execute a
 solver. The isolated source and platform-neutral install archives, legacy
@@ -129,7 +129,7 @@ the two basic record/number checks are local with the previous behavior.
 The existing replay equations, bounds, artifact filenames, worker filename and
 call contract are unchanged. The original source path is a compatibility import.
 
-The [HVAC delivery workflow](../platform/building-hvac/README.md) verifies
+The [HVAC delivery workflow](https://github.com/opengodai/PanAI-Physical-World-Platform/blob/main/platform/building-hvac/README.md) verifies
 the isolated module without third-party Python packages or the engine source,
 using the pre-migration synthetic office-building reference. It covers two
 24-hour replays, six output-file SHA256 values, both summaries, and five
@@ -148,14 +148,14 @@ load the general world module. The original geometry adaptation, EnergyPlus
 worker contract and HVAC replay processing are unchanged. The source and
 installed worker resolve the existing independent HVAC module explicitly.
 
-The [IFC preparation acceptance](../platform/building-energy/README.md)
+The [IFC preparation acceptance](https://github.com/opengodai/PanAI-Physical-World-Platform/blob/main/platform/building-energy/README.md)
 reads real IFC fixtures using the existing Python dependencies and executes
 four design-day variants up to the external solver boundary. All eight
 generated epJSON and mapping artifact hashes match the pre-migration
 reference, five invalid inputs are rejected, and the selected existing
 Python dependency versions are recorded. No EnergyPlus run is claimed.
 
-The [civil building application platform](../platform/building-civil/README.md)
+The [civil building application platform](https://github.com/opengodai/PanAI-Physical-World-Platform/blob/main/platform/building-civil/README.md)
 provides one independent source and installation entry point for the three
 application modules. Its isolated source, aggregate installation and
 independent extracted installation tests pass. The [combined delivery
@@ -166,3 +166,11 @@ The independent Git snapshot helper verifies selected source content
 against a committed upstream revision, creates and independently tests two
 local project bundles. It preserves the original upstream repository and
 does not create remote repositories or include its broader history.
+
+## Building application source ownership
+
+The five building application scripts and their independent tests and delivery
+scripts now live in the adjacent PanAI-Physical-World-Platform checkout.
+Engine uses `PANAI_PLATFORM_SOURCE_DIR` for its integrated configuration.
+The historical Python entry points accept the same path through the environment.
+The original building fixtures remain in Engine for its integration regressions.
