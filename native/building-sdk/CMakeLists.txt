@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PanAIBuildingSDK VERSION 0.8.7 LANGUAGES CXX)
+project(PanAIBuildingSDK VERSION 0.8.8 LANGUAGES CXX)
 include(CTest)
 include(CMakePackageConfigHelpers)
 
