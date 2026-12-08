@@ -1,0 +1,35 @@
+{
+  "scope": "local general release-candidate packaging and installed-package smoke acceptance",
+  "engine_commit": "bae4d21cac39633517e0b36b6e1b6cf196771671",
+  "platform_commit": "6a43c969df2d4289260746decde1a3b4673af866",
+  "verified_on": "2026-12-08",
+  "full_ctest": {"passed": 62, "total": 62},
+  "browser_sdk_tests": {"passed": 5, "total": 5},
+  "installed_engine": {
+    "version": "0.8.6",
+    "command_count": 36,
+    "capabilities": {
+      "meshBoolean": "cpu",
+      "sparseVolumeQuery": "cuda",
+      "cudaVisibleDevices": 1
+    },
+    "workbench_api_check": "passed"
+  },
+  "installed_cpp_sdk": {
+    "thermal_exchange_sample": "passed",
+    "volume_sample": "passed"
+  },
+  "release_candidate_directory": "/home/arch-gpt--notebook001/tmp/pwe-general-20261208/release",
+  "release_candidate_assets": {
+    "PanAI-Physical-World-Engine-0.8.6-bae4d21-platform-linux-x86_64.tar.gz": "5c65ad108b2e4bb6d0269bd1db314d67f7f7655c6b14da6454f26c437db8d8a4",
+    "PanAI-Physical-World-Engine-0.8.6-bae4d21-cpp-sdk-linux-x86_64.tar.gz": "345451718d2cbd7de0ecdb7c43463bcd417b2e307ec39935451593ea45ad55a0",
+    "PanAI-Physical-World-Engine-0.8.6-bae4d21-source.tar.gz": "83f320c832157f385a883f7f213f6f91ec36af6962d52fc2ce2f56380feaf564",
+    "panai-physical-world-engine-sdk-0.8.6.tgz": "79215a7d3e665ca8fefe3eeab333d9ffb85e6f9656c3ba3559750fb2ca5aa496",
+    "PLATFORM-MANIFEST.json": "18b26db58ebb4cbe1d46d7f3989e90e6f4969d3ca16d398715c2c2cd4a1fdacf"
+  },
+  "packaged_launcher_smoke": "passed",
+  "packaged_source_commit": "bae4d21cac39633517e0b36b6e1b6cf196771671",
+  "published": false,
+  "second_device": "excluded",
+  "old_repositories_deleted": false
+}
