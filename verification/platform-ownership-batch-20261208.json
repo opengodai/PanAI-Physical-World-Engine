@@ -1,0 +1,135 @@
+{
+  "scope": "building, apparel and stationary renewable application source ownership handoff",
+  "engine_source_commit": "e1daef9463c7e8a85bcfc92a53ee6e876c45f448",
+  "platform_source_commit": "b6282b7504b3e8e4e723d84a68f3f81fb3867608",
+  "engine_python_source_inventory": {
+    "before_2223776": {
+      "files": 237,
+      "bytes": 2729679
+    },
+    "after": {
+      "files": 222,
+      "bytes": 2592038
+    }
+  },
+  "platform_fresh_clone_ctest": {
+    "passed": 11,
+    "total": 11
+  },
+  "engine_building_integration_ctest": {
+    "passed": 7,
+    "total": 7
+  },
+  "engine_external_checkout_building_ctest": {
+    "passed": 5,
+    "total": 5
+  },
+  "building_historical_delivery_archives_verified": 10,
+  "building_project_bundle_recovery": "passed",
+  "apparel": {
+    "inspection": {
+      "matched_variants": [
+        "before",
+        "after",
+        "installed",
+        "engine"
+      ],
+      "sha256": "3cd3411653e3dbb67b63b756052abef373c5b7ccc4473643477e8552f7c51ab7"
+    },
+    "pattern": {
+      "matched_variants": [
+        "before",
+        "after",
+        "installed",
+        "engine"
+      ],
+      "sha256": "122acf2f6a4323e47ab1ee80e6e70020873c12d98613ced31f35055b39d45fd2"
+    },
+    "drying": {
+      "matched_variants": [
+        "before",
+        "after",
+        "installed",
+        "engine"
+      ],
+      "sha256": "d4de14ecd8f88e0d8e312901e1af5be823efccac76cb0ea9cb3c69911049339b"
+    }
+  },
+  "renewable": {
+    "solar_pv": {
+      "matched_variants": [
+        "before",
+        "after",
+        "installed",
+        "engine"
+      ],
+      "sha256": "203fecfd2bb59aeda8990d5930af4e10d8ed17b08ac9481d3d55bbccb19127af"
+    },
+    "wind_power": {
+      "matched_variants": [
+        "before",
+        "after",
+        "installed",
+        "engine"
+      ],
+      "sha256": "23f48a3aad656c3394bcc2c2dea2c0559883a0417b0bd0826e9c514ce4f27aff"
+    }
+  },
+  "native_garment_unchanged": {
+    "native_summary": "cb9d5300ca38b5c4ac4490178e97d22a2a9710fb74380d5b68c380abd45a1467",
+    "inspection": {
+      "garmentId": "garment-a",
+      "policyId": "sample-fit-rev1",
+      "verdict": "fail",
+      "checkCount": 9,
+      "nonconformanceCount": 5,
+      "files": [
+        "inspection.json",
+        "garment-inspection.json",
+        "garment-inspection.csv"
+      ]
+    },
+    "report_sha256": "4877d6d72d788afdcc86c66b0e8f07f4e7297fb90bdc9539fe0ffc0ad8f235b5"
+  },
+  "platform_extracted_install_native_energyplus": {
+    "building-thermal-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-window-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-operations-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-heat-pump-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 48
+    },
+    "building-annual-example.json": {
+      "energyPlusVersion": "26.2.0",
+      "zoneCount": 1,
+      "surfaceCount": 6,
+      "hourlyRowCount": 8760
+    }
+  },
+  "platform_delivery_checksums": [
+    "3160e5ac966ed06ea5aedad005a7102ac315077e1f9f26fc2eb8678257e68709  PanAI-Physical-World-Platform-0.8.7-migration-source.tar.gz",
+    "5429884677ec1faa715b5be583458694c10d504a7aa142f1821e21ef9f408def  PanAI-Physical-World-Platform-0.8.7-migration.tar.gz",
+    "6296f546afb507ef21ad38489811e253e0defe1c2eec78a7bffd3b2a14b2c65b  SOURCE-COMMIT",
+    "f8b66f49f79eb5e297273ac10b3ba1278bdf9463c49a36affad6d530a8f0ed2d  native-energyplus.json"
+  ],
+  "second_device": "excluded",
+  "old_repositories_deleted": false,
+  "full_general_engine_release": "not_performed"
+}
