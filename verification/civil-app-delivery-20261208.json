@@ -1,0 +1,59 @@
+{
+  "scope": "standalone civil building application deliveries from the Platform checkout",
+  "platform_commit": "6a43c969df2d4289260746decde1a3b4673af866",
+  "verified_on": "2026-12-08",
+  "applications": {
+    "building-civil": {
+      "ctest": {"passed": 4, "total": 4},
+      "installed_regressions": "passed",
+      "source_archive": "PanAI-CivilBuildingPlatform-0.8.7-source.tar.gz",
+      "source_sha256": "ba9cbdc04301ed40704536076fa4a43333f4154dd4e65fe50c33e40cacac978b",
+      "runtime_archive": "PanAI-CivilBuildingPlatform-0.8.7-platform-neutral.tar.gz",
+      "runtime_sha256": "93b54e34bf4590f42aac3edee69d8409282ab1443f76916d72175c0d36e928b5"
+    },
+    "building-model-tools": {
+      "ctest": {"passed": 1, "total": 1},
+      "installed_regressions": "passed",
+      "source_archive": "PanAI-BuildingModelTools-0.8.7-source.tar.gz",
+      "source_sha256": "50c45b594966463dd9f62f09e7b8ce70d92ab3662e8073776cf77ce1a24e7a3c",
+      "runtime_archive": "PanAI-BuildingModelTools-0.8.7-platform-neutral.tar.gz",
+      "runtime_sha256": "ce8cf995f7eba09d6a5e9f9f93beb25cf97e016577d07948ff3b1ab97160a8fd"
+    },
+    "building-hvac": {
+      "ctest": {"passed": 1, "total": 1},
+      "installed_regressions": "passed",
+      "source_archive": "PanAI-BuildingHVAC-0.8.7-source.tar.gz",
+      "source_sha256": "075362468592c792d69843ba91f622130dc23f9b34a99749eef772448ae53284",
+      "runtime_archive": "PanAI-BuildingHVAC-0.8.7-platform-neutral.tar.gz",
+      "runtime_sha256": "01a2a350b3f80244b0098d3284d75ebcfc09fe4f15d33e6cf91d29a8bb64bd56"
+    },
+    "building-energy": {
+      "ctest": {"passed": 2, "total": 2},
+      "installed_regressions": "passed",
+      "source_archive": "PanAI-BuildingEnergy-0.8.7-source.tar.gz",
+      "source_sha256": "e3d96c4da7bd25ab3a9ae85911aca58581c5246f52a3f151ba340e3b5868956c",
+      "runtime_archive": "PanAI-BuildingEnergy-0.8.7-platform-neutral.tar.gz",
+      "runtime_sha256": "52022bebbc5596864f671e321491c252deb393c775dd3c40394b402c5c3c98a1"
+    }
+  },
+  "aggregate_application_coverage": {
+    "platform_ctest": {"passed": 12, "total": 12},
+    "covers": [
+      "project-revisions",
+      "building-model-tools",
+      "building-hvac",
+      "building-energy",
+      "garment-revision",
+      "garment-inspection",
+      "garment-pattern",
+      "textile-drying",
+      "solar-generation",
+      "wind-generation",
+      "orchard-water-balance"
+    ]
+  },
+  "delivery_directory": "build-native-split/app-delivery-20261208",
+  "second_device": "excluded",
+  "old_repositories_deleted": false,
+  "full_general_engine_release": "not_performed"
+}
