@@ -103,3 +103,20 @@ directory instead of replacing it. The delivered source scope is CPU building
 components only. External native SDKs are required and are not included;
 cross-device and fully offline dependency deployment remain unverified.
 The original repository layout and stable engine release remain intact.
+
+## Independent civil building application input tools
+
+The existing building wall, thermal bridge and room-energy model producers
+now have their canonical source in `platform/building-model-tools/`.
+All three implementations remain byte-identical to their former source
+locations. The old `physical-ai/` Python entry points forward to the new
+application directory, and the existing root install generates the same
+runtime filenames using the canonical implementations.
+
+The [standalone model tools](../platform/building-model-tools/README.md) can
+be packaged and installed without the root engine or a native compiler.
+They require only Python 3.11+ standard library; the tools do not execute a
+solver. The isolated source and platform-neutral install archives, legacy
+entry points, and original three building integration regressions were
+verified. This is one civil application boundary, not a complete migration
+of the general platform to a second repository.

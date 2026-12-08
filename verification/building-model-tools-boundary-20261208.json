@@ -1,0 +1,27 @@
+{
+  "scope": "independent civil building input preparation tools",
+  "baseline_commit": "2901a6ea27e77183d828622bfee48d4df717f284",
+  "source_implementations_byte_identical": 3,
+  "python_used": "3.14.4",
+  "isolated_source_ctest": {"passed": 1, "total": 1},
+  "fixture_output_matches_in_each_mode": 3,
+  "modes_verified": ["isolated_source", "extracted_install", "legacy_entry_points"],
+  "invalid_neighbor_rejected_in_each_mode": true,
+  "python_site_packages_disabled": true,
+  "root_install_rule_points_to_canonical_sources": true,
+  "existing_building_integration_regressions": {"passed": 3, "total": 3},
+  "existing_output_directory_rejection": "passed",
+  "archive_checksum_verification": "passed",
+  "fixture_output_sha256": {
+    "building_wall": "7f2ad9f961956dd34355528e026ef783740314dee5175c97b63b4041f5eaca8c",
+    "building_thermal_bridge": "8f659c394840eb7ff4b843ebeb2ddb25e625da309ae6182ca5a8cc419505ce4c",
+    "building_energy_model": "bea5801c6a24ba84e90367a32d8b9ba4d16ada77e2633b68ae46faac2908a7f7"
+  },
+  "artifacts_sha256": {
+    "PanAI-BuildingModelTools-0.8.6-source.tar.gz": "c87f75f8a80e289adc54964edd3a713331343c0c3d905f1895168adbaeb52368",
+    "PanAI-BuildingModelTools-0.8.6-platform-neutral.tar.gz": "28d42ffc3978680deffb4cc01e483ca61eb793145359cd8ce6ed8b065d7ee942"
+  },
+  "second_machine": "not_run",
+  "full_engine_release_regression": "not_run",
+  "repository_split": "not_performed"
+}

@@ -284,7 +284,10 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_tasks.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_battery_sizing.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_powered_water.py"
   "${CMAKE_CURRENT_BINARY_DIR}/physical_ai_alloy.py" DESTINATION bin COMPONENT EngineRuntime)
-install(FILES building_wall.py building_thermal_bridge.py building_energy_model.py
+set(_building_model_tools "${CMAKE_CURRENT_SOURCE_DIR}/../platform/building-model-tools")
+install(FILES "${_building_model_tools}/building_wall.py"
+  "${_building_model_tools}/building_thermal_bridge.py"
+  "${_building_model_tools}/building_energy_model.py"
   DESTINATION bin COMPONENT EngineRuntime)
 install(FILES building-wall-example.json building-thermal-bridge-example.json building-energy-example.json
   DESTINATION share/panai/examples COMPONENT EngineRuntime)
