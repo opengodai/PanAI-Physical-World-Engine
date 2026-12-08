@@ -17,16 +17,16 @@ bash "$root/platform/building-energy/verify-delivery.sh" "$out/energy" "$python"
 bash "$root/platform/building-civil/verify-delivery.sh" "$out/civil-platform" "$python"
 mkdir "$out/release"
 for archive in \
-    "$out/sdk/PanAI-BuildingSDK-0.8.6-source.tar.gz" \
-    "$out/sdk/PanAI-BuildingSDK-0.8.6-cpp-sdk-linux-x86_64.tar.gz" \
-    "$out/tools/PanAI-BuildingModelTools-0.8.6-source.tar.gz" \
-    "$out/tools/PanAI-BuildingModelTools-0.8.6-platform-neutral.tar.gz" \
-    "$out/hvac/PanAI-BuildingHVAC-0.8.6-source.tar.gz" \
-    "$out/hvac/PanAI-BuildingHVAC-0.8.6-platform-neutral.tar.gz" \
-    "$out/energy/PanAI-BuildingEnergy-0.8.6-source.tar.gz" \
-    "$out/energy/PanAI-BuildingEnergy-0.8.6-platform-neutral.tar.gz" \
-    "$out/civil-platform/PanAI-CivilBuildingPlatform-0.8.6-source.tar.gz" \
-    "$out/civil-platform/PanAI-CivilBuildingPlatform-0.8.6-platform-neutral.tar.gz"; do
+    "$out/sdk/PanAI-BuildingSDK-0.8.7-source.tar.gz" \
+    "$out/sdk/PanAI-BuildingSDK-0.8.7-cpp-sdk-linux-x86_64.tar.gz" \
+    "$out/tools/PanAI-BuildingModelTools-0.8.7-source.tar.gz" \
+    "$out/tools/PanAI-BuildingModelTools-0.8.7-platform-neutral.tar.gz" \
+    "$out/hvac/PanAI-BuildingHVAC-0.8.7-source.tar.gz" \
+    "$out/hvac/PanAI-BuildingHVAC-0.8.7-platform-neutral.tar.gz" \
+    "$out/energy/PanAI-BuildingEnergy-0.8.7-source.tar.gz" \
+    "$out/energy/PanAI-BuildingEnergy-0.8.7-platform-neutral.tar.gz" \
+    "$out/civil-platform/PanAI-CivilBuildingPlatform-0.8.7-source.tar.gz" \
+    "$out/civil-platform/PanAI-CivilBuildingPlatform-0.8.7-platform-neutral.tar.gz"; do
     cp -- "$archive" "$out/release/"
 done
 (cd "$out/release" && sha256sum *.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS)

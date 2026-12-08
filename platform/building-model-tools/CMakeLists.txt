@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PanAIBuildingModelTools VERSION 0.8.6 LANGUAGES NONE)
+project(PanAIBuildingModelTools VERSION 0.8.7 LANGUAGES NONE)
 include(CTest)
 set(PANAI_BUILDING_FIXTURE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../physical-ai" CACHE PATH
   "Location of the three existing building model fixtures")

@@ -74,7 +74,7 @@ def verified_source(archive, project, prefixes, fixtures, origin):
 
 
 def create_project(project, entry, prefixes, fixtures, args, expected_hash, origin):
-    archive = args.release_dir / f"{project}-0.8.6-source.tar.gz"
+    archive = args.release_dir / f"{project}-0.8.7-source.tar.gz"
     archive_hash = sha256(archive.read_bytes())
     if archive_hash != expected_hash:
         raise ValueError(f"Source archive checksum mismatch: {project}")
@@ -91,6 +91,7 @@ def create_project(project, entry, prefixes, fixtures, args, expected_hash, orig
     provenance = {
         "upstream_repository": "opengodai/PanAI-Physical-World-Engine",
         "upstream_commit": origin,
+        "release_version": "0.8.7",
         "source_archive_sha256": archive_hash,
         "scope": "independent civil building subset",
         "upstream_history_included": False,
@@ -98,6 +99,7 @@ def create_project(project, entry, prefixes, fixtures, args, expected_hash, orig
     (directory / "SOURCE-ORIGIN.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     (directory / "README.md").write_text(
         f"# {project}\n\n"
+        "**v0.8.7 — independent civil building release.**\n\n"
         "Independent civil building source snapshot. Original history remains in the upstream project.\n\n"
         f"See [{entry}/README.md]({entry}/README.md) for dependencies, build, and acceptance.\n"
         "Upstream revision and source provenance are in SOURCE-ORIGIN.json.\n", encoding="utf-8")
@@ -106,13 +108,17 @@ def create_project(project, entry, prefixes, fixtures, args, expected_hash, orig
     call("git", "-c", "user.name=PanAI Snapshot Builder", "-c", "user.email=snapshot@panai.invalid",
          "commit", "-m", f"Snapshot civil building sources from {origin[:12]}", cwd=directory)
     head = read("git", "rev-parse", "HEAD", cwd=directory).decode().strip()
-    bundle = args.output_dir / f"{project}-0.8.6.git.bundle"
-    call("git", "bundle", "create", str(bundle), "refs/heads/main", cwd=directory)
+    call("git", "-c", "user.name=PanAI Snapshot Builder", "-c", "user.email=snapshot@panai.invalid",
+         "tag", "-a", "v0.8.7", "-m", f"{project} v0.8.7", cwd=directory)
+    bundle = args.output_dir / f"{project}-0.8.7.git.bundle"
+    call("git", "bundle", "create", str(bundle), "refs/heads/main", "refs/tags/v0.8.7", cwd=directory)
     call("git", "bundle", "verify", str(bundle), cwd=directory)
     clone = args.output_dir / "clones" / project
     call("git", "clone", "--branch", "main", "--single-branch", str(bundle), str(clone))
     if read("git", "rev-parse", "HEAD", cwd=clone).decode().strip() != head:
         raise AssertionError("Cloned snapshot revision did not match")
+    if read("git", "rev-parse", "v0.8.7^{commit}", cwd=clone).decode().strip() != head:
+        raise AssertionError("Cloned release tag does not match the snapshot")
     if read("git", "status", "--porcelain", cwd=clone):
         raise AssertionError("Snapshot clone is not clean")
     for name, payload in files.items():
@@ -121,6 +127,7 @@ def create_project(project, entry, prefixes, fixtures, args, expected_hash, orig
     return clone, {
         "project": project,
         "snapshot_commit": head,
+        "tag": "v0.8.7",
         "verified_upstream_source_files": len(files),
         "source_archive_sha256": archive_hash,
         "bundle": bundle.name,
@@ -159,6 +166,12 @@ def verify_clones(args, sdk, app):
     call(sys.executable, "-I", "-B", str(platform / "building-energy/tests/check.py"),
          str(app_install / "bin/physical_ai_building_thermal.py"), str(examples),
          str(platform / "building-energy/tests/legacy-reference.json"))
+    if args.energyplus:
+        return json.loads(read(
+            sys.executable, "-I", "-B", str(platform / "building-energy/tests/check-native-energyplus.py"),
+            str(app_install / "bin/physical_ai_building_thermal.py"), str(examples),
+            str(args.energyplus), "--weather", str(args.weather), timeout=240))
+    return None
 
 
 def main():
@@ -166,9 +179,16 @@ def main():
     parser.add_argument("--release-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--ifc-deps", required=True)
+    parser.add_argument("--energyplus", type=Path)
+    parser.add_argument("--weather", type=Path)
     args = parser.parse_args()
     if not args.release_dir.is_absolute() or not args.output_dir.is_absolute() or args.output_dir.exists():
         parser.error("Use absolute paths and a new output directory")
+    if bool(args.energyplus) != bool(args.weather):
+        parser.error("Supply both the existing EnergyPlus executable and the annual weather fixture")
+    if args.energyplus:
+        args.energyplus = args.energyplus.resolve(strict=True)
+        args.weather = args.weather.resolve(strict=True)
     if read("git", "status", "--porcelain", cwd=REPO):
         raise RuntimeError("Commit the upstream source snapshot before creating project bundles")
     origin = read("git", "rev-parse", "HEAD", cwd=REPO).decode().strip()
@@ -181,17 +201,17 @@ def main():
     clones = []
     records = []
     for project, entry, prefixes, fixtures in PROJECTS:
-        name = f"{project}-0.8.6-source.tar.gz"
+        name = f"{project}-0.8.7-source.tar.gz"
         clone, record = create_project(project, entry, prefixes, fixtures, args, manifest[name], origin)
         clones.append(clone)
         records.append(record)
-    verify_clones(args, *clones)
+    native = verify_clones(args, *clones)
     report = {
         "upstream_commit": origin,
         "projects": records,
         "independent_clone_build_and_installed_consumer": "passed",
-        "external_energyplus_execution": "not_run",
-        "second_machine": "not_run",
+        "external_energyplus_execution": native if native else "not_run",
+        "second_machine": "excluded_from_acceptance",
         "new_remote_repository_created": False,
     }
     (args.output_dir / "PROJECT-SNAPSHOTS.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

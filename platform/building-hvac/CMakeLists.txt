@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PanAIBuildingHVAC VERSION 0.8.6 LANGUAGES NONE)
+project(PanAIBuildingHVAC VERSION 0.8.7 LANGUAGES NONE)
 include(CTest)
 set(PANAI_HVAC_FIXTURE "${CMAKE_CURRENT_SOURCE_DIR}/../../physical-ai/building-heat-pump-example.json"
   CACHE FILEPATH "Existing civil building heat-pump example")

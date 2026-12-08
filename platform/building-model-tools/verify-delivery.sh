@@ -9,8 +9,8 @@ out=$1
 python=$2
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 mkdir -- "$out"
-source_archive=PanAI-BuildingModelTools-0.8.6-source.tar.gz
-runtime_archive=PanAI-BuildingModelTools-0.8.6-platform-neutral.tar.gz
+source_archive=PanAI-BuildingModelTools-0.8.7-source.tar.gz
+runtime_archive=PanAI-BuildingModelTools-0.8.7-platform-neutral.tar.gz
 cmake -DOUTPUT="$out/$source_archive" -P "$script_dir/package-source.cmake"
 mkdir "$out/source"
 (cd "$out/source" && cmake -E tar xzf "$out/$source_archive")

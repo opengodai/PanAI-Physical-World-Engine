@@ -14,8 +14,8 @@ out=$1
 deps=$2
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 mkdir -- "$out"
-source_archive=PanAI-BuildingSDK-0.8.6-source.tar.gz
-sdk_archive=PanAI-BuildingSDK-0.8.6-cpp-sdk-linux-x86_64.tar.gz
+source_archive=PanAI-BuildingSDK-0.8.7-source.tar.gz
+sdk_archive=PanAI-BuildingSDK-0.8.7-cpp-sdk-linux-x86_64.tar.gz
 cmake -DOUTPUT="$out/$source_archive" -P "$script_dir/package-source.cmake"
 mkdir "$out/source"
 (cd "$out/source" && cmake -E tar xzf "$out/$source_archive")
@@ -52,12 +52,12 @@ grep -q 'PanAIThermalExchangeConfig.cmake' "$out/incomplete-consumer.log"
 cat >"$out/version-probe/CMakeLists.txt" <<'EOF'
 cmake_minimum_required(VERSION 3.24)
 project(VersionProbe LANGUAGES CXX)
-find_package(PanAIBuildingSDK 0.8.7 EXACT CONFIG REQUIRED)
+find_package(PanAIBuildingSDK 0.8.8 EXACT CONFIG REQUIRED)
 EOF
 if cmake -S "$out/version-probe" -B "$out/wrong-version" \
     -DCMAKE_PREFIX_PATH="$out/extracted-sdk;$deps" >"$out/wrong-version.log" 2>&1; then
     echo "Unexpected acceptance of an incompatible SDK version" >&2
     exit 1
 fi
-grep -q 'exactly matches requested version "0.8.7"' "$out/wrong-version.log"
+grep -q 'exactly matches requested version "0.8.8"' "$out/wrong-version.log"
 (cd "$out" && sha256sum "$source_archive" "$sdk_archive" > SHA256SUMS && sha256sum -c SHA256SUMS)

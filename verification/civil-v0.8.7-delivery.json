@@ -1,0 +1,11 @@
+{
+  "scope": "independent civil building SDK and civil building application v0.8.7",
+  "original_general_engine_version": "0.8.6",
+  "combined_delivery_ctest": {"passed": 11, "total": 11},
+  "combined_archives_sha256_verified": 10,
+  "sdk_exact_version_negative_checks": "passed",
+  "original_building_integration_regression": {"passed": 7, "total": 7},
+  "original_native_ifc_and_thermal_regression": {"passed": 2, "total": 2},
+  "second_device_acceptance": "excluded",
+  "third_party_binaries_redistributed": false
+}

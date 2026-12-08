@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(PanAICivilBuildingPlatform VERSION 0.8.6 LANGUAGES NONE)
+project(PanAICivilBuildingPlatform VERSION 0.8.7 LANGUAGES NONE)
 include(CTest)
 
 # Deliberately include only the building-specific application projects.

@@ -1,5 +1,9 @@
 # Civil building component delivery
 
+The independent civil building delivery version is **v0.8.7**. This is not
+a version change to the original general engine, whose stable release is
+still v0.8.6.
+
 This workflow creates independent deliveries for the building C++ SDK,
 building model tools, HVAC replay, and IFC energy preparation. It also
 includes an aggregate civil building application source and installation
@@ -23,8 +27,10 @@ including the aggregate civil application delivery.
 The underlying verification workflows independently extract, build/install
 and test each delivery. The IFC preparation regressions read building
 fixtures and stop at the EnergyPlus invocation. No third-party binaries
-are included, and no native EnergyPlus execution, second machine or fully
-offline installation is claimed.
+are included. Native EnergyPlus acceptance is available through the
+independent project snapshot workflow below; the base archive verifier
+stops at the solver call. A second-device test is excluded from this
+release's acceptance, and fully offline dependency installation is not claimed.
 
 ## Independent Git snapshot acceptance
 
@@ -35,15 +41,18 @@ the two civil project sources can be restored as separate Git snapshots:
 python3 development/building-delivery/make-project-bundles.py \
   --release-dir "$PWD/build-civil-building-delivery/release" \
   --output-dir "$PWD/build-civil-project-bundles" \
-  --ifc-deps "$IFC_DEPS"
+  --ifc-deps "$IFC_DEPS" \
+  --energyplus "$ENERGYPLUS" --weather "$GOLDEN_EPW"
 ```
 
 Every source archive member must match the committed upstream tree. The
 helper creates two new local repositories, records upstream provenance,
-creates and verifies their Git bundles, then independently clones and tests
+creates and verifies their v0.8.7 tagged Git bundles, then independently clones and tests
 both snapshots. The bundles contain only the bounded civil sources and new
 snapshot history; the original repository and its complete history remain
-unchanged. The helper does not create remote repositories.
+unchanged. The helper does not create remote repositories. When both
+runtime paths are provided, the installed application is tested using
+the actual existing EnergyPlus executable and the matching annual weather file.
 
 The 2026-12-08 acceptance restored both bundles in fresh clone directories
 and rebuilt/installed from those clones. The native SDK tests passed 2/2,

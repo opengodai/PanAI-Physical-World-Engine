@@ -60,7 +60,8 @@ offline dependency recovery and a second-computer test are separate.
 ## Native runtime acceptance (2026-12-08)
 
 The official EnergyPlus 26.2.0 Ubuntu x86_64 archive was obtained from the
-upstream v26.2.0 release and verified against SHA256
+[upstream v26.2.0 release](https://github.com/NatLabRockies/EnergyPlus/releases/tag/v26.2.0)
+and verified against SHA256
 `b848da8236482a2171a67d7eab00c82162105b653ffab3ae3b6c2217c433a8a1`.
 It was extracted locally without a system installation. Four design-day
 fixtures and the annual EPW fixture completed with the real solver

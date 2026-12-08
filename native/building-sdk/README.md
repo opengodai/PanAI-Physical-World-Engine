@@ -26,7 +26,7 @@ ctest --test-dir build-building-sdk/consumer --output-on-failure
 Downstream CMake programs can use:
 
 ```cmake
-find_package(PanAIBuildingSDK 0.8.6 EXACT CONFIG REQUIRED)
+find_package(PanAIBuildingSDK 0.8.7 EXACT CONFIG REQUIRED)
 target_link_libraries(my_building_application PRIVATE PanAI::IfcDocument PanAI::ThermalExchange)
 ```
 
