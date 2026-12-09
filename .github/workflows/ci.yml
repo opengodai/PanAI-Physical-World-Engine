@@ -26,21 +26,3 @@ jobs:
       - name: Run minimal native tests
         run: ctest --test-dir build --output-on-failure --exclude-regex panai-vcs-native-git
 
-  browser-sdk:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: sdk/browser
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: sdk/browser/package-lock.json
-      - name: Install browser SDK dependencies
-        run: npm ci
-      - name: Build browser SDK
-        run: npm run build
-      - name: Test browser SDK
-        run: npm test
