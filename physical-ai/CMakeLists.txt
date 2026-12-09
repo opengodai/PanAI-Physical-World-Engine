@@ -70,7 +70,7 @@ if(BUILD_TESTING)
     list(APPEND thermal_reference_options --platform-dir "${CMAKE_BINARY_DIR}/platform")
   endif()
   add_test(NAME panai-thermal-exchange-reference COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_thermal_exchange.py"
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/verification/check_thermal_exchange.py"
     "${CMAKE_CURRENT_BINARY_DIR}" ${thermal_reference_options})
   set_tests_properties(panai-thermal-exchange-reference PROPERTIES TIMEOUT 60)
   set(thermal_network_options)
@@ -78,25 +78,25 @@ if(BUILD_TESTING)
     list(APPEND thermal_network_options --platform-dir "${CMAKE_BINARY_DIR}/platform")
   endif()
   add_test(NAME panai-thermal-network-reference COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_thermal_network.py"
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/verification/check_thermal_network.py"
     "${CMAKE_CURRENT_BINARY_DIR}" ${thermal_network_options})
   set_tests_properties(panai-thermal-network-reference PROPERTIES TIMEOUT 60)
   add_test(NAME panai-building-thermal-checkpoint COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_building_thermal_checkpoint.py"
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/verification/check_building_thermal_checkpoint.py"
     "${CMAKE_CURRENT_BINARY_DIR}")
   set_tests_properties(panai-building-thermal-checkpoint PROPERTIES TIMEOUT 60)
   add_test(NAME panai-building-weather COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_building_weather.py"
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/verification/check_building_weather.py"
     "${CMAKE_CURRENT_BINARY_DIR}")
   set_tests_properties(panai-building-weather PROPERTIES TIMEOUT 60)
   add_test(NAME panai-building-wall COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_building_wall.py"
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/verification/check_building_wall.py"
     "${CMAKE_CURRENT_BINARY_DIR}")
   add_test(NAME panai-building-thermal-bridge COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_building_thermal_bridge.py"
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/verification/check_building_thermal_bridge.py"
     "${CMAKE_CURRENT_BINARY_DIR}")
   add_test(NAME panai-building-energy-model COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_building_energy_model.py"
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/verification/check_building_energy_model.py"
     "${CMAKE_CURRENT_BINARY_DIR}")
   set_tests_properties(panai-building-wall panai-building-thermal-bridge
     panai-building-energy-model PROPERTIES TIMEOUT 60

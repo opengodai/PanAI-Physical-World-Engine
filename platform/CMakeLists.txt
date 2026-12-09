@@ -5,7 +5,7 @@ configure_file("${PANAI_STATE_CONTRACT_FILE}" panai_physical_state_contract.py C
 if(BUILD_TESTING)
   find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
   add_test(NAME panai-world-physical-state COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../verification/check_world_physical_state.py"
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/verification/check_world_physical_state.py"
     "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/workbench/world_sessions.py" panai_world_sessions.py COPYONLY)

@@ -237,7 +237,7 @@ if(BUILD_TESTING AND TARGET panai-physical-ai-files AND PANAI_BUILD_PLATFORM)
     list(APPEND thermal_cli_options --cuda)
   endif()
   add_test(NAME panai-thermal-network-cli COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/verification/check_thermal_network_cli.py"
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/verification/check_thermal_network_cli.py"
     "$<TARGET_FILE:panai-physical-world-engine>" "${CMAKE_BINARY_DIR}/platform" ${thermal_cli_options})
   set_tests_properties(panai-thermal-network-cli PROPERTIES TIMEOUT 90)
 endif()
