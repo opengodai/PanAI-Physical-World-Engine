@@ -11,7 +11,7 @@ file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-reconstruct"
 set(PANAI_COLMAP_TEST_IMAGES "" CACHE PATH "Optional overlapping photographs for the CUDA SfM/MVS test")
 if(BUILD_TESTING AND PANAI_COLMAP_TEST_IMAGES)
   add_test(NAME panai-colmap-real-images COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/check.py" "${CMAKE_CURRENT_BINARY_DIR}/panai-reconstruct"
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/reconstruction/check.py" "${CMAKE_CURRENT_BINARY_DIR}/panai-reconstruct"
     "${PANAI_COLMAP_TEST_IMAGES}")
   set_tests_properties(panai-colmap-real-images PROPERTIES TIMEOUT 240)
 endif()

@@ -16,7 +16,7 @@ function(panai_install_adapter target name subdir header)
 endfunction()
 option(ARCHGPT_BUILD_OPEN3D "Build Open3D tools" OFF)
 option(ARCHGPT_BUILD_OPENUSD "Build OpenUSD tools" OFF)
-set(PANAI_STATE_CONTRACT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/contracts/physical_state_contract.py" CACHE FILEPATH
+set(PANAI_STATE_CONTRACT_FILE "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/contracts/physical_state_contract.py" CACHE FILEPATH
   "Shared physical state contract from the Engine source tree or installed Engine SDK")
 install(FILES "${PANAI_STATE_CONTRACT_FILE}" DESTINATION share/panai/contracts
   RENAME physical_state_contract.py COMPONENT EngineSDK)
@@ -247,7 +247,7 @@ if(BUILD_TESTING AND PANAI_BUILD_CASTING_FILL AND PANAI_OPENFOAM_BIN AND TARGET 
   function(panai_foundry_test backend compiler)
     if(compiler)
       add_test(NAME "panai-foundry-${backend}" COMMAND "${Python3_EXECUTABLE}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/checks/foundry-workflow.py" "$<TARGET_FILE:panai-physical-world-engine>"
+        "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/checks/foundry-workflow.py" "$<TARGET_FILE:panai-physical-world-engine>"
         "${PANAI_OPENFOAM_BIN}" "${backend}" "${compiler}" --short)
       set_tests_properties("panai-foundry-${backend}" PROPERTIES TIMEOUT 600)
     endif()
@@ -259,7 +259,7 @@ if(BUILD_TESTING AND PANAI_BUILD_PROJECT_STORE AND TARGET panai-ifc AND TARGET p
    AND TARGET panai-cad AND TARGET panai-usd-brep AND TARGET panai-usd-assemble)
   find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
   add_test(NAME panai-unified-cad-project COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/checks/cli-workflow.py" "$<TARGET_FILE:panai-physical-world-engine>")
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/checks/cli-workflow.py" "$<TARGET_FILE:panai-physical-world-engine>")
 endif()
 add_executable(bim-compute-policy-check compute-policy-check.cpp)
 add_test(NAME bim-compute-policy COMMAND bim-compute-policy-check)

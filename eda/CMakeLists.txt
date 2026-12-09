@@ -8,7 +8,7 @@ if(BUILD_TESTING)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND PANAI_BUILD_PROJECT_STORE)
     set(engine_args "$<TARGET_FILE:panai-physical-world-engine>")
   endif()
-  add_test(NAME panai-eda-kicad COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check.py"
+  add_test(NAME panai-eda-kicad COMMAND "${Python3_EXECUTABLE}" "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/eda/check.py"
     "$<TARGET_FILE:panai-eda>" "${CMAKE_CURRENT_SOURCE_DIR}" ${engine_args})
   set_tests_properties(panai-eda-kicad PROPERTIES TIMEOUT 75)
 endif()

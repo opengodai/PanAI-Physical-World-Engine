@@ -20,10 +20,10 @@ endif()
 if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_package(Python3 COMPONENTS Interpreter REQUIRED)
   add_test(NAME panai-casting-mold-half COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/check-casting.py" "$<TARGET_FILE:panai-physical-world-engine>")
+    "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cad/check-casting.py" "$<TARGET_FILE:panai-physical-world-engine>")
   if(TARGET panai-casting-mesh)
     add_test(NAME panai-casting-metal-mesh COMMAND "${Python3_EXECUTABLE}"
-      "${CMAKE_CURRENT_SOURCE_DIR}/check-casting.py" "$<TARGET_FILE:panai-physical-world-engine>" mesh)
+      "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cad/check-casting.py" "$<TARGET_FILE:panai-physical-world-engine>" mesh)
   endif()
 endif()
 if(PANAI_BUILD_CGAL)

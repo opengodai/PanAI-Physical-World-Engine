@@ -1,7 +1,7 @@
 add_executable(panai-hdl main.cpp)
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter REQUIRED)
-  add_test(NAME panai-hdl-runner COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check.py"
+  add_test(NAME panai-hdl-runner COMMAND "${Python3_EXECUTABLE}" "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/hdl/check.py"
     "$<TARGET_FILE:panai-physical-world-engine>")
   set(PANAI_VERILATOR_EXECUTABLE "" CACHE FILEPATH "Optional Verilator executable for real HDL regression")
   set(PANAI_SYNOPSYS_VCS_EXECUTABLE "" CACHE FILEPATH "Optional licensed Synopsys VCS executable for HDL regression")
@@ -9,7 +9,7 @@ if(BUILD_TESTING)
     list(GET pair 0 backend)
     if(pair MATCHES "^[^;]+;.+$")
       list(GET pair 1 executable)
-      add_test(NAME "panai-hdl-${backend}" COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check.py"
+      add_test(NAME "panai-hdl-${backend}" COMMAND "${Python3_EXECUTABLE}" "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/hdl/check.py"
         "$<TARGET_FILE:panai-physical-world-engine>" "${backend}" "${executable}")
       set_tests_properties("panai-hdl-${backend}" PROPERTIES TIMEOUT 120)
     endif()

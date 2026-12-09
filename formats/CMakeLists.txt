@@ -55,14 +55,14 @@ if(ARCHGPT_BUILD_OPEN3D)
     option(PANAI_TEST_OPEN3D_CUDA "Run ICP and cloud fusion on CUDA device zero" OFF)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(NAME panai-point-register-global COMMAND "${Python3_EXECUTABLE}"
-      "${CMAKE_CURRENT_SOURCE_DIR}/check-global-registration.py" "$<TARGET_FILE:panai-register>" cpu)
+      "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/formats/check-global-registration.py" "$<TARGET_FILE:panai-register>" cpu)
     set_tests_properties(panai-point-register-global PROPERTIES TIMEOUT 400)
     if(PANAI_TEST_OPEN3D_CUDA)
       add_test(NAME panai-point-register-cuda COMMAND "${CMAKE_COMMAND}"
         "-DTOOL=$<TARGET_FILE:panai-register>" "-DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
         -DDEVICE=cuda:0 -P "${CMAKE_CURRENT_SOURCE_DIR}/check-register.cmake")
       add_test(NAME panai-point-register-global-cuda COMMAND "${Python3_EXECUTABLE}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/check-global-registration.py" "$<TARGET_FILE:panai-register>" cuda:0)
+        "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/formats/check-global-registration.py" "$<TARGET_FILE:panai-register>" cuda:0)
       set_tests_properties(panai-point-register-global-cuda PROPERTIES TIMEOUT 400)
     endif()
   endif()
