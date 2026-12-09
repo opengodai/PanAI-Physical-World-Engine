@@ -4,8 +4,8 @@ This file is the current release-status index. Individual JSON records are
 point-in-time evidence and may contain fields such as `not_performed` or
 `old_repositories_deleted: false` that describe an earlier stage.
 
-- Latest general release: **v0.8.8.2**, tag commit `b87a377796298e637c24d458add83f9a8af3603c`.
-- Platform release: **v0.8.8.2**, tag commit `6d02f4c7594f50f729cd934487918389bcb73e5b`.
+- Latest general release: **v0.8.8.2**, tag commit `d29087424ded64aaef133b985f4a14722acfc714`.
+- Platform release: **v0.8.8.2**, tag commit `7dce5ff48121775c51240a62a40c36c07cdf1d78`.
 - Both v0.8.8.2 releases were downloaded remotely and their SHA256SUMS verified.
 - Platform standalone application deliveries: 8/8 tests passed; see the
   Platform repository `verification/app-deliveries-20261208.json`.
