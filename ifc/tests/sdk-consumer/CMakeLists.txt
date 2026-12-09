@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
 project(IfcConsumer LANGUAGES CXX)
-find_package(PanAIIfcDocument 0.8.8.1 EXACT CONFIG REQUIRED)
+find_package(PanAIIfcDocument 0.8.8.2 EXACT CONFIG REQUIRED)
 add_executable(consumer main.cpp)
 target_link_libraries(consumer PRIVATE PanAI::IfcDocument)

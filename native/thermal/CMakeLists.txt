@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  project(PanAIThermalExchange VERSION 0.8.8.1 LANGUAGES CXX)
+  project(PanAIThermalExchange VERSION 0.8.8.2 LANGUAGES CXX)
   include(CTest)
   option(PANAI_BUILD_THERMAL_CUDA "Enable the optional civil thermal CUDA backend" OFF)
   if(PANAI_BUILD_THERMAL_CUDA)
