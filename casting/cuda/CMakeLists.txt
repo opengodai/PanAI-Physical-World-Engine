@@ -25,9 +25,9 @@ if(PANAI_BUILD_CASTING_FILL)
     endforeach()
   endforeach()
   add_custom_command(OUTPUT ${adapters}
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/configure-foam-solvers.py"
+    COMMAND "${Python3_EXECUTABLE}" "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/casting/cuda/configure-foam-solvers.py"
             "${PANAI_OPENFOAM_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}"
-    DEPENDS ${native_sources} "${CMAKE_CURRENT_SOURCE_DIR}/configure-foam-solvers.py"
+    DEPENDS ${native_sources} "${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/casting/cuda/configure-foam-solvers.py"
     VERBATIM)
   add_library(panai-casting-foam MODULE foam-rows.cpp foam-smoother.cpp ${adapters})
   set_target_properties(panai-casting-foam PROPERTIES OUTPUT_NAME PanaiCastingFoam)
