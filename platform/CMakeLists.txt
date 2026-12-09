@@ -1,5 +1,5 @@
 find_package(Python3 3.11 COMPONENTS Interpreter REQUIRED)
-configure_file(app.py.in panai-platform @ONLY)
+configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/workbench/app.py.in" panai-platform @ONLY)
 configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/workbench/world_store.py" panai_world_store.py COPYONLY)
 configure_file("${PANAI_STATE_CONTRACT_FILE}" panai_physical_state_contract.py COPYONLY)
 if(BUILD_TESTING)
@@ -21,7 +21,7 @@ configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/physical-ai/world.py" pana
 configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/physical-ai/backends.json" physical_ai_backends.json COPYONLY)
 configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/physical-ai/species.json" physical_ai_species.json COPYONLY)
 configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/physical-ai/species_catalog.py" physical_ai_species_catalog.py COPYONLY)
-set(PANAI_WORKBENCH_WEB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/web" CACHE PATH
+set(PANAI_WORKBENCH_WEB_DIR "${PANAI_PLATFORM_SOURCE_DIR}/platform/workbench/web" CACHE PATH
   "Workbench asset directory from the source tree or installed PanAI-Physical-World-Platform")
 set(_panai_workbench_assets index.html app.js app.css gladiator.html gladiator.css gladiator.mjs vehicle-bump.json)
 foreach(asset IN LISTS _panai_workbench_assets)
