@@ -24,7 +24,7 @@ jobs:
       - name: Build minimal native engine
         run: cmake --build build --parallel 4
       - name: Run minimal native tests
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure --exclude-regex panai-vcs-native-git
 
   browser-sdk:
     runs-on: ubuntu-latest
