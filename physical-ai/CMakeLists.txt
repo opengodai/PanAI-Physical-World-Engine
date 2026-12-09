@@ -48,10 +48,12 @@ list(APPEND _generated "${CMAKE_CURRENT_BINARY_DIR}/panai_physical_state_contrac
 configure_file("${PANAI_PHYSICAL_AI_SOURCE_DIR}/run.py.in" "${CMAKE_CURRENT_BINARY_DIR}/panai-physical-ai" @ONLY)
 file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-physical-ai"
   PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/panai-physical-ai" DESTINATION bin COMPONENT EngineRuntime)
-install(FILES ${_generated} DESTINATION bin COMPONENT EngineRuntime)
+if(PANAI_INSTALL_APP_RUNTIME)
+  install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/panai-physical-ai" DESTINATION bin COMPONENT EngineRuntime)
+  install(FILES ${_generated} DESTINATION bin COMPONENT EngineRuntime)
+endif()
 file(GLOB _examples "${PANAI_PHYSICAL_AI_SOURCE_DIR}/*-example.json")
-if(_examples)
+if(_examples AND PANAI_INSTALL_APP_RUNTIME)
   install(FILES ${_examples} DESTINATION share/panai/examples COMPONENT EngineRuntime)
 endif()
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE.md" "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES.md"

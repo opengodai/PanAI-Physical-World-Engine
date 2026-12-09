@@ -4,13 +4,17 @@ configure_file(${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/casting/cast
 configure_file(feedback.py.in panai-casting-feedback @ONLY)
 file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-casting-feedback"
   PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/foam_state.py" "${CMAKE_CURRENT_BINARY_DIR}/casting_artifacts.py" DESTINATION bin COMPONENT EngineRuntime)
+if(PANAI_INSTALL_APP_RUNTIME)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/foam_state.py" "${CMAKE_CURRENT_BINARY_DIR}/casting_artifacts.py" DESTINATION bin COMPONENT EngineRuntime)
+endif()
 configure_file(fill.py.in panai-casting-fill @ONLY)
 file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-casting-fill"
   PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 if(TARGET panai-casting-thermal AND TARGET panai-casting-mesh)
   configure_file(${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cae/advanced/foam_runtime.py panai_foam_runtime.py COPYONLY)
-  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/panai_foam_runtime.py" DESTINATION bin COMPONENT EngineRuntime)
+  if(PANAI_INSTALL_APP_RUNTIME)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/panai_foam_runtime.py" DESTINATION bin COMPONENT EngineRuntime)
+  endif()
   configure_file(optimize.py.in panai-casting-optimize @ONLY)
   file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-casting-optimize"
     PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)

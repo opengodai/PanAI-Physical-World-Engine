@@ -9,7 +9,7 @@
 namespace panai {
 
 inline constexpr char engineName[] = "PanAI Physical World Engine";
-inline constexpr char engineVersion[] = "0.8.8.2";
+inline constexpr char engineVersion[] = "0.8.8.3";
 
 enum class BooleanOperation { unite, intersect, subtract };
 

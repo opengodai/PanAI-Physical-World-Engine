@@ -15,7 +15,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/panai-mill-optimize"
     PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
   configure_file(${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/casting/casting_artifacts.py casting_artifacts.py COPYONLY)
-  if(NOT PANAI_BUILD_CASTING_FILL)
+  if(NOT PANAI_BUILD_CASTING_FILL AND PANAI_INSTALL_APP_RUNTIME)
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/casting_artifacts.py" DESTINATION bin COMPONENT EngineRuntime)
   endif()
   add_executable(panai-mill-stock mill-stock.cpp)

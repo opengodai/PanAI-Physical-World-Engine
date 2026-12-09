@@ -7,9 +7,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     advanced/solid.cpp advanced/contact.cpp advanced/dynamics.cpp advanced/fatigue.cpp
     advanced/fracture.cpp advanced/thermal.cpp advanced/checkpoint.cpp advanced/probe.cpp advanced/thermal-load.cpp)
   target_link_libraries(panai-advanced-cae PRIVATE mfem)
-  install(FILES advanced/README.md advanced/tension.case ${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cae/advanced/check_fsi.py ${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cae/advanced/check.py
-    ${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cae/advanced/ifc_i_beam.py ${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cae/advanced/ifc_floor_grillage.py
+  install(FILES advanced/README.md advanced/tension.case
     DESTINATION share/panai/cae/advanced COMPONENT EngineRuntime)
+  if(PANAI_INSTALL_APP_RUNTIME)
+    install(FILES ${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cae/advanced/check_fsi.py
+      ${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cae/advanced/check.py
+      ${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cae/advanced/ifc_i_beam.py
+      ${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cae/advanced/ifc_floor_grillage.py
+      DESTINATION share/panai/cae/advanced COMPONENT EngineRuntime)
+  endif()
   install(FILES bar.mesh DESTINATION share/panai/cae COMPONENT EngineRuntime)
   find_package(OpenMP QUIET COMPONENTS CXX)
   if(OpenMP_CXX_FOUND)
@@ -28,10 +34,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     configure_file("${PANAI_PLATFORM_SOURCE_DIR}/platform/physical-ai/interface_contract.py" panai_interface_contract.py COPYONLY)
     configure_file(${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/casting/foam_state.py panai_foam_lists.py COPYONLY)
     configure_file(${PANAI_PLATFORM_SOURCE_DIR}/platform/engine-tooling/cae/advanced/foam_runtime.py panai_foam_runtime.py COPYONLY)
-    foreach(module panai_fsi_foam.py panai_fsi_mapping.py panai_fsi_precice.py panai_foam_lists.py panai_foam_runtime.py)
-      install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${module}" DESTINATION bin COMPONENT EngineRuntime)
-    endforeach()
-    if(NOT PANAI_BUILD_PHYSICAL_AI)
+    if(PANAI_INSTALL_APP_RUNTIME)
+      foreach(module panai_fsi_foam.py panai_fsi_mapping.py panai_fsi_precice.py panai_foam_lists.py panai_foam_runtime.py)
+        install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${module}" DESTINATION bin COMPONENT EngineRuntime)
+      endforeach()
+    endif()
+    if(NOT PANAI_BUILD_PHYSICAL_AI AND PANAI_INSTALL_APP_RUNTIME)
       install(FILES "${CMAKE_CURRENT_BINARY_DIR}/panai_interface_contract.py" DESTINATION bin COMPONENT EngineRuntime)
     endif()
     set(PANAI_HAS_FSI ON PARENT_SCOPE)
